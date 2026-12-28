@@ -50,7 +50,17 @@ Con «Solo los movimientos», además crea la empresa nueva y le pasa la introdu
 | Reglas activas, con quién y cuándo las aprobó | Reglas desactivadas y las que apuntan a una cuenta de stock |
 | Inicio y menú de cada persona | |
 
-La empresa nueva arranca con la fecha de hoy y se abre como cualquier otra: con otra fecha, saldos y stock inicial. Un medio de pago cuya cuenta ya no recibe movimientos queda pendiente para elegirle otra.
+La empresa nueva arranca con la fecha de hoy y se abre como cualquier otra: con otra fecha, saldos y stock inicial.
+
+Si una cuenta quedó como grupo o ya no recibe movimientos, el reinicio no se frena:
+
+| Quién la usaba | Qué pasa en la empresa nueva |
+| --- | --- |
+| Medio de pago | Queda pendiente, para elegirle otra cuenta |
+| Billetera de Mercado Pago | No se copia, porque no puede existir sin sus dos cuentas: hay que cargarla de nuevo |
+| Compra habitual de un proveedor y cuenta de uso mixto | Quedan sin cuenta |
+
+Un «Efectivo en otras monedas» viejo, en pesos y con subcuentas, pasa tal como está. Tampoco en la empresa nueva admite subcuentas nuevas.
 
 Los meses cerrados del negocio no lo impiden. Las otras empresas y el resto de «Mis finanzas» no cambian.
 
@@ -65,6 +75,18 @@ Con `FZ409`, sin cambiar nada y con todos los motivos juntos:
 - una cuenta de lo que hay que dar vuelta está desactivada.
 
 La consulta previa (`previsualizar_reinicio_empresa`) muestra lo mismo sin cambiar nada. También dice qué se conserva con «Solo los movimientos» (`se_conserva`) y avisa si se va a dar vuelta algo de la caja personal (`aviso_mis_finanzas`).
+
+`por_completar` lista, con cantidad y nombres, lo que en ese modo no pasa o queda sin cuenta. Incluye lo que ya estaba sin cuenta:
+
+| Clave | Qué trae |
+| --- | --- |
+| `medios_pago` | Medios que quedan pendientes |
+| `billeteras` | Billeteras que no se copian |
+| `compra_habitual` | Proveedores que pierden su compra habitual |
+| `uso_mixto` | Cuentas de uso mixto sin cuenta |
+| `reglas_sin_destino` | Reglas activas que no pasan, porque apuntan a una cuenta de stock o a una que no pasa |
+| `reglas_desactivadas` | Reglas desactivadas, que no pasan |
+| `cuentas_provisorias` | Cuentas de retiros que una sociedad dejó archivadas al constituirse |
 
 ## Al sumar una lectura nueva
 

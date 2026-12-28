@@ -25,6 +25,44 @@ language sql immutable strict set search_path = '' as $$
   select overlay(overlay(md5(p_libro_nuevo::text || p_id::text) placing '4' from 13 for 1) placing '8' from 17 for 1)::uuid;
 $$;
 
+-- Los retiros provisorios que quedaron archivados al constituir una sociedad no pueden existir en un libro de sociedad.
+create function finperz_privado.cuenta_pasa_al_reinicio(p_cuenta public.cuentas) returns boolean
+language sql stable set search_path = '' as $$
+  select finperz_privado.libro_con_retiros_particulares(p_cuenta.libro_id) or not exists (select 1 from finperz_privado.plan_base pb
+    where pb.plan = 'negocio' and pb.rol = 'cuentas_particulares' and (p_cuenta.codigo = pb.codigo or starts_with(p_cuenta.codigo, pb.codigo || '.')));
+$$;
+
+-- La cuenta de la empresa archivada que en la nueva sigue sirviendo de destino: no quedó como grupo, ni en otra moneda, ni es de stock.
+-- Es el criterio de cuenta_para_propuestas sin mirar si está activa: nace activa y se desactiva al final.
+create function finperz_privado.cuenta_sirve_en_reinicio(p_cuenta uuid) returns boolean
+language sql stable set search_path = '' as $$
+  select exists (select 1 from public.cuentas c join public.libros l on l.id = c.libro_id
+    where c.id = p_cuenta and c.imputable and c.moneda = l.moneda_base and finperz_privado.cuenta_pasa_al_reinicio(c))
+    and not finperz_privado.es_cuenta_stock(p_cuenta);
+$$;
+
+-- Lo que no pasa a la empresa nueva o queda ahí sin cuenta, con nombre, para mostrarlo antes de confirmar.
+create function finperz_privado.por_completar_en_reinicio(p_sujeto uuid, p_libro uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  with lista (grupo, nombre) as (
+    select 'medios_pago', nombre from public.medios_pago where libro_id = p_libro
+      and (estado = 'pendiente' or (cuenta_id is not null and not finperz_privado.cuenta_sirve_en_reinicio(cuenta_id)))
+    union all select 'billeteras', nombre from public.billeteras_mp where libro_id = p_libro
+      and not (finperz_privado.cuenta_sirve_en_reinicio(cuenta_acreditar_id) and finperz_privado.cuenta_sirve_en_reinicio(cuenta_disponible_id))
+    union all select 'compra_habitual', nombre from public.terceros where libro_id = p_libro
+      and cuenta_compra_habitual_id is not null and not finperz_privado.cuenta_sirve_en_reinicio(cuenta_compra_habitual_id)
+    union all select 'uso_mixto', u.nombre from public.cuentas_uso_mixto u left join public.cuentas c on c.id = u.cuenta_id
+      where u.sujeto_id = p_sujeto and c.imputable is not true
+    union all select case when r.activa then 'reglas_sin_destino' else 'reglas_desactivadas' end, r.patron
+      from public.reglas r join public.cuentas c on c.id = r.contrapartida_id
+      where r.libro_id = p_libro and not (r.activa and finperz_privado.cuenta_pasa_al_reinicio(c) and not finperz_privado.es_cuenta_stock(c.id))
+    union all select 'cuentas_provisorias', c.codigo || ' ' || c.nombre from public.cuentas c
+      where c.libro_id = p_libro and not finperz_privado.cuenta_pasa_al_reinicio(c))
+  select jsonb_object_agg(g.grupo, (select jsonb_build_object('cantidad', count(*), 'nombres', coalesce(jsonb_agg(l.nombre order by l.nombre), '[]'))
+    from lista l where l.grupo = g.grupo))
+  from unnest(array['medios_pago', 'billeteras', 'compra_habitual', 'uso_mixto', 'reglas_sin_destino', 'reglas_desactivadas', 'cuentas_provisorias']) g (grupo);
+$$;
+
 -- Copia la configuración de un libro a otro recién nacido. Los movimientos, los saldos y los cierres no se copian.
 create function finperz_privado.clonar_configuracion(p_sujeto uuid, p_libro uuid, p_sujeto_nuevo uuid, p_libro_nuevo uuid) returns void
 language plpgsql set search_path = '' as $$
@@ -47,23 +85,20 @@ begin
       and (usada.codigo = c.codigo or starts_with(usada.codigo, c.codigo || '.'));
 
   -- De arriba hacia abajo. Una cuenta con subcuentas nace con moneda, como al crearla, y la pierde con su primera subcuenta.
+  -- Lo que cuelga de una cuenta en dólares del plan nace en dólares, porque así se agrupa, y después toma la moneda que tenía.
   -- La subcuenta original de un socio va antes que las adicionales: la base la exige.
   insert into public.cuentas (id, libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, activa, socio_id, tipo_cuenta, beneficiario_retiro_id)
   select finperz_privado.id_clonado(c.id, p_libro_nuevo), p_libro_nuevo, finperz_privado.id_clonado(c.padre_id, p_libro_nuevo),
       c.codigo, c.nombre, c.tipo, c.naturaleza,
-      case when c.padre_id is not null then coalesce(c.moneda,
-        (select pb.moneda from finperz_privado.plan_base pb where pb.plan = v_nuevo.plan
-          and (pb.codigo = c.codigo or starts_with(c.codigo, pb.codigo || '.')) order by length(pb.codigo) desc limit 1), v_nuevo.moneda_base) end,
+      case when c.padre_id is not null then coalesce((select pb.moneda from finperz_privado.plan_base pb where pb.plan = v_nuevo.plan
+        and pb.moneda <> v_nuevo.moneda_base and (pb.codigo = c.codigo or starts_with(c.codigo, pb.codigo || '.'))), c.moneda, v_nuevo.moneda_base) end,
       c.activa or c.codigo = any(v_con_uso), c.socio_id, c.tipo_cuenta, finperz_privado.id_clonado(c.beneficiario_retiro_id, p_libro_nuevo)
     from public.cuentas c left join public.socios s on s.id = c.socio_id
-    where c.libro_id = p_libro
-      -- Los retiros provisorios que quedaron archivados al constituir una sociedad no pueden existir en un libro de sociedad.
-      and (finperz_privado.libro_con_retiros_particulares(p_libro) or not exists (select 1 from finperz_privado.plan_base pb
-        where pb.plan = 'negocio' and pb.rol = 'cuentas_particulares' and (c.codigo = pb.codigo or starts_with(c.codigo, pb.codigo || '.'))))
+    where c.libro_id = p_libro and finperz_privado.cuenta_pasa_al_reinicio(c)
     order by cardinality(string_to_array(c.codigo, '.')),
       s.id is not null and c.codigo <> c.codigo_padre || '.' || lpad((49 + s.orden)::text, 2, '0'), c.codigo;
-  update public.cuentas n set tipo_gasto = c.tipo_gasto from public.cuentas c
-    where c.libro_id = p_libro and n.id = finperz_privado.id_clonado(c.id, p_libro_nuevo) and n.tipo_gasto is distinct from c.tipo_gasto;
+  update public.cuentas n set tipo_gasto = c.tipo_gasto, moneda = c.moneda from public.cuentas c
+    where c.libro_id = p_libro and n.id = finperz_privado.id_clonado(c.id, p_libro_nuevo) and (n.tipo_gasto, n.moneda) is distinct from (c.tipo_gasto, c.moneda);
 
   -- El par general ya nació con sus cuentas: solo recupera su fecha.
   insert into public.pares_stock (libro_id, cuenta_compras_id, cuenta_stock_id, creado_en)
@@ -73,8 +108,8 @@ begin
 
   -- La ficha ya nació con su cuenta corriente, con el nombre y el estado de la cuenta.
   update public.terceros n set contacto = t.contacto, cuit = t.cuit, creada_en = t.creada_en,
-      cuenta_compra_habitual_id = (select h.id from public.cuentas h
-        where h.id = finperz_privado.id_clonado(t.cuenta_compra_habitual_id, p_libro_nuevo) and h.imputable)
+      cuenta_compra_habitual_id = case when finperz_privado.cuenta_sirve_en_reinicio(t.cuenta_compra_habitual_id)
+        then finperz_privado.id_clonado(t.cuenta_compra_habitual_id, p_libro_nuevo) end
     from public.terceros t where t.libro_id = p_libro and n.cuenta_id = finperz_privado.id_clonado(t.cuenta_id, p_libro_nuevo);
 
   insert into public.cuentas_uso_mixto (sujeto_id, orden, tipo, nombre, cuenta_id)
@@ -99,12 +134,14 @@ begin
   select p_libro_nuevo, m.nombre, case when v.sirve then m.tipo_destino end,
       case when v.sirve then finperz_privado.id_clonado(m.cuenta_id, p_libro_nuevo) end, case when v.sirve then m.canal end, m.actualizado_por
     from public.medios_pago m cross join lateral (select m.cuenta_id is null
-      or finperz_privado.cuenta_para_propuestas(v_nuevo, finperz_privado.id_clonado(m.cuenta_id, p_libro_nuevo)) as sirve) v
+      or finperz_privado.cuenta_sirve_en_reinicio(m.cuenta_id) as sirve) v
     where m.libro_id = p_libro;
+  -- Una billetera no puede existir sin sus dos cuentas: si una ya no sirve, no se copia y la consulta previa lo avisa.
   insert into public.billeteras_mp (libro_id, nombre, cuenta_acreditar_id, cuenta_disponible_id, alias_propios, actualizada_en, actualizada_por)
   select p_libro_nuevo, nombre, finperz_privado.id_clonado(cuenta_acreditar_id, p_libro_nuevo),
       finperz_privado.id_clonado(cuenta_disponible_id, p_libro_nuevo), alias_propios, actualizada_en, actualizada_por
-    from public.billeteras_mp where libro_id = p_libro;
+    from public.billeteras_mp where libro_id = p_libro
+      and finperz_privado.cuenta_sirve_en_reinicio(cuenta_acreditar_id) and finperz_privado.cuenta_sirve_en_reinicio(cuenta_disponible_id);
   insert into public.mapas_cobro (libro_id, caminos) select p_libro_nuevo, caminos from public.mapas_cobro where libro_id = p_libro;
   insert into public.mapas_cobro_nodos (libro_id, canal, orden, nombre, cuenta_id, codigo_sin_resolver)
   select p_libro_nuevo, canal, orden, nombre, finperz_privado.id_clonado(cuenta_id, p_libro_nuevo), codigo_sin_resolver
@@ -203,12 +240,14 @@ begin
         where m.usuario_id = auth.uid() and s.clase = ''negocio'' and s.archivado_en is null));'),
     ('public.previsualizar_reinicio_empresa(uuid)', '    ''mis_finanzas'', jsonb_build_object(',
       '    ''se_conserva'', (select jsonb_build_object(
-      ''cuentas'', (select count(*) from public.cuentas where libro_id = l.id),
-      ''reglas_activas'', (select count(*) from public.reglas where libro_id = l.id and activa and not finperz_privado.es_cuenta_stock(contrapartida_id)),
+      ''cuentas'', (select count(*) from public.cuentas c where c.libro_id = l.id and finperz_privado.cuenta_pasa_al_reinicio(c)),
+      ''reglas_activas'', (select count(*) from public.reglas r join public.cuentas c on c.id = r.contrapartida_id where r.libro_id = l.id and r.activa
+        and finperz_privado.cuenta_pasa_al_reinicio(c) and not finperz_privado.es_cuenta_stock(c.id)),
       ''productos'', (select count(*) from public.productos where libro_id = l.id),
       ''terceros'', (select count(*) from public.terceros where libro_id = l.id),
       ''otras_personas'', (select count(*) from public.membresias where sujeto_id = p_sujeto and usuario_id <> auth.uid()))
       from public.libros l where l.sujeto_id = p_sujeto),
+    ''por_completar'', (select finperz_privado.por_completar_en_reinicio(p_sujeto, id) from public.libros where sujeto_id = p_sujeto),
     ''aviso_mis_finanzas'', case when jsonb_array_length(v_revision->''asientos'') > 0 then
       ''Los retiros, aportes y préstamos de esta empresa se dan vuelta en «Mis finanzas». Tu caja personal puede quedar distinta de la real hasta que los vuelvas a cargar o la ajustes.'' end,
     ''mis_finanzas'', jsonb_build_object(')
@@ -223,5 +262,6 @@ end;
 $parche$;
 
 revoke all on function finperz_privado.reinicio_clonando(uuid), finperz_privado.id_clonado(uuid, uuid),
-  finperz_privado.clonar_configuracion(uuid, uuid, uuid, uuid)
+  finperz_privado.clonar_configuracion(uuid, uuid, uuid, uuid), finperz_privado.cuenta_pasa_al_reinicio(public.cuentas),
+  finperz_privado.cuenta_sirve_en_reinicio(uuid), finperz_privado.por_completar_en_reinicio(uuid, uuid)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;

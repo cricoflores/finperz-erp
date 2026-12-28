@@ -3401,6 +3401,9 @@ export type PreviaReinicio = {
   mis_finanzas: { asientos_a_revertir: number; propuestas_a_descartar: number };
   /** Lo que pasa a la empresa nueva en «Solo los movimientos». */
   se_conserva: Record<'cuentas' | 'reglas_activas' | 'productos' | 'terceros' | 'otras_personas', number>;
+  /** Lo que en ese modo no pasa o queda sin cuenta, para mostrarlo antes de confirmar. */
+  por_completar: Record<'medios_pago' | 'billeteras' | 'compra_habitual' | 'uso_mixto' | 'reglas_sin_destino' | 'reglas_desactivadas' | 'cuentas_provisorias',
+    { cantidad: number; nombres: string[] }>;
   aviso_mis_finanzas: string | null;
 };
 /** Los ids nuevos vienen solo en «Solo los movimientos». */

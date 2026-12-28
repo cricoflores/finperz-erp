@@ -207,6 +207,7 @@ test('la consulta previa cuenta todo, trae todos los motivos juntos y no cambia 
     sale_de_la_app: { asientos: 3, importaciones: 1, propuestas_pendientes: 1, meses_cerrados: 0, otras_personas: 2, invitaciones_pendientes: 1, credenciales: 1 },
     mis_finanzas: { asientos_a_revertir: 2, propuestas_a_descartar: 0 },
     se_conserva: { cuentas: expect.any(Number), reglas_activas: 0, productos: 0, terceros: 0, otras_personas: 2 },
+    por_completar: expect.objectContaining({ billeteras: { cantidad: 0, nombres: [] }, reglas_desactivadas: { cantidad: 0, nombres: [] } }),
     aviso_mis_finanzas: expect.stringMatching(/caja personal/),
   });
   await conPrendido(async (tx) => {

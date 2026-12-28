@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { reiniciarEmpresa, UsuarioAutenticado } from '../../packages/motor/src/index';
+import { reiniciarEmpresa, UsuarioAutenticado, type PreviaReinicio } from '../../packages/motor/src/index';
 import { hoyEnArgentina } from '../../packages/motor/src/fecha';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
@@ -163,6 +163,8 @@ async function falsoSin(comprobar: (tx: Bd) => Promise<unknown>, quitar: (tx: Bd
   await conPrendido(comprobar);
   await conPrendido(async (tx) => { await quitar(tx); await expect(comprobar(tx)).rejects.toThrow(falla); });
 }
+type Previa = Pick<PreviaReinicio, 'se_conserva' | 'por_completar' | 'aviso_mis_finanzas' | 'mis_finanzas'>;
+const previaDe = async (tx: Bd, p: Sesion = m.ana, sujeto = m.sujeto) => (await consultar(tx, p, (t) => t<{ previa: Previa }[]>`select public.previsualizar_reinicio_empresa(${sujeto}) as previa`))[0].previa;
 const escrituras = async (tx: Bd) => (await tx<{ n: string }[]>`select coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::text as n
   from pg_stat_xact_user_tables where schemaname in ('public', 'finperz_privado') and relname <> 'claves_idempotencia'`)[0].n;
 async function rechaza(tx: Bd, hacer: (sp: Bd) => Promise<unknown>, error: object) {
@@ -182,6 +184,7 @@ const PROPIAS: Record<string, string[]> = {
   sujetos: ['archivado_en', 'reemplazado_por'], libros: ['fecha_arranque', 'revision_periodos'], terceros: ['id'], mapeo_cajas_fudo: ['id', 'actualizado_en'],
   medios_pago: ['id', 'creado_en', 'actualizado_en'], billeteras_mp: ['id'], reglas: ['id'], cuentas_uso_mixto: ['id'], estructuras_negocio: ['actualizado_en'],
 };
+const RETIROS = '3.1.02'; // Los provisorios que una sociedad dejó archivados al constituirse no pasan.
 const REGLAS_QUE_NO_PASAN = ['regla vieja', 'directo a stock'];
 
 /** Fila por fila y columna por columna: la empresa nueva es la vieja con los ids cambiados. */
@@ -197,7 +200,8 @@ async function mismaConfiguracion(tx: Bd, n: Empresa, o: Empresa = m, tablas = C
     return traducir ? json.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (x) => mapa.get(x) ?? x) : json;
   }).sort();
   for (const tabla of tablas) {
-    const viejas = (await filasDe(tx, tabla, o.sujeto, o.libro)).filter((f) => tabla !== 'reglas' || !REGLAS_QUE_NO_PASAN.includes(f.patron as string));
+    const viejas = (await filasDe(tx, tabla, o.sujeto, o.libro)).filter((f) => tabla !== 'reglas' || !REGLAS_QUE_NO_PASAN.includes(f.patron as string))
+      .filter((f) => tabla !== 'cuentas' || o === m || !String(f.codigo).startsWith(RETIROS));
     expect(viejas.length, `${tabla} tiene algo que copiar`).toBeGreaterThan(0);
     expect(texto(await filasDe(tx, tabla, n.sujeto, n.libro), tabla, false), tabla).toEqual(texto(viejas, tabla, true));
   }
@@ -301,8 +305,18 @@ test('una sociedad Responsable Inscripto también pasa entera: cuentas de socios
     await tx`select finperz_privado.asegurar_subcuenta_persona(${libro}, r.rol, s.id, null) from public.socios s join public.sujetos j on j.contribuyente_id = s.contribuyente_id
       cross join (values ('socios'), ('anticipos_utilidades')) r(rol) where j.id = ${sujeto}`;
     expect(await tx`select count(*)::int as n from public.cuentas c join public.socios s on s.id = c.socio_id where c.libro_id = ${libro} and right(c.codigo, 2) <> (49 + s.orden)::text`).toEqual([{ n: 1 }]);
+    await tx`set local session_replication_role = replica`;
+    const [{ id: retiros }] = await tx<{ id: string }[]>`insert into public.cuentas (libro_id, padre_id, codigo_padre, codigo, nombre, nombre_original, subcuentas, es_base, tipo, naturaleza, activa, cantidad_hijas)
+      select ${libro}, c.id, c.codigo, pb.codigo, pb.nombre, pb.nombre, pb.subcuentas, true, pb.tipo, pb.naturaleza, false, 1 from finperz_privado.plan_base pb
+        join public.cuentas c on c.libro_id = ${libro} and c.codigo = pb.padre where pb.plan = 'negocio' and pb.codigo = ${RETIROS} returning id`;
+    await tx`insert into public.cuentas (libro_id, padre_id, codigo_padre, codigo, nombre, tipo, naturaleza, moneda, activa)
+      values (${libro}, ${retiros}, ${RETIROS}, ${`${RETIROS}.50`}, 'Retiros provisorios inventados', 'patrimonio', 'deudora', 'ARS', false)`;
+    await tx`set local session_replication_role = origin`;
+    const previa = await previaDe(tx, dora, sujeto);
+    expect(previa.por_completar.cuentas_provisorias).toEqual({ cantidad: 2, nombres: [expect.stringMatching(/^3\.1\.02 /), '3.1.02.50 Retiros provisorios inventados'] });
     const r = await pedir(tx, dora, 'reiniciar_empresa', { sujeto_id: sujeto, nombre: 'Sociedad Ejemplo', modo: 'movimientos' });
     const nueva = { sujeto: r.sujeto_nuevo_id, libro: r.libro_nuevo_id };
+    expect(await tx`select count(*)::int as n from public.cuentas where libro_id = ${nueva.libro}`).toEqual([{ n: previa.se_conserva.cuentas }]);
     await mismaConfiguracion(tx, nueva, { sujeto, libro }, ['sujetos', 'membresias', 'libros', 'cuentas', 'pares_stock']);
     expect(await tx`select count(distinct socio_id)::int as socios, bool_or(nombre = 'IVA crédito fiscal') as iva, bool_or(moneda = 'USD' and nombre = 'Préstamo inventado') as dolares from public.cuentas where libro_id = ${nueva.libro}`)
       .toEqual([{ socios: 2, iva: true, dolares: true }]);
@@ -331,6 +345,52 @@ test('un medio, una compra habitual o una cuenta de uso mixto que quedó como gr
     expect(await tx`select estado, cuenta_id, canal from public.medios_pago where libro_id = ${r.libro} and nombre = 'Cuenta agrupada'`).toEqual([{ estado: 'pendiente', cuenta_id: null, canal: null }]);
     expect(await tx`select cuenta_compra_habitual_id as h from public.terceros where libro_id = ${r.libro} and nombre = 'Molino Sur'`).toEqual([{ h: null }]);
   });
+});
+
+/** Una subcuenta más en la billetera inventada: la cuenta pasa a ser grupo con la billetera ya cargada. */
+const agruparBilletera = async (tx: Bd) => {
+  const [c] = await tx<Fila[]>`select id, tipo, naturaleza, codigo from public.cuentas where libro_id = ${m.libro} and nombre = 'Billetera inventada'`;
+  await tx`insert into public.cuentas ${tx({ libro_id: m.libro, padre_id: c.id as string, codigo: `${c.codigo}.50`, nombre: 'Reserva inventada', tipo: c.tipo as string, naturaleza: c.naturaleza as string, moneda: 'ARS' })}`;
+};
+/** El «Efectivo en otras monedas» de antes: en pesos, con subcuentas en dos niveles, y una de ellas como destino de un medio. */
+const efectivoViejo = async (tx: Bd) => {
+  await tx`set local session_replication_role = replica`;
+  for (const [codigo, nombre, moneda, hijas] of [['1.1.01.02.51', 'Caja fuerte vieja', null, 2], ['1.1.01.02.51.50', 'Sobre en pesos', 'ARS', 0], ['1.1.01.02.51.51', 'Sobre en dólares', 'USD', 0]] as const) {
+    const padre = codigo.slice(0, codigo.lastIndexOf('.'));
+    await tx`insert into public.cuentas ${tx({ libro_id: m.libro, padre_id: await cuentaDe(tx, m.libro, padre), codigo_padre: padre, codigo, nombre, tipo: 'activo', naturaleza: 'deudora', moneda, cantidad_hijas: hijas })}`;
+  }
+  await tx`update public.cuentas set cantidad_hijas = cantidad_hijas + 1 where libro_id = ${m.libro} and codigo = '1.1.01.02'`;
+  await tx`insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal) values (${m.libro}, 'Pesos en el sobre', 'cuenta', ${await cuentaDe(tx, m.libro, 'Sobre en pesos')}, 'salon')`;
+  await tx`set local session_replication_role = origin`;
+};
+
+test('una billetera cuya cuenta pasó a ser grupo no frena el reinicio: no se copia y la consulta previa la nombra', async () => {
+  const comprobar = async (tx: Bd) => {
+    await agruparBilletera(tx);
+    expect((await previaDe(tx)).por_completar.billeteras).toEqual({ cantidad: 1, nombres: ['Mercado Pago inventado'] });
+    const r = await reiniciar(tx);
+    expect(await tx`select nombre from public.billeteras_mp where libro_id = ${r.libro}`).toEqual([]);
+    expect(await tx`select nombre, imputable from public.cuentas where libro_id = ${r.libro} and nombre in ('Billetera inventada', 'Reserva inventada') order by 1`)
+      .toEqual([{ nombre: 'Billetera inventada', imputable: false }, { nombre: 'Reserva inventada', imputable: true }]);
+    await mismaConfiguracion(tx, r, m, CLONADAS.filter((t) => t !== 'billeteras_mp'));
+  };
+  await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, 'and finperz_privado.cuenta_sirve_en_reinicio(cuenta_acreditar_id) and finperz_privado.cuenta_sirve_en_reinicio(cuenta_disponible_id)', ''), /La billetera necesita/);
+});
+
+test('el «Efectivo en otras monedas» viejo en pesos pasa con sus subcuentas tal como está', async () => {
+  const comprobar = async (tx: Bd) => {
+    await efectivoViejo(tx);
+    const r = await reiniciar(tx);
+    await mismaConfiguracion(tx, r);
+    expect(await tx`select codigo, moneda from public.cuentas where libro_id = ${r.libro} and codigo like '1.1.01.02%' order by 1`).toEqual([
+      { codigo: '1.1.01.02', moneda: null }, { codigo: '1.1.01.02.50', moneda: 'USD' }, { codigo: '1.1.01.02.51', moneda: null },
+      { codigo: '1.1.01.02.51.50', moneda: 'ARS' }, { codigo: '1.1.01.02.51.51', moneda: 'USD' }]);
+    // La protección sigue igual para todo lo demás: nadie suma ahí una subcuenta nueva.
+    const [{ id: vieja }] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${r.libro} and codigo = '1.1.01.02'`;
+    await expect(tx.savepoint((sp) => pedir(sp as Bd, m.ana, 'crear_cuenta', { cuenta_id: vieja, nombre: 'Otra inventada', moneda: 'ARS' }))).rejects.toThrow(/quedó en pesos/);
+  };
+  await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, 'pb.moneda <> v_nuevo.moneda_base', 'false'), /convertir en agrupadoras/);
+  await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, 'tipo_gasto = c.tipo_gasto, moneda = c.moneda', 'tipo_gasto = c.tipo_gasto'), /^cuentas|sirve|destino/);
 });
 
 test('la regla activa conserva quién y cuándo la aprobó; fuera del reinicio nadie carga una regla a nombre de otra persona (criterio 4)', async () => {
@@ -468,15 +528,51 @@ test('la empresa nueva se abre de nuevo con otra fecha y saldos, y un retiro no 
   await falsoSin(reabrir, (tx) => cambiar(tx, COMANDO, 'v_libro.mp_destino, v_libro.sin_inscripcion_previa)', 'v_libro.mp_destino, false)'), /condición fiscal/);
 });
 
-test('la consulta previa dice qué se conserva y avisa por la caja personal, sin cambiar nada', async () => {
-  await conPrendido(async (tx) => {
+test('la consulta previa dice qué se conserva y qué queda por completar, con nombre y sin cambiar nada: coincide con lo que después pasa', async () => {
+  const comprobar = async (tx: Bd) => {
+    // Quedan como grupo la cuenta de la billetera, la de uso mixto (que también usa un medio) y la compra habitual.
+    await agruparBilletera(tx);
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.terceros set cuenta_compra_habitual_id = ${await cuentaDe(tx, m.libro, '5.1')} where libro_id = ${m.libro} and nombre = 'Molino Sur'`;
+    await tx`update public.cuentas_uso_mixto set cuenta_id = ${await cuentaDe(tx, m.libro, '1.1.01.03')} where sujeto_id = ${m.sujeto} and nombre = 'Banco Inventado'`;
+    await tx`update public.medios_pago set cuenta_id = ${await cuentaDe(tx, m.libro, '1.1.01.03')} where libro_id = ${m.libro} and nombre = 'Transferencia inventada'`;
+    await tx`set local session_replication_role = origin`;
     const antes = await escrituras(tx);
-    const [{ previa }] = await consultar(tx, m.ana, (t) => t<{ previa: { se_conserva: Fila; aviso_mis_finanzas: string } }[]>`select public.previsualizar_reinicio_empresa(${m.sujeto}) as previa`);
+    const previa = await previaDe(tx);
     expect(await escrituras(tx)).toBe(antes);
     expect(previa.aviso_mis_finanzas).toMatch(/caja personal/);
+    const medios = await tx<{ nombre: string }[]>`select nombre from public.medios_pago where libro_id = ${m.libro} and estado = 'pendiente'`;
+    expect(previa.por_completar).toMatchObject({ billeteras: { cantidad: 1, nombres: ['Mercado Pago inventado'] }, compra_habitual: { cantidad: 1, nombres: ['Molino Sur'] },
+      uso_mixto: { cantidad: 2, nombres: ['Banco Inventado', 'Tarjeta inventada'] }, reglas_sin_destino: { cantidad: 1, nombres: ['directo a stock'] },
+      reglas_desactivadas: { cantidad: 1, nombres: ['regla vieja'] }, cuentas_provisorias: { cantidad: 0, nombres: [] }, medios_pago: { cantidad: medios.length + 1 } });
+
     const r = await reiniciar(tx);
     const [real] = await tx`select (select count(*)::int from public.cuentas where libro_id = ${r.libro}) as cuentas, (select count(*)::int from public.reglas where libro_id = ${r.libro}) as reglas_activas,
       (select count(*)::int from public.productos where libro_id = ${r.libro}) as productos, (select count(*)::int from public.terceros where libro_id = ${r.libro}) as terceros, 2 as otras_personas`;
     expect(previa.se_conserva).toEqual(real);
-  });
+    // Lo anunciado es exactamente lo que falta en la empresa nueva.
+    const faltan = async (consulta: Promise<Fila[]>) => (await consulta).map((x) => x.nombre as string).sort();
+    const orden = (grupo: keyof Previa['por_completar']) => [...previa.por_completar[grupo].nombres].sort();
+    expect(await faltan(tx`select nombre from public.medios_pago where libro_id = ${r.libro} and estado = 'pendiente'`)).toEqual(orden('medios_pago'));
+    expect(await faltan(tx`select nombre from public.cuentas_uso_mixto where sujeto_id = ${r.sujeto} and cuenta_id is null`)).toEqual(orden('uso_mixto'));
+    expect(await faltan(tx`select nombre from public.billeteras_mp where libro_id = ${m.libro} except select nombre from public.billeteras_mp where libro_id = ${r.libro}`)).toEqual(orden('billeteras'));
+    expect(await faltan(tx`select v.nombre from public.terceros v join public.terceros n on n.cuenta_id = finperz_privado.id_clonado(v.cuenta_id, ${r.libro})
+      where v.cuenta_compra_habitual_id is not null and n.cuenta_compra_habitual_id is null`)).toEqual(orden('compra_habitual'));
+    expect(await faltan(tx`select patron as nombre from public.reglas where libro_id = ${m.libro} except select patron from public.reglas where libro_id = ${r.libro}`))
+      .toEqual([...orden('reglas_sin_destino'), ...orden('reglas_desactivadas')].sort());
+  };
+  await falsoSin(comprobar, (tx) => cambiar(tx, 'finperz_privado.por_completar_en_reinicio(uuid,uuid)', "estado = 'pendiente' or", 'false or'), /match/);
+});
+
+test('las propuestas pendientes de «Mis finanzas» de esa empresa se descartan, y las otras no', async () => {
+  const comprobar = async (tx: Bd) => {
+    await pedir(tx, m.bruno, 'registrar_operacion_vinculada', { tipo: 'aporte', negocio_libro_id: m.libro, cuenta_negocio_id: await cuentaDe(tx, m.libro, CAJA), fecha: HOY, monto_centavos: $(1_000) });
+    const [{ id }] = await tx<{ id: string }[]>`insert into public.propuestas_personales (libro_id, origen, texto_original, fecha, tipo_movimiento, monto_centavos, estado, creada_por, actor_tipo)
+      select libro_id, origen, 'Otra inventada', fecha, 'gasto', 100, 'pendiente', creada_por, actor_tipo from public.propuestas_personales where estado = 'pendiente' and libro_id = ${m.personal} returning id`;
+    expect((await previaDe(tx)).mis_finanzas.propuestas_a_descartar).toBe(1);
+    expect(await reiniciar(tx)).toMatchObject({ modo: 'movimientos', propuestas_descartadas: 1 });
+    expect(await tx`select id = ${id} as otra, estado, confirmada_por from public.propuestas_personales where libro_id = ${m.personal} order by 1`)
+      .toEqual([{ otra: false, estado: 'descartada', confirmada_por: m.ana.id }, { otra: true, estado: 'pendiente', confirmada_por: null }]);
+  };
+  await falsoSin(comprobar, (tx) => cambiar(tx, REVISAR, "where pr.estado = 'pendiente' and (", "where false and ("), /to be 1/);
 });
