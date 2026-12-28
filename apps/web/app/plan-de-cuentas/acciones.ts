@@ -61,3 +61,27 @@ export async function accionCuentaPlan(datos: {
     return { error: 'No pudimos guardar el cambio. Probá de nuevo.' };
   }
 }
+
+export type CuentaCreada = { id: string; codigo: string; nombre: string };
+const COMANDOS_COMPRA = ['crear_cuenta_compra', 'llevar_stock_cuenta', 'asignar_tipo_gasto'] as const;
+
+// Cuentas de compras y gastos (#468): el motor valida, decide y guarda todo o nada; acá solo se pasa el pedido.
+export async function accionCuentaCompra(
+  comando: typeof COMANDOS_COMPRA[number], claveEnvio: string, datos: Record<string, unknown>,
+): Promise<{ cuentas?: CuentaCreada[]; error?: string }> {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  if (!COMANDOS_COMPRA.includes(comando)) return { error: 'Acción no reconocida.' };
+  try {
+    const { id, codigo, nombre, cuenta_stock: stock } = await ejecutarComando(persona, comando, clave(claveEnvio), datos) as unknown as
+      CuentaCreada & { cuenta_stock?: CuentaCreada | null };
+    revalidatePath('/plan-de-cuentas');
+    return { cuentas: [{ id, codigo, nombre }, ...(stock ? [{ id: stock.id, codigo: stock.codigo, nombre: stock.nombre }] : [])] };
+  } catch (error) {
+    if (error instanceof ErrorOperacion) {
+      if (error.codigo === 'sin_sesion') redirect('/entrar');
+      return { error: error.message };
+    }
+    return { error: 'No pudimos guardar el cambio. Probá de nuevo.' };
+  }
+}

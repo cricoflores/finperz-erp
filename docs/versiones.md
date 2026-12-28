@@ -13,6 +13,15 @@ Una regla nueva también para lo que ya está pendiente (ficha #471, parte de #4
 - Los que cambian siguen sin confirmar, y los que están corregidos a mano no se tocan.
 - Si decís que no, no cambia ninguno y la regla se usa desde la próxima importación.
 
+## 0.0.29 — 27/12/2026
+
+Cuentas de compras y gastos desde el Plan de cuentas (ficha #468).
+
+### Plan de cuentas
+- Agregás una cuenta de compras o gastos contestando qué estás pagando: la app sabe dónde crearla y te muestra un resumen antes.
+- Si a fin de mes contás lo que quedó de una mercadería, se crean dos cuentas que trabajan juntas: una para las compras y otra para el stock.
+- El Plan de cuentas muestra qué se paga con cada cuenta de egresos, y podés elegirlo en las que ya tenés.
+
 ## 0.0.28 — 27/12/2026
 
 Empezar sin estar inscripto.

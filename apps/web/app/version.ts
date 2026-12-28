@@ -18,6 +18,15 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     ],
   },
   {
+    version: '0.0.29',
+    fecha: '27/12/2026',
+    cambios: [
+      'Agregás una cuenta de compras o gastos contestando qué estás pagando: la app sabe dónde crearla y te muestra un resumen antes.',
+      'Si a fin de mes contás lo que quedó de una mercadería, se crean dos cuentas que trabajan juntas: una para las compras y otra para el stock.',
+      'El Plan de cuentas muestra qué se paga con cada cuenta de egresos, y podés elegirlo en las que ya tenés.',
+    ],
+  },
+  {
     version: '0.0.28',
     fecha: '27/12/2026',
     cambios: [
@@ -31,13 +40,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     cambios: [
       'Si un negocio arrancó debiendo más de lo que tenía, «Mis finanzas» te avisa en el retiro pendiente cuánto te queda puesto y hasta cuánto podés pedir hoy como devolución.',
       'Ese límite no impide retirar ganancias, y podés corregir la devolución antes de confirmar.',
-    ],
-  },
-  {
-    version: '0.0.26',
-    fecha: '26/12/2026',
-    cambios: [
-      'La app usa menos conexiones a la vez, para que aparezca menos el cartel de error al cargar.',
     ],
   },
 ];

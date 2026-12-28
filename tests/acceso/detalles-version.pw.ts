@@ -211,7 +211,7 @@ test('Plan de cuentas · botón alineado a 1280, ancho completo en el celular y 
   // Alineación a 1280: botón a la derecha, en la misma fila que el título (sin caer debajo de la bajada).
   const medidas = async () => page.evaluate(() => {
     const cab = document.querySelector('.plan-cabecera') as HTMLElement;
-    const boton = cab.querySelector('a.boton') as HTMLElement;
+    const boton = cab.querySelector('.boton') as HTMLElement; // La primera acción de la cabecera (#468).
     const h1 = cab.querySelector('h1') as HTMLElement;
     const bajada = cab.querySelector('.bajada') as HTMLElement;
     const r = (el: Element) => el.getBoundingClientRect();

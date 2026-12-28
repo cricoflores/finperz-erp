@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
-import { accionCuentaPlan, type ResultadoCuentaPlan } from './acciones';
+import { formatearCentavos } from '../formato-dinero';
+import { accionCuentaPlan, type CuentaCreada, type ResultadoCuentaPlan } from './acciones';
+import { CuentasCompras, nombreTipoGasto, type ModoCompra } from './cuentas-compras';
 
 export type CuentaVistaPlan = Pick<CuentaPlanCuentas,
   'id' | 'padre_id' | 'codigo' | 'nombre' | 'tipo' | 'activa' | 'imputable' | 'es_base' | 'nombre_original'
-  | 'subcuentas' | 'renglon_resultado' | 'proteccion' | 'moneda'> & Partial<Pick<CuentaPlanCuentas,
-    'es_minima' | 'en_mapa_cobro' | 'saldo_centavos' | 'saldo_original_centavos' | 'admite_alta_libre' | 'admite_alta_por_tipo' | 'siguiente_codigo'>>;
+  | 'subcuentas' | 'renglon_resultado' | 'proteccion' | 'moneda' | 'tipo_gasto' | 'cuenta_stock_id'> & Partial<Pick<CuentaPlanCuentas,
+    'es_minima' | 'en_mapa_cobro' | 'saldo_centavos' | 'saldo_original_centavos' | 'admite_alta_libre' | 'admite_alta_por_tipo' | 'siguiente_codigo' | 'rol'>>;
 
 type Dialogo =
   | { tipo: 'renombrar' | 'desactivar' | 'reactivar'; cuentaId: string }
@@ -220,11 +222,12 @@ function DialogoCuenta({ libroId, dialogo, cuenta, padre, nombresRenglon, moneda
   );
 }
 
-export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura, monedaBase = 'ARS', estadoEfectivo = null }: {
+export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura, mes, monedaBase = 'ARS', estadoEfectivo = null }: {
   libroId: string;
   cuentas: CuentaVistaPlan[];
   nombresRenglon: Record<string, string>;
   soloLectura: boolean;
+  mes: string;
   monedaBase?: string;
   estadoEfectivo?: { cuentaId: string; motivos: string[] } | null;
 }) {
@@ -234,6 +237,8 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   const [detalleId, setDetalleId] = useState<string | null>(null);
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
   const [mensaje, setMensaje] = useState('');
+  const [compra, setCompra] = useState<ModoCompra | null>(null);
+  const [creadas, setCreadas] = useState<CuentaCreada[]>([]);
   const [creandoDolares, setCreandoDolares] = useState(false);
   const origenFoco = useRef<string | null>(null);
   const volviendo = useRef(false);
@@ -252,7 +257,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   }, [detalleId]);
 
   useEffect(() => {
-    if (dialogo) return;
+    if (dialogo || compra) return;
     if (enfocarTitulo.current) {
       enfocarTitulo.current = false;
       (tituloDetalle.current ?? document.getElementById('plan-buscar'))?.focus();
@@ -262,7 +267,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
     const id = focoVolver.current;
     focoVolver.current = null;
     (document.getElementById(id) ?? tituloDetalle.current ?? document.getElementById('plan-buscar'))?.focus();
-  }, [dialogo]);
+  }, [dialogo, compra]);
 
   const porId = new Map(cuentas.map((c) => [c.id, c]));
   const hijos = new Map<string, CuentaVistaPlan[]>();
@@ -273,6 +278,28 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
     else hijos.set(c.padre_id, [c]);
   }
   const raices = cuentas.filter((c) => c.padre_id === null);
+
+  // Cuentas de compras y gastos (#468): cada par se lee desde cualquiera de sus dos cuentas.
+  const comprasDe = new Map(cuentas.flatMap((c) => (c.cuenta_stock_id ? [[c.cuenta_stock_id, c] as const] : [])));
+  const parDe = (c: CuentaVistaPlan) => (c.cuenta_stock_id ? porId.get(c.cuenta_stock_id) : comprasDe.get(c.id)) ?? null;
+  const mercaderias = cuentas.find((c) => c.rol === 'mercaderias') ?? null;
+  const rubroCostos = porId.get(cuentas.find((c) => c.rol === 'cmv')?.padre_id ?? '') ?? null;
+  const delPlan = (renglon: string) => cuentas.find((c) => c.es_base && c.activa && c.imputable && c.renglon_resultado === renglon);
+  const yaEstan = [['Comisiones de apps', delPlan('comisiones_venta')], ['Gastos del banco', delPlan('bancarios')]] as const;
+  const abrirCompra = (modo: ModoCompra, foco: string) => { focoVolver.current = foco; setMensaje(''); setCreadas([]); setCompra(modo); };
+  const listaCompra = (cuentasListas: CuentaCreada[]) => {
+    if (compra?.tipo === 'crear') {
+      focoVolver.current = 'plan-creadas';
+      setBusqueda('');
+      setCreadas(cuentasListas);
+    } else {
+      focoVolver.current = null;
+      enfocarTitulo.current = true;
+      setMensaje(compra?.tipo === 'pasar' ? `Se creó ${cuentasListas[1]?.codigo} ${cuentasListas[1]?.nombre}. Las compras se siguen cargando acá.` : 'Guardamos qué se paga con esta cuenta.');
+    }
+    setCompra(null);
+    router.refresh();
+  };
 
   const cuentaPesos = estadoEfectivo ? porId.get(estadoEfectivo.cuentaId) ?? null : null;
   const padrePesos = cuentaPesos?.padre_id ? porId.get(cuentaPesos.padre_id) ?? null : null;
@@ -334,7 +361,8 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         monedaBase={monedaBase} onCerrar={() => setDialogo(null)} onListo={listaAccion} />
     : null;
   const q = normalizar(busqueda.trim());
-  const coincide = (c: CuentaVistaPlan) => normalizar(`${c.codigo} ${c.nombre}`).includes(q);
+  const pagaDe = (c: CuentaVistaPlan) => (c.tipo === 'egreso' && !esGrupo(c) ? nombreTipoGasto(c.tipo_gasto) : null);
+  const coincide = (c: CuentaVistaPlan) => normalizar(`${c.codigo} ${c.nombre} ${pagaDe(c) ?? ''}`).includes(q);
   const modoHijas = (c: CuentaVistaPlan, forzar: boolean) => forzar || (q !== '' && coincide(c));
   const memo = new Map<string, boolean>();
   // Sin búsqueda (o dentro del subárbol de un grupo que coincide) se filtra solo por activa.
@@ -437,13 +465,22 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
           <span className="plan-nombre">{c.nombre}</span>
           <span className="plan-fila-lado">
             {renglon && <span className="plan-renglon">Resultado: <strong>{renglon}</strong></span>}
-            <span className="plan-marcas"><Marcas c={c} /></span>
+            <span className="plan-marcas">
+              {creadas.some((n) => n.id === c.id) && <span className="plan-marca plan-marca--activa">Nueva</span>}
+              {pagaDe(c) && <span className="plan-marca">{pagaDe(c)}</span>}
+              {parDe(c) && <span className="plan-marca">{c.cuenta_stock_id ? 'Lleva stock' : 'Stock'}</span>}
+              <Marcas c={c} />
+            </span>
           </span>
         </button>
       </div>
     );
   };
 
+  if (compra && mercaderias && !soloLectura) {
+    return <CuentasCompras libroId={libroId} modo={compra} general={mercaderias} rubroCostos={rubroCostos} mes={mes} onCerrar={() => setCompra(null)} onListo={listaCompra}
+      yaEstan={yaEstan.flatMap(([para, c]) => (c ? [{ para, cuenta: c }] : []))} />;
+  }
   const cuenta = detalleId ? porId.get(detalleId) : null;
   if (cuenta) {
     const padre = cuenta.padre_id ? porId.get(cuenta.padre_id) : null;
@@ -467,6 +504,12 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
           ? 'Todavía no tiene cuentas.'
           : 'Esta cuenta agrupa otras cuentas. Sus movimientos se consultan en cada cuenta de abajo.');
     const mayor = `/mayor?${new URLSearchParams({ libro: libroId, cuenta: cuenta.id }).toString()}`;
+    const paga = pagaDe(cuenta);
+    const par = parDe(cuenta);
+    const puedeClasificar = !!mercaderias && !!paga && cuenta.imputable && cuenta.activa && !par;
+    // Lo que el plan base trae sin clasificar no es algo que se pague, salvo los gastos extraordinarios.
+    const noSePaga = cuenta.es_base && !cuenta.tipo_gasto && cuenta.renglon_resultado !== 'gastos_extraordinarios';
+    const puedePasar = puedeClasificar && cuenta.tipo_gasto === 'mercaderia' && cuenta.padre_id === rubroCostos?.id && (cuenta.moneda ?? 'ARS') === 'ARS';
     return (
       <div className="plan-pagina">
         <button type="button" className="plan-volver" onClick={volver}>← Volver al plan de cuentas</button>
@@ -520,6 +563,14 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
                 <Link id="plan-alta-tipo" className="boton boton--secundario boton--chico"
                   href={`/configuracion/cuentas/nueva?libro=${libroId}`}>Nueva cuenta por tipo</Link>
               )}
+              {puedePasar && (
+                <button type="button" id="plan-pasar" className="boton boton--tinta boton--chico"
+                  onClick={() => abrirCompra({ tipo: 'pasar', cuenta }, 'plan-pasar')}>Empezar a llevar stock</button>
+              )}
+              {puedeClasificar && !puedePasar && !noSePaga && (!cuenta.es_base || !cuenta.tipo_gasto) && (
+                <button type="button" id="plan-clasificar" className="boton boton--secundario boton--chico"
+                  onClick={() => abrirCompra({ tipo: 'clasificar', cuenta }, 'plan-clasificar')}>Elegir qué se paga</button>
+              )}
             </div>
           )}
         </header>
@@ -535,6 +586,12 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
           <dl className="plan-dl">
             <div><dt>Código</dt><dd className="plan-codigo">{cuenta.codigo}</dd></div>
             <div><dt>Tipo</dt><dd>{TIPOS[cuenta.tipo] ?? cuenta.tipo}</dd></div>
+            {paga && <div><dt>Qué se paga</dt><dd>{paga}{noSePaga && <p className="ayuda">No es algo que se paga: no hace falta clasificarla.</p>}</dd></div>}
+            {(paga || par) && <div><dt>Lleva stock</dt><dd>{par ? 'Sí' : 'No'}</dd></div>}
+            {par && <div><dt>Trabaja junto con</dt><dd>{par.codigo} {par.nombre}</dd></div>}
+            {par && !cuenta.cuenta_stock_id && cuenta.saldo_centavos && (
+              <div><dt>Saldo de hoy</dt><dd className="monto">{formatearCentavos(cuenta.saldo_centavos)}</dd></div>
+            )}
             <div><dt>Rubro de arriba</dt><dd>{padre ? `${padre.codigo} ${padre.nombre}` : '—'}</dd></div>
             <div>
               <dt>Va al Resultado</dt>
@@ -580,16 +637,28 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         <div>
           <p className="etiqueta">/ Configuración · Plan de cuentas :</p>
           <h1 className="titulo">Plan de cuentas</h1>
-          <p className="bajada">Todas las cuentas del libro, ordenadas por rubro. Tocá una cuenta para ver su detalle o ir a sus movimientos.</p>
+          <p className="bajada">Todas las cuentas del libro, ordenadas por rubro. En las de egresos ves qué se paga con cada una.</p>
         </div>
         {!soloLectura && (
-          <Link className="boton boton--tinta" href={`/configuracion/cuentas/nueva?libro=${libroId}`}>
-            Nueva cuenta por tipo
-          </Link>
+          <div className="plan-cabecera-acciones">
+            {mercaderias && (
+              <button type="button" id="plan-compras" className="boton boton--tinta"
+                onClick={() => abrirCompra({ tipo: 'crear' }, 'plan-compras')}>Agregar cuenta de compras o gastos</button>
+            )}
+            <Link className="boton boton--secundario" href={`/configuracion/cuentas/nueva?libro=${libroId}`}>
+              Nueva cuenta por tipo
+            </Link>
+          </div>
         )}
       </header>
       {soloLectura && (
-        <p className="aviso" role="note"><strong>Solo lectura.</strong> Podés ver el plan de cuentas. Para crear, renombrar o desactivar cuentas necesitás ser la persona dueña del libro.</p>
+        <p className="aviso" role="note"><strong>Solo lectura.</strong> Podés ver las cuentas y qué se paga con cada una. Para crearlas, clasificarlas, renombrarlas o desactivarlas necesitás ser la persona dueña del libro.</p>
+      )}
+      {creadas.length > 0 && (
+        <p className="aviso" role="status" id="plan-creadas" tabIndex={-1}>
+          <strong>{creadas.length > 1 ? 'Se crearon' : 'Se creó'} {creadas.map((c) => `${c.codigo} ${c.nombre}`).join(' y ')}.</strong>{' '}
+          {creadas.length > 1 ? 'Las compras cargalas en la primera.' : 'Ya la podés elegir al cargar un pago.'}
+        </p>
       )}
       {avisoPesos && cuentaPesos && (
         <div className="aviso plan-aviso-pesos" role="note" aria-label="Aviso de efectivo en otras monedas">
@@ -608,7 +677,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
         <div className="plan-busqueda">
           <label htmlFor="plan-buscar">Buscar</label>
           <input id="plan-buscar" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Nombre o código. Ej. 5.3.01" autoComplete="off" />
+            placeholder="Nombre, código o qué se paga" autoComplete="off" />
         </div>
         <label className="casilla plan-filtro" htmlFor="plan-inactivas">
           <input id="plan-inactivas" type="checkbox" checked={verInactivas}
