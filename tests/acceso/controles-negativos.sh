@@ -172,4 +172,7 @@ probar_control condicion-ri-confirmable '395-B · Responsable Inscripto: no se g
 probar_control condicion-asume-vacio '395-B · el servidor rechaza vacíos' 'El servidor rechaza una condición vacía en vez de asumir una.'
 probar_control condicion-freno-solo-dia-nuevo '395-B · un día intermedio que frena' 'Frena cualquier día que se suma, no solo el día nuevo.'
 probar_control no-inscripto-recordatorio '429 · Cambiar de empresa en Inicio' 'El recordatorio de Inicio distingue a quien todavía no está inscripto.'
+probar_control conteo-stock-vacio-como-cero 'Conteo de stock · cargar, ver el costo, guardar y corregir a 1280 px' 'Un casillero vacío no cuenta como cero.'
+probar_control conteo-stock-frena-cierre 'Conteo de stock · cambia mientras contás' 'El stock sin contar avisa, pero no frena el cierre.'
+probar_control conteo-stock-sin-aviso-revisar 'Conteo de stock · cambia mientras contás' 'El cierre avisa qué stock hay que revisar.'
 comprobar_arbol_limpio

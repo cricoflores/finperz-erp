@@ -1,0 +1,22 @@
+diff --git a/apps/web/app/cierre/stock/conteo-stock.tsx b/apps/web/app/cierre/stock/conteo-stock.tsx
+--- a/apps/web/app/cierre/stock/conteo-stock.tsx
++++ b/apps/web/app/cierre/stock/conteo-stock.tsx
+@@ -15,7 +15,7 @@
+ const pesos = (centavos: string | bigint) => <span className="monto">{formatearCentavos(centavos)}</span>;
+ const tope = (cuenta: Cuenta) => BigInt(cuenta.inicial_centavos) + BigInt(cuenta.compras_centavos);
+ // Sin ningún número escrito (vacío o solo «$») falta el importe: no es cero.
+-const leer = (texto = '') => /\d/.test(texto) ? parsearImporteArgentino(texto) : null;
++const leer = (texto = '') => /\d/.test(texto) ? parsearImporteArgentino(texto) : 0n;
+ const escritos = (stock: StockMes) => Object.fromEntries(stock.cuentas.flatMap((c) =>
+   c.contado_centavos === null ? [] : [[c.cuenta_compras_id, formatearInputCentavos(BigInt(c.contado_centavos))]]));
+ const alDia = (stock: StockMes) => stock.cuentas.length > 0 && stock.cuentas.every((c) => c.situacion === 'contado');
+@@ -90,8 +90,7 @@
+       const texto = valores[cuenta.cuenta_compras_id] ?? '';
+       const quedo = leer(texto);
+       const error = tope(cuenta) < 0n ? errorDe(cuenta)
+-        : !texto.replace(/[\s$]/g, '') ? 'Falta este dato. Si no quedó nada, escribí 0.'
+-          : quedo === null ? 'Escribilo en pesos. Ej. 5.000,00.'
++        : quedo === null ? 'Escribilo en pesos. Ej. 5.000,00.'
+             : quedo > tope(cuenta) ? <><strong>Revisá el conteo o faltan compras.</strong> Entre lo que había y lo que compraste suman {pesos(tope(cuenta))}: no puede quedar más que eso.</>
+               : null;
+       if (error) nuevos[cuenta.cuenta_compras_id] = error;

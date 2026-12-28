@@ -46,7 +46,7 @@
 .inicio-modular .inicio-lista-pct { color: var(--ink-muted); font-size: .8125rem; text-align: right; }
 .inicio-modular .inicio-lista-monto { text-align: right; }
 
-.inicio-modular .inicio-cierre-lista { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.inicio-modular .inicio-cierre-lista { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-6) var(--space-4); overflow-wrap: normal; word-break: normal; hyphens: manual; }
 .inicio-modular .inicio-cierre-lista li { display: grid; gap: var(--space-1); padding: 0 0 0 var(--space-4); border: 0; border-inline-start: 1px solid var(--line); font-size: inherit; }
 .inicio-modular .inicio-cierre-lista strong { font-family: var(--font-sans); font-weight: 300; font-size: 1.75rem; line-height: 2rem; }
 .inicio-modular .inicio-cierre-lista span { color: var(--ink-muted); font-size: .875rem; line-height: 1.25rem; }

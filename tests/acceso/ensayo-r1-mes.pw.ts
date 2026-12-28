@@ -262,8 +262,10 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     await page.getByRole('button', { name: 'Cerrar noviembre', exact: true }).click();
     await expect(page.getByText('Listo para aprobar', { exact: true })).toBeVisible();
     const controles = page.locator('.cierre-controles li');
-    await expect(controles).toHaveCount(4);
+    await expect(controles).toHaveCount(5);
     for (let i = 0; i < 4; i += 1) await expect(controles.nth(i)).toContainText('Completo');
+    // El stock sin contar avisa, pero no frena la aprobación (#485).
+    await expect(controles.nth(4)).toContainText(/Stock de fin de mes contado.*Revisar.*Falta contar: Mercaderías e insumos\./);
     await expect(page.getByText('Lo que falta', { exact: true })).toHaveCount(0);
     const ventas = pesos(CUADRO_ESPERADO.ventasTotalesSinPropinasCentavos);
     await expect(page.getByText(`Libro: ${ventas} · Fudo: ${ventas}`)).toBeVisible();

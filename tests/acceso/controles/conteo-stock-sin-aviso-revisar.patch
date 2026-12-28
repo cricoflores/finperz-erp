@@ -1,0 +1,11 @@
+diff --git a/apps/web/app/cierre/controles.tsx b/apps/web/app/cierre/controles.tsx
+--- a/apps/web/app/cierre/controles.tsx
++++ b/apps/web/app/cierre/controles.tsx
+@@ -66,7 +66,6 @@
+   if (stock === 'fallo') return <p>No pudimos revisar si falta contar algo. Probá de nuevo en un rato.</p>;
+   return <>
+     {stock.falta_contar.length > 0 && <p>Falta contar: {stock.falta_contar.join(', ')}.</p>}
+-    {stock.revisar.length > 0 && <p>Para revisar: {stock.revisar.join(', ')}.</p>}
+     {stock.sin_cuenta_de_compras.length > 0 && <p>Sin cuenta de compras activa: {stock.sin_cuenta_de_compras.join(', ')}.</p>}
+   </>;
+ }
