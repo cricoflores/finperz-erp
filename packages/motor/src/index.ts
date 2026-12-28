@@ -410,6 +410,9 @@ const filaFudoImportada = z.strictObject({
   importe_ilegible: z.boolean().optional(),
 });
 
+const grupoRegla = {
+  libro_id: identificador, regla_id: identificador, contrapartida_id: identificador, sentido: z.enum(['entrada', 'salida']),
+};
 const datosComando = {
   ...comandosProducto,
   importar_productos_fudo: z.strictObject({
@@ -654,6 +657,10 @@ const datosComando = {
     libro_id: identificador, regla_id: identificador,
     huella_pendientes: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
   }),
+  confirmar_grupo_regla: z.strictObject({
+    ...grupoRegla, huella_grupo: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
+    propuestas_ids: z.array(identificador).min(1).max(50).refine((ids) => new Set(ids).size === ids.length, 'no puede repetir movimientos'),
+  }),
   corregir_propuesta: z.strictObject({
     propuesta_id: identificador,
     contrapartida_id: identificador.optional(),
@@ -833,6 +840,7 @@ function traducirErrorDb(
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
+    if (comando === 'confirmar_grupo_regla') throw new ErrorOperacion('no_encontrado', 'No se encontró el grupo en el libro.');
     if (comando === 'aplicar_regla_pendientes') throw new ErrorOperacion('no_encontrado', 'No se encontró la regla en el libro.');
     if (comando === 'reclasificar_dimension_renglon') throw new ErrorOperacion('no_encontrado', 'No se encontró el renglón en el libro.');
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla'
@@ -2516,20 +2524,26 @@ type Bandeja = {
   lotes_planilla?: LotePlanillaBandeja[];
 };
 
+type SoloDeAUno = { excluir_grupos_regla?: boolean };
 // Sin página devuelve la lista entera. Con página, solo esas filas; los contadores siguen siendo los del libro.
-export function consultarBandeja(usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada'): Promise<Bandeja>;
+// excluir_grupos_regla saca de la lista lo que ya se muestra «Por regla»: lo decide la misma función de la base que arma los grupos.
 export function consultarBandeja(
-  usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada', pagina: { pagina: unknown },
+  usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada', opciones: { pagina: unknown } & SoloDeAUno,
 ): Promise<Bandeja & Pagina>;
 export function consultarBandeja(
-  usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada', pagina?: { pagina: unknown },
+  usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada', opciones?: SoloDeAUno,
+): Promise<Bandeja>;
+export function consultarBandeja(
+  usuario: ActorOperacion, id: string, estado: 'pendiente' | 'confirmada', opciones: { pagina?: unknown } & SoloDeAUno = {},
 ): Promise<Bandeja & Partial<Pagina>> {
   const libroId = validar(identificador, id, 'libro_id');
   const filtro = validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
-  const pedida = pagina && paginaPedida(pagina.pagina);
+  const pedida = 'pagina' in opciones ? paginaPedida(opciones.pagina) : undefined;
   const paginar = pedida !== undefined;
+  const deAUno = opciones.excluir_grupos_regla ? sql`and p.id <> all (array(select jsonb_array_elements_text(g->'propuestas_ids')::uuid
+    from jsonb_array_elements(public.listar_grupos_regla(${libroId}::uuid)) g))` : sql``;
   const ubicacion = paginar ? sql`with ${ubicarPagina(sql`select count(*)::int as total from public.propuestas p
-    where p.libro_id = ${libroId}::uuid and p.estado = ${filtro}::text and not p.descartada`, pedida)}` : sql``;
+    where p.libro_id = ${libroId}::uuid and p.estado = ${filtro}::text and not p.descartada ${deAUno}`, pedida)}` : sql``;
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -2546,6 +2560,7 @@ export function consultarBandeja(
             where p.libro_id = ${libroId}::uuid
               and not p.descartada
               and p.estado = ${filtro}::text
+              ${deAUno}
             order by p.fecha, p.importacion_id, p.linea, p.id
             ${paginar ? recorte : sql``}
           ) x
@@ -3392,6 +3407,57 @@ export function previsualizarAplicacionRegla(usuario: ActorOperacion, regla: str
       select public.previsualizar_aplicacion_regla(${reglaId}::uuid, ${ensenadaId}::uuid) as vista`.execute(tx);
     return vista;
   }).catch((error: unknown) => traducirErrorDb(error, 'aplicar_regla_pendientes'));
+}
+
+export type GrupoRegla = {
+  regla_id: string; contrapartida_id: string; sentido: 'entrada' | 'salida';
+  regla_campo: 'concepto' | 'proveedor' | 'comentario'; regla_patron: string; regla_activa: boolean;
+  /** La regla también tiene pendientes en el otro sentido: van en otro grupo. */
+  regla_tiene_dos_sentidos: boolean;
+  cuenta_codigo: string; cuenta_nombre: string;
+  total_cantidad: number; total_centavos: string; confirmables_cantidad: number; confirmables_centavos: string; excluidos_cantidad: number;
+  huella_grupo: string;
+};
+export type DetalleGrupoRegla = GrupoRegla & {
+  confirmables_total: number;
+  /** Hasta 50, los más nuevos primero y los destildados al final. */
+  confirmables: {
+    id: string; fecha: string; comentario: string | null; concepto: string; cuenta_origen_nombre: string; importe_centavos: string;
+  }[];
+  excluidos: { id: string; fecha: string; comentario: string | null; importe_centavos: string; motivo: string }[];
+};
+export type RespuestaConfirmarGrupoRegla = {
+  regla_id: string; contrapartida_id: string; sentido: 'entrada' | 'salida'; confirmadas: number; total_centavos: string;
+  asientos: { propuesta_id: string; asiento_id: string; numero: number }[];
+};
+
+/** Los pendientes de Fudo que tomaron la cuenta de una regla, juntos por regla, cuenta y sentido. */
+export function listarGruposRegla(usuario: ActorOperacion, libro: string) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows } = await sql<{ grupo: GrupoRegla }>`
+      select g - 'propuestas_ids' as grupo from jsonb_array_elements(public.listar_grupos_regla(${libroId}::uuid)) with ordinality x(g, orden)
+      order by orden`.execute(tx);
+    return rows.map(({ grupo }) => grupo);
+  }).catch((error: unknown) => traducirErrorDb(error, 'confirmar_grupo_regla'));
+}
+
+export function consultarGrupoRegla(
+  usuario: ActorOperacion, grupo: { libro_id: string; regla_id: string; contrapartida_id: string; sentido: 'entrada' | 'salida'; pospuestos?: string[] },
+) {
+  const { libro_id, regla_id, contrapartida_id, sentido, pospuestos } = validar(
+    z.strictObject({ ...grupoRegla, pospuestos: z.array(identificador).max(500).default([]) }), grupo, 'grupo');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ detalle }] } = await sql<{ detalle: DetalleGrupoRegla }>`
+      select public.detalle_grupo_regla(${libro_id}::uuid, ${regla_id}::uuid, ${contrapartida_id}::uuid, ${sentido},
+        ${pospuestos}::uuid[]) as detalle`.execute(tx);
+    return detalle;
+  }).catch((error: unknown) => traducirErrorDb(error, 'confirmar_grupo_regla'));
+}
+
+/** Confirma los elegidos en un solo paso: si uno falla o el grupo cambió, no se confirma ninguno. */
+export async function confirmarGrupoRegla(usuario: ActorOperacion, clave: string, datos: z.input<typeof datosComando.confirmar_grupo_regla>) {
+  return await ejecutarComando(usuario, 'confirmar_grupo_regla', clave, datos) as unknown as RespuestaConfirmarGrupoRegla;
 }
 
 /** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
