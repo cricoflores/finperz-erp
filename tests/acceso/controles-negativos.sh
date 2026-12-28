@@ -108,6 +108,9 @@ probar_control bandeja 'Bandeja · (corregir y confirmar|decisiones de consumo i
   'La anulación muestra el aviso aprobado antes de descartar.' \
   'La pantalla muestra el aviso que calcula el motor.' \
   'El aviso no ofrece acciones contables.'
+probar_control regla-pregunta-perdida '#471 · pregunta, muestra' 'La pregunta sigue aunque la lista se recargue.'
+probar_control regla-afirma-confirmados '#471 · pregunta, muestra' 'El resultado aclara que siguen sin confirmar.'
+probar_control regla-clave-nueva '#471 · ante un error' 'Reintentar con la misma clave devuelve el mismo resultado.'
 probar_control movimientos-mayor-resultado 'R1-D · Movimientos' \
   'El detalle del asiento muestra el nombre de quien confirmó y el correo en el tooltip.' \
   'El asiento confirmado por un exmiembro muestra Exmiembro sin nombre ni correo.' \

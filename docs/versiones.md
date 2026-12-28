@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.30 — 27/12/2026
+
+Una regla nueva también para lo que ya está pendiente (ficha #471, parte de #458).
+
+### Bandeja
+- Al enseñar una regla en la Bandeja, ves qué otros pendientes coinciden y elegís si pasan a la misma cuenta.
+- Los que cambian siguen sin confirmar, y los que están corregidos a mano no se tocan.
+- Si decís que no, no cambia ninguno y la regla se usa desde la próxima importación.
+
 ## 0.0.29 — 27/12/2026
 
 Cuentas de compras y gastos desde el Plan de cuentas (ficha #468).

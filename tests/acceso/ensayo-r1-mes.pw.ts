@@ -178,6 +178,7 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     await expect(verdes.first().getByLabel('Proveedor')).toHaveValue('Verdulería Ejemplo');
     await verdes.first().getByLabel('Va a la cuenta').selectOption(cuenta('5.1.01'));
     await verdes.first().getByRole('button', { name: 'Guardar la regla y confirmar' }).click();
+    await page.getByRole('button', { name: 'No, dejarlos como están' }).click();
     await expect.poll(() => verdes.count()).toBeLessThan(4);
     await corregirArticulos('Verdulería Ejemplo', cuenta('5.1.01'));
 
@@ -188,6 +189,7 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     await limpieza.first().getByLabel('Texto del comentario').fill('Detergente');
     await limpieza.first().getByLabel('Va a la cuenta').selectOption(cuenta('5.3.04'));
     await limpieza.first().getByRole('button', { name: 'Guardar la regla y confirmar' }).click();
+    await page.getByRole('button', { name: 'No, dejarlos como están' }).click();
     await expect.poll(() => limpieza.count()).toBeLessThan(3);
     await corregirArticulos('Limpieza Ejemplo', cuenta('5.3.04'));
 

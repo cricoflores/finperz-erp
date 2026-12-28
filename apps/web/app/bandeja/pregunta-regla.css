@@ -1,0 +1,10 @@
+.regla-pregunta { display: grid; gap: var(--space-4); min-inline-size: 0; }
+.regla-pregunta:not(:empty) { margin-block: var(--space-4); }
+.regla-pregunta:focus { outline: none; }
+.regla-pregunta:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.regla-pregunta h2 { margin: 0 0 var(--space-1); font-size: 1.125rem; font-weight: 500; line-height: 1.35; }
+.regla-pregunta .tarjeta { min-inline-size: 0; }
+.regla-pregunta .tarjeta > .enlace { justify-self: start; min-block-size: 44px; }
+.regla-pregunta .aviso, .regla-tabla td { overflow-wrap: anywhere; }
+.regla-tabla td { vertical-align: top; }
+.regla-tabla td:first-child, .regla-tabla .monto { white-space: nowrap; }

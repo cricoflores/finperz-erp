@@ -1,0 +1,11 @@
+--- a/apps/web/app/bandeja/pregunta-regla.tsx
++++ b/apps/web/app/bandeja/pregunta-regla.tsx
+@@ -53,7 +53,7 @@
+     if (!ensenada || enCurso.current) return;
+     enCurso.current = true; setOcupado(true);
+     const { regla_id, propuesta_id, vista } = ensenada.pendientes;
+-    const r = await aplicarRegla({ clave: clave.current, libroId: ensenada.libroId, reglaId: regla_id, propuestaId: propuesta_id,
++    const r = await aplicarRegla({ clave: crypto.randomUUID(), libroId: ensenada.libroId, reglaId: regla_id, propuestaId: propuesta_id,
+       huella: vista.huella_pendientes }).catch((): ResultadoAplicarRegla => ({ tipo: 'sin_respuesta' }));
+     if (r.tipo === 'cambio') mostrar({ ...ensenada, pendientes: r.pendientes }, r.mensaje); else setPaso(r);
+     enCurso.current = false; setOcupado(false);
