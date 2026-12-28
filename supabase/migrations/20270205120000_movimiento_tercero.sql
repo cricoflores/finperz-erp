@@ -1,6 +1,32 @@
 -- #478 · Cobros, pagos y compras sin pagar sobre las fichas de clientes y proveedores. Solo base y motor.
 -- Un movimiento es un asiento manual normal: nace con su asiento y se corrige con la reversa de siempre.
 
+create function finperz_privado.es_medio_pago_disponible(p_cuenta uuid, p_libro uuid)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (
+    select 1 from public.cuentas c
+    where c.id = p_cuenta and c.libro_id = p_libro
+      and c.activa and c.imputable and c.tipo = 'activo' and c.moneda = 'ARS'
+      and (c.tipo_cuenta is null or c.tipo_cuenta in ('bancos', 'billetera_mp'))
+      and exists (
+        with recursive cadena as (
+          select id, padre_id, rol, es_base, nombre_original from public.cuentas
+          where id = c.id and libro_id = p_libro
+          union all
+          select p.id, p.padre_id, p.rol, p.es_base, p.nombre_original from public.cuentas p
+          join cadena a on p.id = a.padre_id
+          where p.libro_id = p_libro
+        )
+        select 1 from cadena a
+        where (a.rol in ('caja', 'bancos_plataformas')
+          or (a.es_base and a.nombre_original = 'Cajas de locales'))
+          and (a.id = c.id or not c.es_base)
+      )
+      and not exists (select 1 from public.billeteras_mp b
+        where b.libro_id = p_libro and b.cuenta_acreditar_id = c.id)
+  );
+$$;
+
 create function finperz_privado.libro_para_movimiento_tercero(p_libro uuid) returns public.libros
 language plpgsql set search_path = '' as $$
 declare v_libro public.libros;
@@ -32,8 +58,8 @@ declare
   v_cuenta public.cuentas;
   v_cuenta_tercero_id uuid;
   v_saldo numeric;
-  v_deuda bigint;
-  v_excedente bigint;
+  v_deuda numeric;
+  v_excedente numeric;
   v_saldo_nuevo numeric;
   v_renglones jsonb;
   v_actor record;
@@ -85,13 +111,9 @@ begin
       message = 'cuenta_id: elegí una cuenta activa e imputable en pesos de este negocio.';
   end if;
   if v_tipo in ('cobro', 'pago') then
-    if v_cuenta.tipo <> 'activo'
-      or not (finperz_privado.es_rol_o_descendiente(v_cuenta.id, v_libro.id, 'caja')
-        or finperz_privado.es_rol_o_descendiente(v_cuenta.id, v_libro.id, 'bancos_plataformas'))
-      or exists (select 1 from public.billeteras_mp b
-        where b.libro_id = v_libro.id and b.cuenta_acreditar_id = v_cuenta.id) then
+    if not finperz_privado.es_medio_pago_disponible(v_cuenta.id, v_libro.id) then
       raise sqlstate 'FZ400' using constraint = 'cuenta_movimiento_invalida',
-        message = 'cuenta_id: elegí Caja, un banco o Mercado Pago disponible, activo y en pesos.';
+        message = 'cuenta_id: elegí Caja, una caja de local, un banco o Mercado Pago disponible, activo y en pesos.';
     end if;
   else
     if finperz_privado.es_cuenta_stock(v_cuenta.id) then
@@ -106,7 +128,7 @@ begin
 
   select coalesce(sum(debe) - sum(haber), 0) into v_saldo from public.renglones where cuenta_id = v_cuenta_tercero.id;
   if v_tipo in ('cobro', 'pago') then
-    v_deuda := case when v_tipo = 'cobro' then greatest(v_saldo, 0)::bigint else greatest(-v_saldo, 0)::bigint end;
+    v_deuda := case when v_tipo = 'cobro' then greatest(v_saldo, 0) else greatest(-v_saldo, 0) end;
     if v_importe > v_deuda and not v_confirmar then
       v_excedente := v_importe - v_deuda;
       raise sqlstate 'FZ409' using constraint = 'tercero_exceso_sin_confirmar',
@@ -114,7 +136,8 @@ begin
           case when v_tipo = 'cobro' then 'El cobro' else 'El pago' end,
           case when v_tipo = 'cobro' then format('lo que debe %s', v_tercero.nombre)
             else format('lo que le debemos a %s', v_tercero.nombre) end,
-          finperz_privado.formato_pesos_ar(v_deuda), finperz_privado.formato_pesos_ar(v_excedente));
+          translate(to_char(v_deuda / 100.0, 'FM999,999,999,999,999,999,999,990.00'), ',.', '.,'),
+          translate(to_char(v_excedente / 100.0, 'FM999,999,999,999,999,999,999,990.00'), ',.', '.,'));
     end if;
   end if;
 
@@ -150,11 +173,12 @@ begin
   return v_asiento || jsonb_build_object(
     'tercero_id', v_tercero.id, 'tipo_movimiento', v_tipo, 'cuenta_id', v_cuenta.id,
     'cuenta_tercero_id', v_cuenta_tercero.id, 'fecha', v_fecha, 'importe_centavos', v_importe::text,
-    'saldo_centavos', v_saldo_nuevo::bigint::text);
+    'saldo_centavos', v_saldo_nuevo::text);
 end;
 $$;
 
-revoke all on function finperz_privado.libro_para_movimiento_tercero(uuid),
+revoke all on function finperz_privado.es_medio_pago_disponible(uuid, uuid),
+  finperz_privado.libro_para_movimiento_tercero(uuid),
   finperz_privado.registrar_movimiento_tercero(jsonb)
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
 

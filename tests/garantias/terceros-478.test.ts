@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { GET as listarCuentasApi, POST as cargarPlanApi } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
+import { POST as crearCredencialApi } from '../../apps/web/app/api/v1/sujetos/[id]/credenciales/route';
 import { conPostgres } from '../../packages/db/test/postgres';
 import {
   consultarEstadoResultados, consultarTercero, ejecutarComando, listarTerceros, UsuarioAutenticado,
@@ -238,6 +239,19 @@ test('criterios 1, 2, 3, 4, 5, 10 y G6: cobros, pagos, compra sin pagar y servic
   expect(gigante).toMatchObject({ importe_centavos: '9007199254740993', saldo_centavos: '-9007199254740993' });
   expect((await listarTerceros(actor, libro, 'proveedor')).personas.find((p) => p.id === grande.id))
     .toMatchObject({ saldo_centavos: '-9007199254740993', sentido: 'le_debemos', desde: '2026-11-07' });
+  // Dos compras gigantes superan bigint: deuda y saldo quedan en numeric y vuelven como texto exacto.
+  const gigante2 = await movimiento(libro, {
+    tercero_id: grande.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: servicio.id,
+    fecha: '2026-11-08', importe_centavos: '9007199254740993',
+  });
+  expect(gigante2).toMatchObject({ importe_centavos: '9007199254740993', saldo_centavos: '-18014398509481986' });
+  const errorGrande = await rechazo(movimiento(libro, {
+    tercero_id: grande.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.01'],
+    fecha: '2026-11-09', importe_centavos: '18014398509481987',
+  }));
+  expect(errorGrande).toMatchObject({ codigo: 'conflicto' });
+  expect(errorGrande.message).toContain('la deuda es de $ 180.143.985.094.819,86');
+  expect(errorGrande.message).toContain('el excedente es de $ 0,01');
 });
 
 test('criterios 6, 7, 8, G3 y G4: exceso con confirmación, saldo a favor, dos conexiones y clave repetida', async () => {
@@ -374,15 +388,16 @@ test('criterios 6, 7, 8, G3 y G4: exceso con confirmación, saldo a favor, dos c
   expect(await saldo(simultaneo.cuenta_id)).toBe('200000');
   expect((await foto(libro)).asientos).toBe(asientosAntesCarrera + 1);
 
-  // Control negativo: sin la guarda de exceso, el cobro sin confirmar pasaría.
+  // Control negativo: con la guarda de exceso rechaza; sin ella, el cobro sin confirmar pasaría.
   const probarExceso = async (tx: Tx) => {
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
       ${randomUUID()}::uuid, 'registrar_movimiento_tercero', ${JSON.stringify({
         libro_id: libro, tercero_id: inmobiliaria.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
         fecha: '2026-11-17', importe_centavos: '100000',
-      })}::text::jsonb)`)).rejects.toMatchObject({ codigo: 'conflicto', constraint_name: 'tercero_exceso_sin_confirmar' });
+      })}::text::jsonb)`)).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'tercero_exceso_sin_confirmar' });
   };
+  await enTransaccionDePrueba(probarExceso);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.registrar_movimiento_tercero(jsonb)',
       'if v_importe > v_deuda and not v_confirmar then', 'if false then');
@@ -429,10 +444,10 @@ test('criterio 9: rechazos sin cambiar nada', async () => {
     ['compra sin pagar a cliente', { ...base, tipo_movimiento: 'compra_sin_pagar', importe_centavos: '100' }, 'conflicto', 'es cliente'],
     ['cuenta de otro negocio', { ...base, cuenta_id: otro.c['1.1.01.01'], importe_centavos: '100' }, 'entrada', 'la cuenta no es de este negocio'],
     ['cuenta desactivada', { ...base, cuenta_id: banco.id, importe_centavos: '100' }, 'entrada', 'cuenta activa e imputable en pesos'],
-    ['cuenta de gasto para cobro', { ...base, cuenta_id: servicio.id, importe_centavos: '100' }, 'entrada', 'elegí Caja, un banco o Mercado Pago disponible'],
-    ['cuenta de stock para cobro', { ...base, cuenta_id: c['1.1.06.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja, un banco o Mercado Pago disponible'],
-    ['cuenta a acreditar de MP', { ...base, cuenta_id: mp.cuenta_acreditar.id, importe_centavos: '100' }, 'entrada', 'elegí Caja, un banco o Mercado Pago disponible'],
-    ['cobro contra ventas', { ...base, cuenta_id: c['4.1.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja, un banco o Mercado Pago disponible'],
+    ['cuenta de gasto para cobro', { ...base, cuenta_id: servicio.id, importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
+    ['cuenta de stock para cobro', { ...base, cuenta_id: c['1.1.06.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
+    ['cuenta a acreditar de MP', { ...base, cuenta_id: mp.cuenta_acreditar.id, importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
+    ['cobro contra ventas', { ...base, cuenta_id: c['4.1.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
     ['compra sin pagar contra caja', { ...base, tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: c['1.1.01.01'], importe_centavos: '100' }, 'entrada', 'elegí una cuenta de compras o de gasto'],
     ['compra sin pagar contra stock', { ...base, tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: c['1.1.06.01'], importe_centavos: '100' }, 'conflicto', 'Es una cuenta de stock'],
   ];
@@ -443,10 +458,33 @@ test('criterio 9: rechazos sin cambiar nada', async () => {
   }
   expect(await foto(libro)).toEqual(antes);
   expect(await foto(otro.libro)).toEqual(antesOtro);
+
+  // Control negativo: al sacar el filtro de libro de la ficha, el cobro ajeno deja de dar P0002.
+  const probarFichaAjena = async (tx: Tx) => {
+    await expect(tx.savepoint((sp) => enSql(sp, 'registrar_movimiento_tercero', {
+      libro_id: libro, tercero_id: clienteOtro.id, tipo_movimiento: 'cobro',
+      cuenta_id: c['1.1.01.01'], fecha: '2026-11-10', importe_centavos: '100',
+    }))).rejects.toMatchObject({ code: 'P0002' });
+  };
+  await enTransaccionDePrueba(probarFichaAjena);
+  await enTransaccionDePrueba(async (tx) => {
+    for (const [original, nuevo] of [
+      ['select cuenta_id into v_cuenta_tercero_id from public.terceros where id = v_tercero_id and libro_id = v_libro.id;',
+        'select cuenta_id into v_cuenta_tercero_id from public.terceros where id = v_tercero_id;'],
+      ['select * into strict v_cuenta_tercero from public.cuentas where id = v_cuenta_tercero_id and libro_id = v_libro.id;',
+        'select * into strict v_cuenta_tercero from public.cuentas where id = v_cuenta_tercero_id;'],
+      ['select * into v_tercero from public.terceros where id = v_tercero_id and libro_id = v_libro.id for update;',
+        'select * into v_tercero from public.terceros where id = v_tercero_id for update;'],
+    ]) await cambiarFuncion(tx, 'finperz_privado.registrar_movimiento_tercero(jsonb)', original, nuevo);
+    await expect(probarFichaAjena(tx)).rejects.toMatchObject(enRojo);
+  });
 });
 
 test('G4 y G5: permisos humanos, agente y repetición de clave tras perder acceso', async () => {
   const { sujeto, libro } = await crearLibro();
+  const credencial = await conEstado(crearCredencialApi(solicitud(dueno.token, `/sujetos/${sujeto}/credenciales`, 'POST', {
+    nombre: 'Asistente Movimientos Ejemplo', segundo_factor: dueno.segundoFactor(),
+  }), contexto(sujeto)), 201) as { id: string };
   await conPostgres((bd) => bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos)
     values (${sujeto}, ${lector.id}, 'lectura', array['ver'])`);
   const proveedor = await alta(libro, 'proveedor', 'Proveedor Permisos Ejemplo');
@@ -462,7 +500,8 @@ test('G4 y G5: permisos humanos, agente y repetición de clave tras perder acces
   await expect(movimiento(libro, valido, randomUUID(), actorTercero)).rejects.toMatchObject({ codigo: 'no_encontrado' });
   await enTransaccionDePrueba(async (tx) => {
     for (const ctx of [
-      { actor_tipo: 'ia', canal: 'mcp' }, { actor_tipo: 'ia', canal: 'api' }, { actor_tipo: 'persona', canal: 'mcp' },
+      { actor_tipo: 'ia', canal: 'mcp', credencial_id: credencial.id },
+      { actor_tipo: 'ia', canal: 'api' }, { actor_tipo: 'persona', canal: 'mcp' },
     ]) {
       await expect(tx.savepoint((sp) => enSql(sp, 'registrar_movimiento_tercero', { libro_id: libro, ...valido }, dueno.id, ctx)))
         .rejects.toMatchObject({ code: '42501' });
@@ -486,14 +525,15 @@ test('G4 y G5: permisos humanos, agente y repetición de clave tras perder acces
   expect((await foto(libro)).asientos).toBe(asientosConMov);
 
   const repetirSinPermiso = async (tx: Tx) => {
+    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+      values (${sujeto}, ${lector.id}, 'lectura', null, array['ver'])`;
     await comoUsuarioSQL(tx, lector.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
       ${claveAcceso}::uuid, 'registrar_movimiento_tercero', ${JSON.stringify(datosAcceso)}::text::jsonb)`))
       .rejects.toMatchObject({ code: '42501' });
   };
+  await enTransaccionDePrueba(repetirSinPermiso);
   await enTransaccionDePrueba(async (tx) => {
-    await tx`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
-      values (${sujeto}, ${lector.id}, 'lectura', null, array['ver'])`;
     await cambiarFuncion(tx, 'public.ejecutar_comando(uuid,text,jsonb)',
       "perform finperz_privado.libro_para_movimiento_tercero((p_datos->>'libro_id')::uuid);", 'null;');
     await expect(repetirSinPermiso(tx)).rejects.toMatchObject(enRojo);
@@ -516,15 +556,12 @@ test('controles negativos: cuenta que toca Resultado y mes cerrado', async () =>
       ${randomUUID()}::uuid, 'registrar_movimiento_tercero', ${JSON.stringify({
         libro_id: libro, tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['4.1.01'],
         fecha: '2026-11-10', importe_centavos: '100',
-      })}::text::jsonb)`)).rejects.toMatchObject({ codigo: 'entrada', constraint_name: 'cuenta_movimiento_invalida' });
+      })}::text::jsonb)`)).rejects.toMatchObject({ code: 'FZ400', constraint_name: 'cuenta_movimiento_invalida' });
   };
+  await enTransaccionDePrueba(probarCobroContraResultado);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.registrar_movimiento_tercero(jsonb)',
-      `if v_cuenta.tipo <> 'activo'
-      or not (finperz_privado.es_rol_o_descendiente(v_cuenta.id, v_libro.id, 'caja')
-        or finperz_privado.es_rol_o_descendiente(v_cuenta.id, v_libro.id, 'bancos_plataformas'))
-      or exists (select 1 from public.billeteras_mp b
-        where b.libro_id = v_libro.id and b.cuenta_acreditar_id = v_cuenta.id) then`, 'if false then');
+      'if not finperz_privado.es_medio_pago_disponible(v_cuenta.id, v_libro.id) then', 'if false then');
     await expect(probarCobroContraResultado(tx)).rejects.toMatchObject(enRojo);
   });
   const probarMesCerrado = async (tx: Tx) => {
@@ -535,11 +572,132 @@ test('controles negativos: cuenta que toca Resultado y mes cerrado', async () =>
         fecha: '2026-12-10', importe_centavos: '100',
       })}::text::jsonb)`)).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'periodo_cerrado' });
   };
+  await enTransaccionDePrueba(probarMesCerrado);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.exigir_periodo_abierto(uuid,date)',
       'if exists (\n    select 1 from public.periodos', 'if false and exists (\n    select 1 from public.periodos');
     await expect(probarMesCerrado(tx)).rejects.toMatchObject(enRojo);
   });
+});
+
+test('#478 · caja de locales: cobro y pago directos, subcuenta propia y control negativo de la rama del plan base', async () => {
+  const { libro, c } = await crearLibro();
+  const cajaLocal = c['1.1.01.04'];
+  const cliente = await alta(libro, 'cliente', 'Cliente Caja Local Ejemplo');
+  const proveedor = await alta(libro, 'proveedor', 'Proveedor Caja Local Ejemplo');
+  const servicio = await op<Cuenta>(actor, 'crear_cuenta_compra', {
+    libro_id: libro, nombre: 'Servicio Caja Local Inventado', tipo_gasto: 'administrativo',
+  });
+  await asiento(libro, '2026-11-02', cliente.cuenta_id, c['4.1.01'], '1000000');
+  await movimiento(libro, {
+    tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: servicio.id,
+    fecha: '2026-11-03', importe_centavos: '500000',
+  });
+  const resultado = await consultarEstadoResultados(actor, libro, { meses: ['2026-11'] });
+
+  const cobro = await movimiento(libro, {
+    tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: cajaLocal,
+    fecha: '2026-11-10', importe_centavos: '400000',
+  });
+  expect(cobro).toMatchObject({ cuenta_id: cajaLocal, saldo_centavos: '600000' });
+  const pago = await movimiento(libro, {
+    tercero_id: proveedor.id, tipo_movimiento: 'pago', cuenta_id: cajaLocal,
+    fecha: '2026-11-11', importe_centavos: '200000',
+  });
+  expect(pago).toMatchObject({ cuenta_id: cajaLocal, saldo_centavos: '-300000' });
+  expect(await consultarEstadoResultados(actor, libro, { meses: ['2026-11'] })).toEqual(resultado);
+
+  // Subcuenta propia: la madre agrupadora ya no se acepta y la subcuenta sí, para cobro y pago.
+  const conSub = await crearLibro();
+  const clienteSub = await alta(conSub.libro, 'cliente', 'Cliente Caja Subcuenta Ejemplo');
+  const proveedorSub = await alta(conSub.libro, 'proveedor', 'Proveedor Caja Subcuenta Ejemplo');
+  await asiento(conSub.libro, '2026-11-02', clienteSub.cuenta_id, conSub.c['4.1.01'], '100000');
+  await movimiento(conSub.libro, {
+    tercero_id: proveedorSub.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: conSub.c['5.3.01'],
+    fecha: '2026-11-03', importe_centavos: '100000',
+  });
+  const resultadoSub = await consultarEstadoResultados(actor, conSub.libro, { meses: ['2026-11'] });
+  const sub = await op<Cuenta>(actor, 'crear_cuenta', {
+    cuenta_id: conSub.c['1.1.01.04'], nombre: 'Caja Local Centro Inventada',
+  });
+  const madreRechazada = await rechazo(movimiento(conSub.libro, {
+    tercero_id: clienteSub.id, tipo_movimiento: 'cobro', cuenta_id: conSub.c['1.1.01.04'],
+    fecha: '2026-11-12', importe_centavos: '100',
+  }));
+  expect(madreRechazada).toMatchObject({ codigo: 'entrada', message: expect.stringContaining('activa e imputable en pesos') });
+  const cobroSub = await movimiento(conSub.libro, {
+    tercero_id: clienteSub.id, tipo_movimiento: 'cobro', cuenta_id: sub.id,
+    fecha: '2026-11-12', importe_centavos: '40000',
+  });
+  expect(cobroSub).toMatchObject({ cuenta_id: sub.id, saldo_centavos: '60000' });
+  const pagoSub = await movimiento(conSub.libro, {
+    tercero_id: proveedorSub.id, tipo_movimiento: 'pago', cuenta_id: sub.id,
+    fecha: '2026-11-12', importe_centavos: '40000',
+  });
+  expect(pagoSub).toMatchObject({ cuenta_id: sub.id, saldo_centavos: '-60000' });
+  expect(await consultarEstadoResultados(actor, conSub.libro, { meses: ['2026-11'] })).toEqual(resultadoSub);
+
+  // Independencia de nombre y código: se renombra y cambia el código dentro de una transacción de prueba.
+  const aparte = await crearLibro();
+  const cliente2 = await alta(aparte.libro, 'cliente', 'Cliente Caja Sin Codigo Ejemplo');
+  await asiento(aparte.libro, '2026-11-02', cliente2.cuenta_id, aparte.c['4.1.01'], '100000');
+  const probarCajaLocal = async (tx: Tx) => {
+    const filas = await tx.savepoint((sp) => enSql(sp, 'registrar_movimiento_tercero', {
+      libro_id: aparte.libro, tercero_id: cliente2.id, tipo_movimiento: 'cobro',
+      cuenta_id: aparte.c['1.1.01.04'], fecha: '2026-11-10', importe_centavos: '40000',
+    })).catch(() => null);
+    expect(filas, 'la caja de local tiene que servir sin mirar nombre ni código').toMatchObject([
+      { respuesta: expect.objectContaining({ cuenta_id: aparte.c['1.1.01.04'], saldo_centavos: '60000' }) },
+    ]);
+  };
+  await enTransaccionDePrueba(probarCajaLocal);
+  await enTransaccionDePrueba(async (tx) => {
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await tx`update public.cuentas set nombre = 'Locales centro inventados', codigo = '1.1.01.99'
+      where id = ${aparte.c['1.1.01.04']}`;
+    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
+    const [cuenta] = await tx<{ nombre: string; codigo: string; nombre_original: string; es_base: boolean }[]>`
+      select nombre, codigo, nombre_original, es_base from public.cuentas where id = ${aparte.c['1.1.01.04']}`;
+    expect(cuenta).toEqual({ nombre: 'Locales centro inventados', codigo: '1.1.01.99', nombre_original: 'Cajas de locales', es_base: true });
+    await probarCajaLocal(tx);
+  });
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, 'finperz_privado.es_medio_pago_disponible(uuid,uuid)',
+      "or (a.es_base and a.nombre_original = 'Cajas de locales'))", 'or false)');
+    await expect(probarCajaLocal(tx)).rejects.toMatchObject(enRojo);
+  });
+});
+
+test('#478 · caja de locales: exclusiones que rechazan con FZ400', async () => {
+  const ex = await crearLibro();
+  const cliente = await alta(ex.libro, 'cliente', 'Cliente Caja Exclusion Ejemplo');
+  await asiento(ex.libro, '2026-11-02', cliente.cuenta_id, ex.c['4.1.01'], '100000');
+  const usd = await op<Cuenta & { moneda: string }>(actor, 'crear_cuenta', {
+    cuenta_id: ex.c['1.1.01.04'], nombre: 'Caja Local Dolares Inventada', moneda: 'USD',
+  });
+  expect(usd).toMatchObject({ moneda: 'USD' });
+  await conPostgres((bd) => bd`update public.cuentas set moneda = 'ARS' where id = ${ex.c['1.1.01.02']}`);
+  const intentar = async (nombre: string, libro: string, terceroId: string, cuenta: string, mensaje: string) => {
+    const error = await rechazo(movimiento(libro, {
+      tercero_id: terceroId, tipo_movimiento: 'cobro', cuenta_id: cuenta,
+      fecha: '2026-11-10', importe_centavos: '100',
+    }));
+    expect(error, nombre).toMatchObject({ codigo: 'entrada', message: expect.stringContaining(mensaje) });
+  };
+  const caja = 'elegí Caja, una caja de local, un banco o Mercado Pago disponible';
+  await intentar('subcuenta en USD de cajas de locales', ex.libro, cliente.id, usd.id, 'activa e imputable en pesos');
+  await intentar('efectivo en otras monedas en pesos', ex.libro, cliente.id, ex.c['1.1.01.02'], caja);
+  await intentar('cheques al dia', ex.libro, cliente.id, ex.c['1.1.01.05'], caja);
+  await intentar('saldos a liquidar', ex.libro, cliente.id, ex.c['1.1.01.06'], caja);
+  const mp = await op<{ cuenta_acreditar: { id: string } }>(actor, 'crear_cuenta', {
+    libro_id: ex.libro, tipo_cuenta: 'billetera_mp', nombre: 'MP Caja Local Inventado', moneda: 'ARS', cobra_qr_point: true,
+  });
+  await intentar('cuenta a acreditar de Mercado Pago', ex.libro, cliente.id, mp.cuenta_acreditar.id, caja);
+  const apagada = await crearLibro();
+  const clienteB = await alta(apagada.libro, 'cliente', 'Cliente Caja Apagada Ejemplo');
+  await asiento(apagada.libro, '2026-11-02', clienteB.cuenta_id, apagada.c['4.1.01'], '100000');
+  await op(actor, 'desactivar_cuenta', { libro_id: apagada.libro, cuenta_id: apagada.c['1.1.01.04'] });
+  await intentar('caja de local desactivada', apagada.libro, clienteB.id, apagada.c['1.1.01.04'], 'activa e imputable en pesos');
 });
 
 test('criterio 11 y G1: corregir con la reversa de asiento existente y el saldo de la ficha acompaña', async () => {
