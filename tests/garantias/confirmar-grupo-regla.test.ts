@@ -94,7 +94,9 @@ async function ensenar(tx: TransaccionPrueba, libro: string, cuenta: string, pat
 type Mundo = Awaited<ReturnType<typeof preparar>>;
 
 const listar = async (tx: TransaccionPrueba, libro: string) =>
-  (await tx<{ g: (GrupoRegla & { propuestas_ids: string[] })[] }[]>`select public.listar_grupos_regla(${libro}::uuid) as g`)[0].g;
+  (await tx<{ g: GrupoRegla[] }[]>`select public.listar_grupos_regla(${libro}::uuid) as g`)[0].g;
+const enGrupos = async (tx: TransaccionPrueba, libro: string) =>
+  (await tx<{ id: string }[]>`select id from public.propuestas_en_grupos_regla(${libro}::uuid) x(id)`).map((p) => p.id).sort();
 const detallar = async (tx: TransaccionPrueba, m: Mundo, pospuestos: string[] = [], cuenta = m.cuenta, regla = m.regla, sentido = 'salida') =>
   (await tx<{ d: DetalleGrupoRegla }[]>`select public.detalle_grupo_regla(${m.libro}::uuid, ${regla}::uuid, ${cuenta}::uuid, ${sentido},
     ${pospuestos}::uuid[]) as d`)[0].d;
@@ -130,7 +132,7 @@ test('#483 · 48 de «hielo» son un grupo y se confirman en un paso, con la sum
     expect(grupos).toEqual([{
       regla_id: m.regla, contrapartida_id: m.cuenta, sentido: 'salida', regla_campo: 'comentario', regla_patron: 'hielo', regla_activa: true,
       regla_tiene_dos_sentidos: false, cuenta_codigo: '5.3.02', cuenta_nombre: expect.any(String), total_cantidad: 48, total_centavos: suma.total,
-      confirmables_cantidad: 48, confirmables_centavos: suma.total, excluidos_cantidad: 0, propuestas_ids: [...ids].sort(),
+      confirmables_cantidad: 48, confirmables_centavos: suma.total, excluidos_cantidad: 0,
       huella_grupo: expect.stringMatching(/^[0-9a-f]{64}$/),
     }]);
     // 48 importes de 10.007 a 15.318 en saltos de 113: la cuenta hecha a mano.
@@ -185,6 +187,7 @@ test('#483 · Lo frenado queda en el grupo con su motivo y no frena al resto (G2
       [sinMedio]: 'Falta asignar el medio de pago.', [previo]: 'La fecha es anterior al inicio del libro.',
     });
     expect(d).toMatchObject({ total_cantidad: 48, confirmables_total: 45, excluidos_cantidad: 3 });
+    expect(await enGrupos(tx, m.libro), 'los frenados tampoco se repiten de a uno').toEqual([...buenos, cerrado, sinMedio, previo].sort());
     for (const malo of [cerrado, sinMedio, previo]) {
       await rechaza(tx, m.libro, pedido(m.libro, d, [...buenos, malo]), 'un frenado no entra aunque se mande', { constraint_name: 'grupo_regla_no_confirmable' });
     }
@@ -194,6 +197,7 @@ test('#483 · Lo frenado queda en el grupo con su motivo y no frena al resto (G2
     [pertenencia, 'pe.aprobado_por is not null', 'false', 'cada frenado dice por qué'],
     [pertenencia, 'when p.fecha < l.fecha_arranque', 'when false', 'cada frenado dice por qué'],
     [pertenencia, "when mp.estado = 'pendiente'", 'when false', 'cada frenado dice por qué'],
+    ['public.propuestas_en_grupos_regla(uuid)', 'propuestas_grupos_regla(p_libro) g', 'propuestas_grupos_regla(p_libro) g where g.motivo_bloqueo is null', 'los frenados tampoco'],
     [confirmarGrupo, 'where g.id = any(v_ids) and g.motivo_bloqueo is null', 'where g.id = any(v_ids)', 'un frenado no entra aunque se mande'],
   ]);
 }, 60_000);
@@ -228,10 +232,34 @@ test('#483 · La sucursal y el turno frenan recién con dos activos (G2)', async
   ]);
 }, 60_000);
 
+test('#483 · Una cuenta de balance no pide sucursal ni turno, aunque haya dos de cada uno (G2)', async () => {
+  await conControles(async (tx) => {
+    const m = await preparar(tx);
+    const balance = m.cuentas['1.1.05.02'];
+    const [gasto, retenido] = await importar(tx, m.libro, varias(2));
+    await comoBase(tx, () => tx`update public.propuestas set contrapartida_id = ${balance} where id = ${retenido}`);
+    const enBalance = () => detallar(tx, m, [], balance);
+    const entra = { excluidos: [], confirmables: [{ id: retenido }] };
+    for (const nombre of ['Centro', 'Norte']) await comando(tx, 'crear_sucursal', { libro_id: m.libro, nombre });
+    expect(await enBalance(), 'balance sin sucursal entra').toMatchObject(entra);
+    expect((await detallar(tx, m)).excluidos, 'el gasto sí la pide').toMatchObject([{ id: gasto, motivo: 'Falta elegir la sucursal.' }]);
+    await comando(tx, 'crear_turno', { libro_id: m.libro, nombre: 'Mañana', hora_desde: 8, hora_hasta: 14 });
+    await comando(tx, 'crear_turno', { libro_id: m.libro, nombre: 'Tarde', hora_desde: 14, hora_hasta: 22 });
+    const d = await enBalance();
+    expect(d, 'balance sin turno entra').toMatchObject(entra);
+    expect((await comando(tx, 'confirmar_grupo_regla', pedido(m.libro, d, [retenido]))).respuesta.confirmadas).toBe(1);
+  }, [
+    [pertenencia, "not p.comun_confirmado and c.tipo in ('ingreso', 'egreso')", 'not p.comun_confirmado', 'balance sin sucursal entra'],
+    [pertenencia, "not p.comun_confirmado and c.tipo in ('ingreso', 'egreso')", 'false', 'el gasto sí la pide'],
+    [pertenencia, "p.turno_id is null and c.tipo in ('ingreso', 'egreso')", 'p.turno_id is null', 'balance sin turno entra'],
+  ]);
+}, 60_000);
+
 test('#483 · Una cuenta que ya no sirve frena, con motivo concreto', async () => {
   for (const [codigo, sql, motivo] of [
     ['5.3.02', 'update public.cuentas set activa = false where id = $1', 'La cuenta 5.3.02 está desactivada.'],
     ['1.1.01.01', 'update public.cuentas set activa = false where id = $1', 'La cuenta 1.1.01.01 está desactivada.'],
+    ['5.3.02', 'update public.cuentas set cantidad_hijas = 1, moneda = null where id = $1', 'La cuenta 5.3.02 ya no recibe movimientos.'],
     ['5.3.02', "update public.cuentas set moneda = 'USD' where id = $1", 'La cuenta 5.3.02 es de otra moneda.'],
     ['1.1.01.01', 'update public.propuestas set cuenta_origen_id = contrapartida_id where cuenta_origen_id = $1', 'La cuenta contable es la misma que la del medio de pago.'],
   ]) {
@@ -257,14 +285,12 @@ test('#483 · Propinas, personas, clientes, proveedores y stock directo van de a
     const [propina, entrada] = await importar(tx, m.libro, [{ comentario: 'Hielo y PROPÍNA del salón' }, { comentario: 'Hielo normal' }], 'fudo_movimientos_caja');
     // Cada caso apunta a una cuenta del plan que recibe toda empresa, para no inventar roles que la base no usa.
     const cuentasDeAUno = {
-      propinas: '2.1.06.01', retiros: '3.1.02.01', sueldos: '5.2.01', sueldosAPagar: '2.1.03.01', stock: '1.1.06.01',
+      propinas: '2.1.06.01', stock: '1.1.06.01',
       delSocio: '5.3.10', delBeneficiario: '5.3.11', deCliente: '5.3.12', deProveedor: '5.3.13',
     };
     const casos = await importar(tx, m.libro, varias(Object.keys(cuentasDeAUno).length));
     const porCuenta = Object.fromEntries(Object.keys(cuentasDeAUno).map((nombre, i) => [`cuenta ${nombre}`, casos[i]]));
     await comoBase(tx, async () => {
-      // La cuenta de retiros viene además con su persona: se le saca, para probar que alcanza con el rol.
-      await tx`update public.cuentas set beneficiario_retiro_id = null where id = ${m.cuentas['3.1.02.01']}`;
       for (const [codigo, cambio] of [['5.3.10', 'socio_id = gen_random_uuid()'], ['5.3.11', 'beneficiario_retiro_id = gen_random_uuid()'],
         ['5.3.12', "tipo_cuenta = 'cc_clientes'"], ['5.3.13', "tipo_cuenta = 'proveedores'"]]) {
         await tx.unsafe(`update public.cuentas set ${cambio} where id = $1`, [m.cuentas[codigo]]);
@@ -280,20 +306,17 @@ test('#483 · Propinas, personas, clientes, proveedores y stock directo van de a
         values (${m.libro}, 'A cuenta de cliente', 'cuenta_corriente_clientes', 'salon') returning id`;
       await tx`update public.propuestas set medio_pago_id = ${medio.id} where id = ${aCuentaCliente}`;
     });
-    const agrupados = (await listar(tx, m.libro)).flatMap((g) => g.propuestas_ids);
+    const agrupados = await enGrupos(tx, m.libro);
     for (const [nombre, id] of Object.entries({ propina, socio, cliente, aCuentaCliente, ...porCuenta })) {
       expect(agrupados.includes(id), `${nombre} no va por regla`).toBe(false);
     }
-    expect(agrupados.sort()).toEqual([normal, entrada].sort());
+    expect(agrupados).toEqual([normal, entrada].sort());
     const [grupo] = await listar(tx, m.libro);
     await rechaza(tx, m.libro, pedido(m.libro, grupo, [normal, propina]), 'una propina no se cuela por el grupo');
   }, [
     [pertenencia, "like '%propina%'", "like '%no aparece%'", 'propina no va por regla'],
     [pertenencia, "c.rol is distinct from 'propinas'", 'true', 'cuenta propinas no va por regla'],
     [pertenencia, 'num_nonnulls(p.socio_id, p.beneficiario_retiro_id, p.clasificacion_retiro) = 0', 'true', 'socio no va por regla'],
-    [pertenencia, "'retiros_titular', ", '', 'cuenta retiros no va por regla'],
-    [pertenencia, "'sueldos_y_jornales', ", '', 'cuenta sueldos no va por regla'],
-    [pertenencia, ", 'sueldos_a_pagar'", '', 'cuenta sueldosAPagar no va por regla'],
     [pertenencia, 'num_nonnulls(c.socio_id, c.beneficiario_retiro_id)', 'num_nonnulls(c.beneficiario_retiro_id)', 'cuenta delSocio no va por regla'],
     [pertenencia, 'num_nonnulls(c.socio_id, c.beneficiario_retiro_id)', 'num_nonnulls(c.socio_id)', 'cuenta delBeneficiario no va por regla'],
     [pertenencia, 'p.cliente_cuenta_id is null', 'true', 'cliente no va por regla'],
@@ -301,6 +324,34 @@ test('#483 · Propinas, personas, clientes, proveedores y stock directo van de a
     [pertenencia, "('cc_clientes', 'proveedores')", "('proveedores')", 'cuenta deCliente no va por regla'],
     [pertenencia, "mp.tipo_destino is distinct from 'cuenta_corriente_clientes'", 'true', 'aCuentaCliente no va por regla'],
     [pertenencia, 'finperz_privado.es_cuenta_stock(s.id)', 'false', 'cuenta stock no va por regla'],
+  ]);
+}, 120_000);
+
+test('#483 · Socios, utilidades, capital, retiros, sueldos y adelantos van de a uno, también en sus subcuentas (G2, G3)', async () => {
+  const roles = ['retiros_titular', 'cuentas_particulares', 'socios', 'deudas_socios', 'capital', 'anticipos_utilidades', 'utilidades_a_pagar',
+    'adelantos_personal', 'sueldos_y_jornales', 'sueldos_a_pagar'];
+  await conControles(async (tx) => {
+    const m = await preparar(tx);
+    const { respuesta: { id: manual } } = await comando(tx, 'crear_cuenta', { cuenta_id: m.cuentas['1.1.04'], nombre: 'Préstamo inventado a un socio' });
+    const conRol = await tx<{ rol: string; id: string; codigo: string }[]>`select rol, id, codigo from public.cuentas where libro_id = ${m.libro} and rol = any(${roles})`;
+    expect(conRol.map((c) => c.rol).sort()).toEqual([...roles].sort());
+    expect(conRol.find((c) => c.rol === 'adelantos_personal')?.codigo).toBe('1.1.05.01');
+    expect(await tx`select rol, socio_id from public.cuentas where id = ${manual}`, 'la subcuenta nace sin rol').toEqual([{ rol: null, socio_id: null }]);
+    const destinos = [...conRol, { rol: 'subcuenta manual de socios', id: manual }];
+    const [comun, ...casos] = await importar(tx, m.libro, varias(destinos.length + 1));
+    await comoBase(tx, async () => {
+      // La de retiros cuelga de «cuentas particulares» y tiene su persona: se le saca todo eso, para probar que alcanza con su rol.
+      await tx`update public.cuentas set beneficiario_retiro_id = null, socio_id = null, padre_id = ${m.cuentas['5.3']} where libro_id = ${m.libro} and rol = 'retiros_titular'`;
+      for (const [i, { id }] of destinos.entries()) await tx`update public.propuestas set contrapartida_id = ${id} where id = ${casos[i]}`;
+      // Una hermana de Adelantos al personal, que no es de una persona, sí va por regla.
+      await tx`update public.propuestas set contrapartida_id = ${m.cuentas['1.1.05.02']} where id = ${comun}`;
+    });
+    const agrupados = await enGrupos(tx, m.libro);
+    for (const [i, { rol }] of destinos.entries()) expect(agrupados.includes(casos[i]), `${rol} no va por regla`).toBe(false);
+    expect(agrupados).toEqual([comun]);
+  }, [
+    ...roles.map((rol): Sabotaje => [pertenencia, `'${rol}'`, "'ninguno'", `${rol} no va por regla`]),
+    [pertenencia, 'h.padre_id = m.id', 'false', 'subcuenta manual de socios no va por regla'],
   ]);
 }, 120_000);
 
@@ -348,12 +399,44 @@ test('#483 · Los pedidos mal armados se rechazan como entrada inválida', async
     for (const [motivo, datos] of Object.entries({
       'más de 50': { ...bien, propuestas_ids: ids }, 'ninguno': { ...bien, propuestas_ids: [] }, 'repetido': { ...bien, propuestas_ids: [ids[0], ids[0]] },
       'sin lista': { ...bien, propuestas_ids: null }, 'un nulo': { ...bien, propuestas_ids: [ids[0], null] },
+      // Tampoco se miran uno por uno: el largo se controla antes de leer la lista.
+      'larguísima': { ...bien, propuestas_ids: varias(51).map(() => 'no es un id') }, 'destildados larguísimos': { ...bien, pospuestos: varias(501).map(() => 'no es un id') },
+      'destildados sin lista': { ...bien, pospuestos: 'x' },
       'sin huella': { ...bien, huella_grupo: '' }, 'otro sentido': { ...bien, sentido: 'x' }, 'sin regla': { ...bien, regla_id: null },
     })) await rechaza(tx, m.libro, datos, motivo, { code: 'FZ400' });
     const muchos = Array.from({ length: 501 }, () => randomUUID());
     expect(await tx.savepoint((sp) => detallar(sp, m, muchos)).catch((e: unknown) => e)).toMatchObject({ code: 'FZ400' });
   });
 });
+
+test('#483 · Solo entra lo que se mostró: la 51 no se cuela por una visible (G2, G5)', async () => {
+  await conControles(async (tx) => {
+    const m = await preparar(tx);
+    const todos = await importar(tx, m.libro, varias(51));
+    const probar = async (pospuestos: string[], cuando: string) => {
+      const d = await detallar(tx, m, pospuestos);
+      const visibles = d.confirmables.map((c) => c.id);
+      const [fuera, ...nada] = todos.filter((id) => !visibles.includes(id));
+      expect([visibles.length, nada.length]).toEqual([50, 0]);
+      const bien = { ...pedido(m.libro, d, visibles), pospuestos };
+      await rechaza(tx, m.libro, { ...bien, propuestas_ids: [fuera, ...visibles.slice(1)] }, `${cuando}: la que quedó afuera no entra`,
+        { code: 'FZ409', constraint_name: 'grupo_regla_fuera_de_tanda' });
+      return { bien, visibles, fuera };
+    };
+    const primera = await probar([], 'primera tanda');
+    const destildado = primera.visibles[0];
+    const segunda = await probar([destildado], 'con un destildado');
+    expect([segunda.fuera, segunda.visibles.includes(primera.fuera)], 'el destildado va al final').toEqual([destildado, true]);
+    // Un subconjunto de lo visible sigue entrando, también el que apareció por el destildado.
+    const algunos = [primera.fuera, ...segunda.visibles.slice(0, 9)];
+    expect(await intentar(tx, 'confirmar_grupo_regla', { ...segunda.bien, propuestas_ids: algunos }), 'una parte de lo visible entra')
+      .toMatchObject({ respuesta: { confirmadas: 10 } });
+  }, [
+    [confirmarGrupo, 'where t.id = any(v_ids)) <> cardinality(v_ids)', 'where t.id = any(v_ids)) < 0', 'primera tanda: la que quedó afuera no entra'],
+    [confirmarGrupo, 'v_sentido, v_pospuestos) t', "v_sentido, '{}') t", 'una parte de lo visible entra'],
+    ['finperz_privado.tanda_grupo_regla(uuid,uuid,uuid,text,uuid[])', 'coalesce(p.id = any(p_pospuestos), false), ', '', 'el destildado va al final'],
+  ]);
+}, 60_000);
 
 test('#483 · Entradas y salidas de la misma regla son dos grupos (G3)', async () => {
   await conControles(async (tx) => {
@@ -363,7 +446,7 @@ test('#483 · Entradas y salidas de la misma regla son dos grupos (G3)', async (
     const grupos = await listar(tx, m.libro);
     expect(grupos.map((g) => [g.sentido, g.total_cantidad, g.total_centavos, g.regla_tiene_dos_sentidos]), 'no se suman entradas con salidas')
       .toEqual([['entrada', 4, '280036', true], ['salida', 6, '7806', true]]);
-    await rechaza(tx, m.libro, pedido(m.libro, grupos[1], [...salidas, entradas[0]]), 'una entrada no entra con las salidas');
+    await rechaza(tx, m.libro, pedido(m.libro, grupos[1], [...salidas, entradas[0]]), 'una entrada no entra con las salidas', { constraint_name: 'grupo_regla_no_confirmable' });
     await comando(tx, 'confirmar_grupo_regla', pedido(m.libro, grupos[1], salidas));
     expect(await listar(tx, m.libro)).toMatchObject([{ sentido: 'entrada', total_cantidad: 4, regla_tiene_dos_sentidos: false }]);
   }, [
@@ -420,6 +503,7 @@ test('#483 · Solo una persona con permiso confirma, también al repetir (G5, G7
     const leer = () => tx.savepoint((sp) => listar(sp, m.libro)).catch((e: unknown) => e);
     const abrir = () => tx.savepoint((sp) => detallar(sp, m)).catch((e: unknown) => e);
     expect(await leer(), 'otro negocio no ve los grupos').toMatchObject({ code: 'P0002' });
+    expect(await tx.savepoint((sp) => enGrupos(sp, m.libro)).catch((e: unknown) => e), 'otro negocio no ve cuáles son').toMatchObject({ code: 'P0002' });
     expect(await abrir(), 'otro negocio no ve el detalle').toMatchObject({ code: 'P0002' });
     expect(await intentar(tx, 'confirmar_grupo_regla', datos), 'otro negocio no confirma').toMatchObject({ code: 'P0002' });
     await comando(tx, 'responder_vos', { nombre: 'Persona Ejemplo', profesionales: [] });
@@ -465,6 +549,7 @@ test('#483 · Solo una persona con permiso confirma, también al repetir (G5, G7
     [confirmarGrupo, 'perform finperz_privado.exigir_permiso_confirmar(v_libro.sujeto_id);', '', 'sin permiso no confirma'],
     [confirmarGrupo, "and public.tiene_permiso(sujeto_id, 'ver')", '', 'otro negocio no confirma'],
     ['public.listar_grupos_regla(uuid)', "and public.tiene_permiso(sujeto_id, 'ver')", '', 'otro negocio no ve los grupos'],
+    ['public.propuestas_en_grupos_regla(uuid)', "and public.tiene_permiso(sujeto_id, 'ver')", '', 'otro negocio no ve cuáles son'],
     ['public.detalle_grupo_regla(uuid,uuid,uuid,text,uuid[])', "and public.tiene_permiso(sujeto_id, 'ver')", '', 'otro negocio no ve el detalle'],
     [ejecutar, "if p_operacion = 'confirmar_grupo_regla' then", 'if false then', 'repetir vuelve a pedir el permiso'],
     [ejecutar, "if p_operacion = 'confirmar_grupo_regla' then\n      perform finperz_privado.exigir_persona_regla();",
@@ -476,9 +561,11 @@ test('#483 · Las funciones internas no se pueden llamar desde afuera (G5)', asy
   await conPostgres(async (bd) => {
     const filas = await bd`select p.proname, r.rol, has_function_privilege(r.rol, p.oid, 'execute') as puede from pg_proc p,
       unnest(array['anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp']) r(rol)
-      where p.proname in ('propuestas_grupos_regla', 'grupos_regla', 'confirmar_grupo_regla', 'listar_grupos_regla', 'detalle_grupo_regla')`;
-    expect(filas).toHaveLength(25);
-    expect(filas.filter((f) => f.puede).map((f) => `${f.proname} ${f.rol}`).sort()).toEqual(['detalle_grupo_regla authenticated', 'listar_grupos_regla authenticated']);
+      where p.proname in ('propuestas_grupos_regla', 'grupos_regla', 'confirmar_grupo_regla', 'listar_grupos_regla', 'detalle_grupo_regla',
+        'tanda_grupo_regla', 'propuestas_en_grupos_regla')`;
+    expect(filas).toHaveLength(35);
+    expect(filas.filter((f) => f.puede).map((f) => `${f.proname} ${f.rol}`).sort()).toEqual(['detalle_grupo_regla authenticated',
+      'listar_grupos_regla authenticated', 'propuestas_en_grupos_regla authenticated']);
   });
 });
 
@@ -508,7 +595,6 @@ test('#483 · Por el motor: 120 de a 50, los destildados al final, y la lista de
   const [grupo, ...resto] = await listarGruposRegla(quien, m.libro);
   expect(resto).toEqual([]);
   expect(grupo).toMatchObject({ total_cantidad: 120, confirmables_cantidad: 120 });
-  expect(grupo).not.toHaveProperty('propuestas_ids');
   const cual = { libro_id: m.libro, regla_id: m.regla, contrapartida_id: m.cuenta, sentido: 'salida' as const };
   const primeros = await consultarGrupoRegla(quien, cual);
   expect(primeros).toMatchObject({ ...grupo, confirmables_total: 120, excluidos: [] });
@@ -532,7 +618,7 @@ test('#483 · Por el motor: 120 de a 50, los destildados al final, y la lista de
   const segundos = await consultarGrupoRegla(quien, { ...cual, pospuestos: destildados });
   expect(segundos.confirmables_total).toBe(72);
   expect(segundos.confirmables.filter((c) => destildados.includes(c.id))).toEqual([]);
-  await confirmarGrupoRegla(quien, randomUUID(), { ...cual, huella_grupo: segundos.huella_grupo, propuestas_ids: segundos.confirmables.map((c) => c.id) });
+  await confirmarGrupoRegla(quien, randomUUID(), { ...cual, huella_grupo: segundos.huella_grupo, pospuestos: destildados, propuestas_ids: segundos.confirmables.map((c) => c.id) });
   const ultimos = await consultarGrupoRegla(quien, { ...cual, pospuestos: destildados });
   expect(ultimos.confirmables).toHaveLength(22);
   expect(new Set(ultimos.confirmables.slice(-2).map((c) => c.id))).toEqual(new Set(destildados));
@@ -542,6 +628,26 @@ test('#483 · Por el motor: 120 de a 50, los destildados al final, y la lista de
   await expect(consultarGrupoRegla(quien, { ...cual, regla_id: randomUUID() })).rejects.toMatchObject({ codigo: 'no_encontrado' });
   await expect(consultarBandeja(actor(lector), m.libro, 'pendiente', { excluir_grupos_regla: true })).rejects.toMatchObject({ codigo: 'no_encontrado' });
 }, 60_000);
+
+test('#483 · Por el motor: los frenados de un grupo tampoco se repiten en la lista de a uno', async () => {
+  const sesion = await entrar(`frenados-grupo-${randomUUID()}@example.com`, true);
+  const { m, frenados, sueltos } = await conPostgres((bd) => bd.begin(async (tx) => {
+    const m = await preparar(tx, sesion);
+    await importar(tx, m.libro, varias(3));
+    const frenados = await importar(tx, m.libro, varias(2, { medio: 'Medio todavía sin cuenta' }));
+    return { m, frenados, sueltos: await importar(tx, m.libro, varias(4, { comentario: 'Verduras' })) };
+  }));
+  const quien = actor(sesion);
+  expect(await listarGruposRegla(quien, m.libro)).toMatchObject([{ total_cantidad: 5, confirmables_cantidad: 3, excluidos_cantidad: 2 }]);
+  const todas = (await consultarBandeja(quien, m.libro, 'pendiente')).propuestas.map((p) => p.id);
+  expect(todas).toHaveLength(9);
+  expect(todas).toEqual(expect.arrayContaining(frenados));
+  for (const pagina of [undefined, 1]) {
+    const deAUno = await consultarBandeja(quien, m.libro, 'pendiente', { pagina, excluir_grupos_regla: true });
+    expect(deAUno.propuestas.map((p) => p.id).sort()).toEqual([...sueltos].sort());
+    expect(deAUno.pendientes_total).toBe(9);
+  }
+}, 30_000);
 
 // La que confirma se frena en una barrera cuando ya tomó los movimientos; se espera a que la que aplica la regla quede detrás y recién ahí
 // se suelta. Si el libro no se tomó primero, cada una tiene lo que la otra necesita y Postgres corta una con 40P01.

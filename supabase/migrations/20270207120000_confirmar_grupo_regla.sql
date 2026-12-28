@@ -10,7 +10,7 @@ language sql stable set search_path = '' as $$
       and pe.mes = date_trunc('month', p.fecha::timestamp)::date)
       then format('El período %s está cerrado. Para corregir, registrá una reversa en un mes abierto.', to_char(p.fecha, 'MM/YYYY'))
     when p.fecha < l.fecha_arranque then 'La fecha es anterior al inicio del libro.'
-    when p.sucursal_id is null and not p.comun_confirmado
+    when p.sucursal_id is null and not p.comun_confirmado and c.tipo in ('ingreso', 'egreso')
       and (select count(*) from public.sucursales s where s.libro_id = p_libro and s.activa) >= 2 then 'Falta elegir la sucursal.'
     when p.turno_id is null and c.tipo in ('ingreso', 'egreso')
       and (select count(*) from public.turnos t where t.libro_id = p_libro and t.activa) >= 2 then 'Falta elegir el turno.'
@@ -32,10 +32,15 @@ language sql stable set search_path = '' as $$
     and c.rol is distinct from 'propinas'
     and not (p.fudo_tipo = 'movimiento_caja' and p.sentido = 'salida' and finperz_privado.normalizar_texto_mp(
       coalesce(nullif(btrim(p.fudo_detalle->>'comentario'), ''), p.concepto)) like '%propina%')
-    -- Salidas a personas: retiros y sueldos.
+    -- Movimientos de una persona: retiros, socios, capital y sueldos. Una subcuenta hecha a mano no tiene rol: vale el de sus madres.
     and num_nonnulls(p.socio_id, p.beneficiario_retiro_id, p.clasificacion_retiro) = 0
     and num_nonnulls(c.socio_id, c.beneficiario_retiro_id) = 0
-    and (c.rol is null or c.rol not in ('retiros_titular', 'sueldos_y_jornales', 'sueldos_a_pagar'))
+    and p.contrapartida_id <> all (array(
+      with recursive de_personas as (
+        select m.id from public.cuentas m where m.libro_id = p_libro and m.rol in ('retiros_titular', 'cuentas_particulares', 'socios',
+          'deudas_socios', 'capital', 'anticipos_utilidades', 'utilidades_a_pagar', 'adelantos_personal', 'sueldos_y_jornales', 'sueldos_a_pagar')
+        union select h.id from public.cuentas h join de_personas m on h.padre_id = m.id where h.libro_id = p_libro
+      ) select d.id from de_personas d))
     -- Clientes y proveedores.
     and p.cliente_cuenta_id is null
     and (c.tipo_cuenta is null or c.tipo_cuenta not in ('cc_clientes', 'proveedores'))
@@ -59,13 +64,32 @@ language sql stable set search_path = '' as $$
       'confirmables_cantidad', count(*) filter (where g.motivo_bloqueo is null),
       'confirmables_centavos', coalesce(sum(p.importe) filter (where g.motivo_bloqueo is null), 0)::text,
       'excluidos_cantidad', count(g.motivo_bloqueo),
-      'propuestas_ids', jsonb_agg(p.id order by p.id),
       'huella_grupo', encode(sha256(convert_to(coalesce(string_agg(concat_ws('|', p.id, p.regla_id, p.contrapartida_id, p.cuenta_origen_id,
         p.importe, p.fecha, p.sentido, coalesce(p.sucursal_id::text, '-'), coalesce(p.turno_id::text, '-'), p.comun_confirmado,
         coalesce(p.corregida_por::text, '-')), E'\n' order by p.id) filter (where g.motivo_bloqueo is null), ''), 'UTF8')), 'hex')) as datos
     from finperz_privado.propuestas_grupos_regla(p_libro) g join public.propuestas p on p.id = g.id
     group by g.regla_id, g.contrapartida_id, g.sentido
   ) x join public.reglas r on r.id = x.regla_id join public.cuentas c on c.id = x.contrapartida_id
+$$;
+
+-- La tanda que se muestra: hasta 50 confirmables, los más nuevos primero y los destildados (p_pospuestos) al final para que la siguiente
+-- muestre otros. La usan el detalle y la confirmación: con la misma huella y los mismos destildados da siempre la misma.
+create function finperz_privado.tanda_grupo_regla(p_libro uuid, p_regla uuid, p_contrapartida uuid, p_sentido text, p_pospuestos uuid[])
+returns table (id uuid, orden bigint)
+language sql stable set search_path = '' as $$
+  select p.id, row_number() over (order by coalesce(p.id = any(p_pospuestos), false), p.fecha desc, p.importacion_id desc, p.linea desc, p.id) as orden
+  from finperz_privado.propuestas_grupos_regla(p_libro) g join public.propuestas p on p.id = g.id
+  where g.regla_id = p_regla and g.contrapartida_id = p_contrapartida and g.sentido = p_sentido and g.motivo_bloqueo is null
+  order by orden limit 50
+$$;
+
+-- Lo que ya se muestra «Por regla», para no repetirlo «De a uno».
+create function public.propuestas_en_grupos_regla(p_libro uuid)
+returns setof uuid language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.libros where id = p_libro and public.tiene_permiso(sujeto_id, 'ver')) then raise no_data_found; end if;
+  return query select g.id from finperz_privado.propuestas_grupos_regla(p_libro) g;
+end;
 $$;
 
 create function public.listar_grupos_regla(p_libro uuid)
@@ -77,7 +101,6 @@ begin
 end;
 $$;
 
--- p_pospuestos son los destildados: van al final para que la tanda siguiente muestre otros.
 create function public.detalle_grupo_regla(p_libro uuid, p_regla uuid, p_contrapartida uuid, p_sentido text, p_pospuestos uuid[] default '{}')
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v_grupo jsonb;
@@ -86,30 +109,26 @@ begin
   if cardinality(p_pospuestos) > 500 then
     raise sqlstate 'FZ400' using message = 'pospuestos: se admiten hasta 500 movimientos.';
   end if;
-  select g.grupo - 'propuestas_ids' into v_grupo from finperz_privado.grupos_regla(p_libro) g
+  select g.grupo into v_grupo from finperz_privado.grupos_regla(p_libro) g
     where g.regla_id = p_regla and g.contrapartida_id = p_contrapartida and g.sentido = p_sentido;
   if not found then raise no_data_found; end if;
-  return (
-    with filas as materialized (
-      select p.*, g.motivo_bloqueo from finperz_privado.propuestas_grupos_regla(p_libro) g join public.propuestas p on p.id = g.id
-      where g.regla_id = p_regla and g.contrapartida_id = p_contrapartida and g.sentido = p_sentido
-    )
-    select v_grupo || jsonb_build_object(
-      'confirmables_total', v_grupo->'confirmables_cantidad',
-      'confirmables', (select coalesce(jsonb_agg(to_jsonb(m)), '[]') from (
-        select f.id, f.fecha, f.fudo_detalle->>'comentario' as comentario, f.concepto, o.nombre as cuenta_origen_nombre, f.importe::text as importe_centavos
-        from filas f join public.cuentas o on o.id = f.cuenta_origen_id where f.motivo_bloqueo is null
-        order by f.id = any(coalesce(p_pospuestos, '{}')), f.fecha desc, f.importacion_id desc, f.linea desc, f.id limit 50) m),
-      'excluidos', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'fecha', f.fecha, 'comentario', f.fudo_detalle->>'comentario',
-          'importe_centavos', f.importe::text, 'motivo', f.motivo_bloqueo) order by f.fecha desc, f.importacion_id desc, f.linea desc, f.id), '[]')
-        from filas f where f.motivo_bloqueo is not null)));
+  return v_grupo || jsonb_build_object(
+    'confirmables_total', v_grupo->'confirmables_cantidad',
+    'confirmables', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'fecha', p.fecha, 'comentario', p.fudo_detalle->>'comentario',
+        'concepto', p.concepto, 'cuenta_origen_nombre', o.nombre, 'importe_centavos', p.importe::text) order by t.orden), '[]')
+      from finperz_privado.tanda_grupo_regla(p_libro, p_regla, p_contrapartida, p_sentido, p_pospuestos) t
+        join public.propuestas p on p.id = t.id join public.cuentas o on o.id = p.cuenta_origen_id),
+    'excluidos', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'fecha', p.fecha, 'comentario', p.fudo_detalle->>'comentario',
+        'importe_centavos', p.importe::text, 'motivo', g.motivo_bloqueo) order by p.fecha desc, p.importacion_id desc, p.linea desc, p.id), '[]')
+      from finperz_privado.propuestas_grupos_regla(p_libro) g join public.propuestas p on p.id = g.id
+      where g.regla_id = p_regla and g.contrapartida_id = p_contrapartida and g.sentido = p_sentido and g.motivo_bloqueo is not null));
 end;
 $$;
 
 create function finperz_privado.confirmar_grupo_regla(p_datos jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
 declare
-  v_libro public.libros; v_ids uuid[]; v_total numeric; v_asientos jsonb; v_respuesta jsonb;
+  v_libro public.libros; v_ids uuid[]; v_pospuestos uuid[] := '{}'; v_total numeric; v_asientos jsonb; v_respuesta jsonb;
   v_regla uuid; v_cuenta uuid; v_sentido text := p_datos->>'sentido';
 begin
   perform finperz_privado.exigir_persona_regla();
@@ -120,9 +139,19 @@ begin
   if jsonb_typeof(p_datos->'propuestas_ids') is distinct from 'array' then
     raise sqlstate 'FZ400' using message = 'propuestas_ids: elegí entre 1 y 50 movimientos.';
   end if;
+  if jsonb_array_length(p_datos->'propuestas_ids') not between 1 and 50 then
+    raise sqlstate 'FZ400' using message = 'propuestas_ids: elegí entre 1 y 50 movimientos.';
+  end if;
   v_ids := array(select distinct valor::uuid from jsonb_array_elements_text(p_datos->'propuestas_ids') valor where valor is not null);
-  if jsonb_array_length(p_datos->'propuestas_ids') not between 1 and 50 or cardinality(v_ids) <> jsonb_array_length(p_datos->'propuestas_ids') then
+  if cardinality(v_ids) <> jsonb_array_length(p_datos->'propuestas_ids') then
     raise sqlstate 'FZ400' using message = 'propuestas_ids: elegí entre 1 y 50 movimientos, sin repetir.';
+  end if;
+  if p_datos->>'pospuestos' is not null then
+    if jsonb_typeof(p_datos->'pospuestos') <> 'array' then raise sqlstate 'FZ400' using message = 'pospuestos: tiene que ser una lista.'; end if;
+    if jsonb_array_length(p_datos->'pospuestos') > 500 then
+      raise sqlstate 'FZ400' using message = 'pospuestos: se admiten hasta 500 movimientos.';
+    end if;
+    v_pospuestos := array(select valor::uuid from jsonb_array_elements_text(p_datos->'pospuestos') valor);
   end if;
   v_regla := (p_datos->>'regla_id')::uuid;
   v_cuenta := (p_datos->>'contrapartida_id')::uuid;
@@ -150,6 +179,13 @@ begin
       message = 'Alguno de los movimientos elegidos no se puede confirmar con este grupo. No se confirmó ninguno.';
   end if;
 
+  -- Solo lo que estuvo a la vista: la misma tanda de 50 que devolvió el detalle.
+  if (select count(*) from finperz_privado.tanda_grupo_regla(v_libro.id, v_regla, v_cuenta, v_sentido, v_pospuestos) t
+      where t.id = any(v_ids)) <> cardinality(v_ids) then
+    raise sqlstate 'FZ409' using constraint = 'grupo_regla_fuera_de_tanda',
+      message = 'Alguno de los movimientos elegidos no estaba entre los que se mostraron. No se confirmó ninguno.';
+  end if;
+
   select sum(importe) into v_total from public.propuestas where id = any(v_ids);
   v_asientos := finperz_privado.confirmar_propuestas(v_libro.id, to_jsonb(v_ids))->'asientos';
   v_respuesta := jsonb_build_object('regla_id', v_regla, 'contrapartida_id', v_cuenta, 'sentido', v_sentido,
@@ -160,9 +196,10 @@ end;
 $$;
 
 revoke all on function finperz_privado.propuestas_grupos_regla(uuid), finperz_privado.grupos_regla(uuid), finperz_privado.confirmar_grupo_regla(jsonb),
+  finperz_privado.tanda_grupo_regla(uuid, uuid, uuid, text, uuid[]), public.propuestas_en_grupos_regla(uuid),
   public.listar_grupos_regla(uuid), public.detalle_grupo_regla(uuid, uuid, uuid, text, uuid[])
   from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
-grant execute on function public.listar_grupos_regla(uuid), public.detalle_grupo_regla(uuid, uuid, uuid, text, uuid[]) to authenticated;
+grant execute on function public.listar_grupos_regla(uuid), public.propuestas_en_grupos_regla(uuid), public.detalle_grupo_regla(uuid, uuid, uuid, text, uuid[]) to authenticated;
 
 -- Agregados sobre funciones compartidas: cada texto buscado tiene que estar una sola vez; el resto queda igual.
 do $p$

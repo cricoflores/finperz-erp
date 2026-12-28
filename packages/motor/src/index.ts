@@ -660,6 +660,8 @@ const datosComando = {
   confirmar_grupo_regla: z.strictObject({
     ...grupoRegla, huella_grupo: z.string().regex(/^[0-9a-f]{64}$/, 'debe tener 64 caracteres hexadecimales'),
     propuestas_ids: z.array(identificador).min(1).max(50).refine((ids) => new Set(ids).size === ids.length, 'no puede repetir movimientos'),
+    /** Los mismos destildados que se mandaron al pedir la tanda que se está mirando. */
+    pospuestos: z.array(identificador).max(500).optional(),
   }),
   corregir_propuesta: z.strictObject({
     propuesta_id: identificador,
@@ -2540,9 +2542,10 @@ export function consultarBandeja(
   const filtro = validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
   const pedida = 'pagina' in opciones ? paginaPedida(opciones.pagina) : undefined;
   const paginar = pedida !== undefined;
-  const deAUno = opciones.excluir_grupos_regla ? sql`and p.id <> all (array(select jsonb_array_elements_text(g->'propuestas_ids')::uuid
-    from jsonb_array_elements(public.listar_grupos_regla(${libroId}::uuid)) g))` : sql``;
-  const ubicacion = paginar ? sql`with ${ubicarPagina(sql`select count(*)::int as total from public.propuestas p
+  const excluir = filtro === 'pendiente' && opciones.excluir_grupos_regla === true;
+  const deAUno = excluir ? sql`and p.id not in (select a.id from agrupadas a)` : sql``;
+  const agrupadas = excluir ? sql`with agrupadas as materialized (select g.id from public.propuestas_en_grupos_regla(${libroId}::uuid) g(id))` : sql``;
+  const ubicacion = paginar ? sql`${excluir ? sql`,` : sql`with`} ${ubicarPagina(sql`select count(*)::int as total from public.propuestas p
     where p.libro_id = ${libroId}::uuid and p.estado = ${filtro}::text and not p.descartada ${deAUno}`, pedida)}` : sql``;
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
@@ -2551,6 +2554,7 @@ export function consultarBandeja(
       propuestas: FilaPropuesta[]; pendientes_total: number; ultimo_mes: string | null; ubicacion?: Pagina;
       lotes_planilla: LotePlanillaBandeja[];
     }>`
+      ${agrupadas}
       ${ubicacion}
       select
         coalesce((
@@ -3435,10 +3439,8 @@ export type RespuestaConfirmarGrupoRegla = {
 export function listarGruposRegla(usuario: ActorOperacion, libro: string) {
   const libroId = validar(identificador, libro, 'libro_id');
   return comoUsuario(usuario, async (tx) => {
-    const { rows } = await sql<{ grupo: GrupoRegla }>`
-      select g - 'propuestas_ids' as grupo from jsonb_array_elements(public.listar_grupos_regla(${libroId}::uuid)) with ordinality x(g, orden)
-      order by orden`.execute(tx);
-    return rows.map(({ grupo }) => grupo);
+    const { rows: [{ grupos }] } = await sql<{ grupos: GrupoRegla[] }>`select public.listar_grupos_regla(${libroId}::uuid) as grupos`.execute(tx);
+    return grupos;
   }).catch((error: unknown) => traducirErrorDb(error, 'confirmar_grupo_regla'));
 }
 
