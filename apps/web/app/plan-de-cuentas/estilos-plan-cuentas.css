@@ -3,7 +3,8 @@
 .plan-cabecera { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 20px; }
 .plan-cabecera > div { display: grid; gap: 6px; min-inline-size: 0; }
 .plan-cabecera .titulo, .plan-cabecera .bajada { margin: 0; }
-.plan-cabecera .boton { min-block-size: 44px; margin-block-start: 24px; white-space: nowrap; }
+.plan-cabecera .boton { min-block-size: 44px; white-space: nowrap; }
+.plan-cabecera-acciones { justify-items: stretch; margin-block-start: 24px; text-align: center; }
 .plan-herramientas { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); }
 .plan-busqueda { flex: 1 1 20rem; display: grid; gap: 6px; min-inline-size: 0; }
 .plan-busqueda label { font-size: .875rem; font-weight: 500; }
@@ -98,6 +99,21 @@
 .plan-previa { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--piedra); font-size: .875rem; line-height: 1.4; }
 .plan-previa p { margin: 0; }
 .plan-dialogo .aviso { margin: 0; }
+.plan-compra { gap: var(--space-6); }
+.plan-compra legend { margin-block-end: var(--space-3); padding: 0; font-size: 1.125rem; font-weight: 500; }
+.plan-compra .campo > label { font-size: 1rem; }
+.plan-compra .campo input[type="text"] { inline-size: 100%; max-inline-size: 26rem; }
+.plan-compra .campo input.monto { max-inline-size: 14rem; text-align: end; }
+.plan-compra [aria-invalid="true"] { border-color: var(--negativo); box-shadow: inset 0 0 0 1px var(--negativo); }
+.plan-compra .caja { align-content: start; }
+.plan-compra .acciones, .plan-compra-resumen .acciones { margin-block-start: 0; }
+.plan-compra-sub { display: grid; gap: var(--space-4); padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--line); }
+.plan-compra-resumen { display: grid; gap: var(--space-4); }
+.plan-compra-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.plan-compra-par li { display: grid; align-content: start; gap: var(--space-1); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+.plan-compra-par strong { font-size: 1.0625rem; font-weight: 500; }
+.plan-compra-lista { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: 1.25rem; font-size: .9375rem; line-height: 1.45; }
+.aviso .plan-compra-lista { margin-block-start: var(--space-2); font-size: inherit; }
 
 @media (max-width: 920px) {
   .plan-rubro-cab { padding-inline: 8px 12px; }
@@ -105,7 +121,9 @@
 @media (max-width: 640px) {
   .plan-pagina { gap: 16px; }
   .plan-cabecera { grid-template-columns: minmax(0, 1fr); }
-  .plan-cabecera .boton { inline-size: 100%; margin-block-start: 0; }
+  .plan-cabecera .boton, .plan-compra .acciones .boton, .plan-compra-resumen .acciones .boton { inline-size: 100%; }
+  .plan-cabecera .boton { white-space: normal; }
+  .plan-cabecera-acciones { grid-template-columns: minmax(0, 1fr); margin-block-start: 0; }
   .plan-herramientas { padding: 14px; }
   .plan-filtro { min-block-size: 44px; }
   .plan-rubro-cab .plan-toggle { min-block-size: 52px; }

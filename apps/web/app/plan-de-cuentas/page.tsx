@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
+import { mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo } from '../libro-actual';
 import './estilos-plan-cuentas.css';
@@ -29,10 +30,11 @@ export default async function PaginaPlanCuentas({ searchParams }: { searchParams
     id: c.id, padre_id: c.padre_id, codigo: c.codigo, nombre: c.nombre, tipo: c.tipo, activa: c.activa,
     imputable: c.imputable, es_base: c.es_base, nombre_original: c.nombre_original, subcuentas: c.subcuentas,
     renglon_resultado: c.renglon_resultado, proteccion: c.proteccion, moneda: c.moneda,
+    tipo_gasto: c.tipo_gasto, cuenta_stock_id: c.cuenta_stock_id,
     ...(activo.esDueno ? {
       es_minima: c.es_minima, en_mapa_cobro: c.en_mapa_cobro, saldo_centavos: c.saldo_centavos,
       saldo_original_centavos: c.saldo_original_centavos, admite_alta_libre: c.admite_alta_libre,
-      admite_alta_por_tipo: c.admite_alta_por_tipo, siguiente_codigo: c.siguiente_codigo,
+      admite_alta_por_tipo: c.admite_alta_por_tipo, siguiente_codigo: c.siguiente_codigo, rol: c.rol,
     } : {}),
   }));
 
@@ -45,6 +47,7 @@ export default async function PaginaPlanCuentas({ searchParams }: { searchParams
           cuentas={cuentas}
           nombresRenglon={nombresRenglon}
           soloLectura={!activo.esDueno}
+          mes={nombreMes(mesArgentinoActual()).split(' ')[0]}
           monedaBase={activo.esDueno ? plan.moneda_base : undefined}
           estadoEfectivo={estadoEfectivo?.quedo_en_pesos
             ? { cuentaId: estadoEfectivo.cuenta_id, motivos: estadoEfectivo.motivos }
