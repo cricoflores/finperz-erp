@@ -60,6 +60,10 @@ create trigger importaciones_rechazar_archivada before insert or update on publi
   for each row execute function finperz_privado.rechazar_empresa_archivada();
 create trigger periodos_rechazar_archivada before insert or update on public.periodos
   for each row execute function finperz_privado.rechazar_empresa_archivada();
+create trigger terceros_rechazar_archivada before insert or update on public.terceros
+  for each row execute function finperz_privado.rechazar_empresa_archivada();
+create trigger conteos_stock_rechazar_archivada before insert or update on public.conteos_stock
+  for each row execute function finperz_privado.rechazar_empresa_archivada();
 
 -- 4. Repetir una clave vieja no devuelve lo guardado de una empresa archivada.
 -- Mira los campos de identificador («id» y los que terminan en «_id»): un motivo o un nombre que mencione uno no cuenta.

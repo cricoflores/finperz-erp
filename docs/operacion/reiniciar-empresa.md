@@ -1,6 +1,6 @@
 # Empezar de cero con una empresa (#476)
 
-El dueño puede archivar su empresa y volver a hacer la introducción desde el principio. **No se borra nada**: los asientos, las importaciones, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
+El dueño puede archivar su empresa y volver a hacer la introducción desde el principio. **No se borra nada**: los asientos, las importaciones, las fichas de clientes y proveedores, los conteos de stock, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
 
 Por ahora existe solo la base y el motor, con el modo «Todo». Todavía no tiene pantalla.
 

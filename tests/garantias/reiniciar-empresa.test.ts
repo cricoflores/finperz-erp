@@ -656,6 +656,87 @@ test('el correo de una invitación revocada no se manda ni habilita el registro 
   });
 });
 
+/** Una compra, su conteo de stock y las fichas de un cliente y un proveedor en un libro, por los comandos de siempre. */
+async function fichasYConteo(tx: Bd, libro: string, hacer: (operacion: string, datos: object) => Promise<Record<string, string>>) {
+  const cuenta = await cuentasDe(libro, tx);
+  await hacer('registrar_asiento', { libro_id: libro, fecha: HOY, tipo: 'manual', motivo: 'Compra inventada',
+    renglones: [{ cuenta_id: cuenta('5.1.01'), debe: $(900) }, { cuenta_id: cuenta(CAJA), haber: $(900) }] });
+  const cliente = await hacer('crear_tercero', { libro_id: libro, rol: 'cliente', nombre: 'Clienta Inventada' });
+  await hacer('desactivar_tercero', { libro_id: libro, tercero_id: cliente.id });
+  await hacer('reactivar_tercero', { libro_id: libro, tercero_id: cliente.id });
+  await hacer('crear_tercero', { libro_id: libro, rol: 'proveedor', nombre: 'Proveedor Inventado' });
+  const mes = `${HOY.slice(0, 7)}-01`;
+  const [{ s }] = await consultar(tx, m, (t) => t<{ s: { huella: string } }[]>`select public.consultar_stock_mes(${libro}::uuid, ${mes}::date) as s`);
+  await hacer('registrar_conteo_stock', { libro_id: libro, mes, huella: s.huella, conteos: [{ cuenta_compras_id: cuenta('5.1.01'), contado: $(300) }] });
+  return { cliente: cliente.id, mes };
+}
+
+test('las fichas de clientes y proveedores y los conteos de stock quedan archivados con la empresa, y la nueva arranca sin ninguno (criterios 4, 5 y 6, G1, G2, G4)', async () => {
+  const comprobar = async (tx: Bd) => {
+    const viejas: [string, object, string][] = [];
+    const { cliente, mes } = await fichasYConteo(tx, m.libro, (operacion, datos) => {
+      const clave = randomUUID();
+      viejas.push([operacion, datos, clave]);
+      return pedir(tx, m, operacion, datos, clave);
+    });
+    const guardado = () => tx`select (select jsonb_agg(to_jsonb(t) order by t.id) from public.terceros t where libro_id = ${m.libro}) as fichas,
+      (select jsonb_agg(to_jsonb(k) order by k.id) from public.conteos_stock k where libro_id = ${m.libro}) as conteos`;
+    const visibles = async (quien: Persona, libro = m.libro, contexto?: object) => (await consultar(tx, quien, (t) => t`select (select count(*)::int from public.terceros where libro_id = ${libro}) as fichas,
+      (select count(*)::int from public.conteos_stock where libro_id = ${libro}) as conteos`, contexto))[0];
+    const antes = await guardado();
+    for (const quien of [m, m.ana]) expect(await visibles(quien)).toEqual({ fichas: 2, conteos: 1 });
+    await reiniciar(tx);
+
+    // No se ve, por ningún canal, y lo guardado queda idéntico.
+    const mcp = { actor_tipo: 'ia', canal: 'mcp', credencial_id: m.credencial, agente_id: m.agente };
+    for (const [quien, contexto] of [[m, undefined], [m, { ...APP(), canal: 'api' }], [m, mcp], [m.ana, undefined]] as const) {
+      expect(await visibles(quien, m.libro, contexto), 'lectura').toEqual({ fichas: 0, conteos: 0 });
+    }
+    await expect(tx.savepoint((sp) => consultar(sp as Bd, m, (t) => t`select public.consultar_stock_mes(${m.libro}::uuid, ${mes}::date)`))).rejects.toMatchObject({ code: 'P0002' });
+    // Ni con un pedido nuevo ni repitiendo la clave vieja.
+    const rechazo = (pedido: Promise<unknown>) => pedido.then(() => 'contestó', (error: { code: string }) => error.code);
+    for (const [operacion, datos, clave] of viejas) {
+      expect(await rechazo(tx.savepoint((sp) => pedir(sp as Bd, m, operacion, datos))), `nuevo ${operacion}`).toMatch(/^(42501|P0002)$/);
+      expect(await rechazo(tx.savepoint((sp) => pedir(sp as Bd, m, operacion, datos, clave))), `repetido ${operacion}`).toBe('42501');
+    }
+    // Ni quien ya había pasado el permiso.
+    for (const [cual, escribir] of [
+      ['ficha', (sp: Bd) => sp`update public.terceros set contacto = 'Contacto inventado' where id = ${cliente}`],
+      ['conteo', (sp: Bd) => sp`update public.conteos_stock set reemplazado_en = now() where libro_id = ${m.libro}`],
+      ['conteo nuevo', (sp: Bd) => sp`insert into public.conteos_stock (libro_id, mes, cuenta_compras_id, cuenta_stock_id, inicial, compras, final, registrado_por)
+        select libro_id, (mes - interval '1 month')::date, cuenta_compras_id, cuenta_stock_id, 0, 0, 0, registrado_por from public.conteos_stock where libro_id = ${m.libro}`],
+    ] as const) expect(await rechazo(tx.savepoint((sp) => escribir(sp as Bd))), `escritura ${cual}`).toBe('FZ409');
+    // Los conteos siguen sin poder borrarse ni vaciarse.
+    for (const borrar of ['delete from public.conteos_stock', 'truncate public.conteos_stock']) {
+      expect(await rechazo(tx.savepoint((sp) => sp.unsafe(borrar))), borrar).not.toBe('contestó');
+    }
+    expect(await guardado()).toEqual(antes);
+
+    // La nueva arranca vacía y puede usar los mismos nombres y contar.
+    const nuevo = await cargarCafe((operacion, datos) => pedir(tx, m, operacion, datos));
+    expect(await visibles(m, nuevo.libro)).toEqual({ fichas: 0, conteos: 0 });
+    await fichasYConteo(tx, nuevo.libro, (operacion, datos) => pedir(tx, m, operacion, datos));
+    expect(await visibles(m, nuevo.libro)).toEqual({ fichas: 2, conteos: 1 });
+    expect(await guardado()).toEqual(antes);
+  };
+  await conPrendido(comprobar);
+  // Controles negativos: sin cada protección se nota.
+  const COMANDOS = 'public.ejecutar_comando(uuid,text,jsonb)';
+  for (const [quitar, falla] of [
+    [async (tx: Bd) => {
+      const [{ def }] = await tx<{ def: string }[]>`select pg_get_functiondef('public.libros_visibles_ids()'::regprocedure) as def`;
+      await tx.unsafe(def.replaceAll(' and s.archivado_en is null', ''));
+    }, /lectura/],
+    [(tx: Bd) => tx`drop trigger terceros_rechazar_archivada on public.terceros`, /escritura ficha/],
+    [(tx: Bd) => tx`drop trigger conteos_stock_rechazar_archivada on public.conteos_stock`, /escritura conteo/],
+    // La clave vieja tiene dos frenos: el del reinicio y el permiso que cada comando vuelve a exigir.
+    [async (tx: Bd) => {
+      await cambiar(tx, 'finperz_privado.rechazar_repeticion_archivada(jsonb,jsonb)', 'where s.archivado_en is not null', 'where false');
+      for (const exigir of ['libro_para_terceros', 'libro_para_conteo']) await cambiar(tx, COMANDOS, `perform finperz_privado.${exigir}((p_datos->>'libro_id')::uuid);`, 'null;');
+    }, /repetido/],
+  ] as [(tx: Bd) => Promise<unknown>, RegExp][]) await conPrendido(async (tx) => { await quitar(tx); await expect(comprobar(tx)).rejects.toThrow(falla); });
+});
+
 const esperado = async (pid: number) => conPostgres((otra) => expect.poll(async () => (await otra`
   select exists (select 1 from pg_stat_activity a where ${pid} = any(pg_blocking_pids(a.pid))) as espera`)[0].espera, { timeout: 8_000 }).toBe(true));
 
@@ -702,6 +783,8 @@ test('con dos conexiones: lo que esperaba no escribe en la empresa archivada y e
   await prendido(true);
   try {
     let pedidos!: Promise<object[]>;
+    await suelto(otro, 'registrar_asiento', suyo(venta, otro.libro, otro.cuenta('5.1.01'), otro.cuenta(CAJA)));
+    const [{ huella }] = await conPostgres((bd) => bd<{ huella: string }[]>`select finperz_privado.resumen_stock_mes(${otro.libro}, ${`${HOY.slice(0, 7)}-01`})->>'huella' as huella`);
     const antes = [await asientos(otro.libro), await asientos(otro.personal)];
     const hacer = (operacion: string, pedido: object) => suelto(otro, operacion, pedido).then(() => ({ code: 'ok' }), (error: { code: string }) => ({ code: error.code }));
     await conPostgres((bd) => bd.begin(async (tx) => {
@@ -711,14 +794,16 @@ test('con dos conexiones: lo que esperaba no escribe en la empresa archivada y e
         hacer('registrar_operacion_vinculada', retirar(otro.libro, otro.cuenta(CAJA), otro.cuentaPersonal('efectivo_personal'), 1_000)),
         hacer('importar_fudo', { libro_id: otro.libro, ...FUDO, huella: 'd'.repeat(64), filas: [{ ...FUDO.filas[0], venta_id: 'V-2' }] }),
         hacer('crear_sucursal', { libro_id: otro.libro, nombre: 'Sucursal Ejemplo' }),
+        hacer('crear_tercero', { libro_id: otro.libro, rol: 'cliente', nombre: 'Clienta Simultánea' }),
+        hacer('registrar_conteo_stock', { libro_id: otro.libro, mes: `${HOY.slice(0, 7)}-01`, huella, conteos: [{ cuenta_compras_id: otro.cuenta('5.1.01'), contado: '0' }] }),
         hacer('registrar_asiento', suyo(gasto, otro.personal, otro.cuentaPersonal('efectivo_personal'), otro.cuentaPersonal('patrimonio_inicial'))),
       ]);
       await conPostgres((aparte) => expect.poll(async () => (await aparte<{ n: number }[]>`
-        select count(*)::int as n from pg_stat_activity a where cardinality(pg_blocking_pids(a.pid)) > 0`)[0].n, { timeout: 8_000 }).toBe(5));
+        select count(*)::int as n from pg_stat_activity a where cardinality(pg_blocking_pids(a.pid)) > 0`)[0].n, { timeout: 8_000 }).toBe(7));
     }));
-    const [enNegocio, retiro, importacion, sucursal, personal] = await pedidos as { code: string }[];
+    const [enNegocio, retiro, importacion, sucursal, ficha, conteo, personal] = await pedidos as { code: string }[];
     // 40P01 sería un bloqueo cruzado.
-    for (const [cual, { code }] of Object.entries({ enNegocio, retiro, importacion, sucursal })) expect(code, cual).toMatch(/^(FZ409|42501|P0002)$/);
+    for (const [cual, { code }] of Object.entries({ enNegocio, retiro, importacion, sucursal, ficha, conteo })) expect(code, cual).toMatch(/^(FZ409|42501|P0002)$/);
     expect(personal.code).not.toBe('40P01');
     expect(await asientos(otro.libro)).toBe(antes[0]);
     expect(await asientos(otro.personal)).toBe(antes[1] + 2 + (personal.code === 'ok' ? 1 : 0));
