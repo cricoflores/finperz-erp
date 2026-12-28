@@ -451,7 +451,7 @@ const datosComando = {
   corregir_descalce_espejo: z.strictObject({ libro_id: identificador, huella: z.string().regex(/^[0-9a-f]{64}$/) }),
   adelantar_fecha_arranque: datosAdelantarInicio,
   // El nombre se compara tal cual: no se recorta.
-  reiniciar_empresa: z.strictObject({ sujeto_id: identificador, nombre: z.string().min(1).max(160), modo: z.literal('todo') }),
+  reiniciar_empresa: z.strictObject({ sujeto_id: identificador, nombre: z.string().min(1).max(160), modo: z.enum(['todo', 'movimientos']) }),
   fijar_fecha_arranque: z.strictObject({
     libro_id: identificador, fecha_arranque: z.iso.date(), confirma_condicion_desde_arranque: confirmaCondicion,
   }),
@@ -3423,6 +3423,17 @@ export type PreviaReinicio = {
   motivos: { codigo: 'deshabilitado' | 'mis_finanzas_de_otra_persona' | 'mes_personal_cerrado' | 'carga_a_mano' | 'cuenta_desactivada'; mensaje: string }[];
   sale_de_la_app: Record<'asientos' | 'importaciones' | 'propuestas_pendientes' | 'meses_cerrados' | 'otras_personas' | 'invitaciones_pendientes' | 'credenciales', number>;
   mis_finanzas: { asientos_a_revertir: number; propuestas_a_descartar: number };
+  /** Lo que pasa a la empresa nueva en «Solo los movimientos». */
+  se_conserva: Record<'cuentas' | 'reglas_activas' | 'productos' | 'terceros' | 'otras_personas', number>;
+  /** Lo que en ese modo no pasa o queda sin cuenta, para mostrarlo antes de confirmar. */
+  por_completar: Record<'medios_pago' | 'billeteras' | 'compra_habitual' | 'uso_mixto' | 'reglas_sin_destino' | 'reglas_desactivadas' | 'cuentas_provisorias',
+    { cantidad: number; nombres: string[] }>;
+  aviso_mis_finanzas: string | null;
+};
+/** Los ids nuevos vienen solo en «Solo los movimientos». */
+export type ResultadoReinicio = {
+  sujeto_id: string; modo: 'todo' | 'movimientos'; asientos_revertidos: number; propuestas_descartadas: number;
+  sujeto_nuevo_id?: string; libro_nuevo_id?: string;
 };
 
 /** Qué pasaría al empezar de cero. No cambia nada. */
@@ -3433,6 +3444,10 @@ export function previsualizarReinicioEmpresa(usuario: ActorOperacion, sujeto: st
       select public.previsualizar_reinicio_empresa(${sujetoId}::uuid) as previa`.execute(tx);
     return previa;
   }).catch((error: unknown) => traducirErrorDb(error, 'reiniciar_empresa'));
+}
+
+export function reiniciarEmpresa(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  return ejecutarComando(usuario, 'reiniciar_empresa', clave, entrada) as unknown as Promise<ResultadoReinicio>;
 }
 
 function avisoNodoMapaSinCuenta(
