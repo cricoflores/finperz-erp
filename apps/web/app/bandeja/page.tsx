@@ -19,6 +19,7 @@ import {
   BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
 } from './formulario';
 import { rutaDia } from './fudo-textos';
+import { PreguntaRegla } from './pregunta-regla';
 import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
 import { VistaDia, VistaFrenado, VistaPropinas } from './ventas-fudo';
 
@@ -336,18 +337,20 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
         {hayCuentasEnDolares && (
           <p className="ayuda">Las cuentas en dólares no se ofrecen en la bandeja: las propuestas solo se imputan a cuentas en pesos.</p>
         )}
-        <nav className="acciones bandeja-menu" aria-label="Qué mostrar">
-          <Link className={`boton boton--${resueltos ? 'secundario' : 'tinta'}`} href={ruta}
-            aria-current={!resueltos ? 'page' : undefined}>Para revisar ({bandeja.pendientes_total})</Link>
-          <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
-            aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
-        </nav>
-        <EstadoFudo key={`${activo.libroId}:${mes}`}>
-          {resumenFudo && vistaFudo ? await verFudo(resumenFudo) : resumenFudo ? (
-            <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
-              resumenInicial={resumenFudo} puedeResolver={puedeResolver} propinasActivadas={activo.propinasActivadas}>{resto}</BandejaFudo>
-          ) : resto}
-        </EstadoFudo>
+        <PreguntaRegla key={activo.libroId}>
+          <nav className="acciones bandeja-menu" aria-label="Qué mostrar">
+            <Link className={`boton boton--${resueltos ? 'secundario' : 'tinta'}`} href={ruta}
+              aria-current={!resueltos ? 'page' : undefined}>Para revisar ({bandeja.pendientes_total})</Link>
+            <Link className={`boton boton--${resueltos ? 'tinta' : 'secundario'}`} href={`${ruta}&vista=resueltos`}
+              aria-current={resueltos ? 'page' : undefined}>Ya resueltos</Link>
+          </nav>
+          <EstadoFudo key={`${activo.libroId}:${mes}`}>
+            {resumenFudo && vistaFudo ? await verFudo(resumenFudo) : resumenFudo ? (
+              <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
+                resumenInicial={resumenFudo} puedeResolver={puedeResolver} propinasActivadas={activo.propinasActivadas}>{resto}</BandejaFudo>
+            ) : resto}
+          </EstadoFudo>
+        </PreguntaRegla>
       </VistaDeSesion>
     </DisposicionLibro>
   );

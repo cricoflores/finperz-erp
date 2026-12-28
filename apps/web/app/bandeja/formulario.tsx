@@ -3,6 +3,8 @@
 import { useActionState, useId, useState, type ReactNode } from 'react';
 import { CamposActivos } from '../campos-activos';
 import { revisar } from './acciones';
+import { usePreguntaRegla } from './pregunta-regla';
+import type { PendientesDeRegla } from './regla-pendientes';
 
 export type Cuenta = { id: string; codigo: string; nombre: string; tipo_cuenta: string | null };
 export type PersonaBandeja = {
@@ -17,8 +19,16 @@ type CampoRegla = 'proveedor' | 'comentario';
 
 type FormularioProps = { libroId: string; propuestaId: string; fecha: string };
 
-export function FormularioRevision({ libroId, propuestaId, fecha, children }: FormularioProps & { children: ReactNode }) {
-  const [error, accion, enviando] = useActionState(revisar, null);
+export function FormularioRevision({ libroId, propuestaId, fecha, alEnsenar, children }: FormularioProps & {
+  alEnsenar?: (campos: FormData, pendientes: PendientesDeRegla) => void; children: ReactNode;
+}) {
+  const [error, accion, enviando] = useActionState(async (previo: string | null, campos: FormData) => {
+    const r = await revisar(previo, campos);
+    if (r === null || typeof r === 'string') return r;
+    // El renglón confirmado desaparece de la lista: la pregunta vive más arriba.
+    alEnsenar?.(campos, r);
+    return null;
+  }, null);
   const [clave, setClave] = useState('');
   return (
     <form action={accion} onSubmit={(evento) => {
@@ -66,6 +76,7 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, senti
   const [campo, setCampo] = useState<CampoRegla>(comentario ? 'comentario' : 'proveedor');
   const [personaClave, setPersonaClave] = useState('');
   const [clasificacion, setClasificacion] = useState('');
+  const preguntar = usePreguntaRegla();
   const id = useId();
   const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
   const admitePersona = sentido === 'salida' && personas.length > 0;
@@ -141,7 +152,14 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, senti
           </FormularioRevision>
         )}
         {panel === 'ensenar' && (
-          <FormularioRevision {...formulario}>
+          <FormularioRevision {...formulario} alEnsenar={(campos, pendientes) => {
+            const destino = cuentas.find((c) => c.id === campos.get('cuenta'));
+            preguntar({
+              libroId: formulario.libroId, pendientes, movimiento: (comentario || proveedor) ?? '',
+              campo: campos.get('campo') as CampoRegla, texto: String(campos.get('texto')).trim(), sentido: sentido ?? 'salida',
+              cuenta: destino ? `${destino.codigo} ${destino.nombre}` : 'la cuenta de la regla',
+            });
+          }}>
             <div className="campo">
               <label htmlFor={`${id}-campo`}>Cuando</label>
               <select id={`${id}-campo`} name="campo" value={campo} onChange={(e) => setCampo(e.target.value as CampoRegla)}>
@@ -156,7 +174,7 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, senti
                 : <input id={`${id}-texto`} name="texto" minLength={2} maxLength={120} required />}
             </div>
             <ElegirCuenta cuentas={cuentas} actual={cuenta} etiqueta="Va a la cuenta" />
-            <p className="ayuda">La regla se usa desde la próxima importación.</p>
+            <p className="ayuda">Se confirma este movimiento y la regla queda para las próximas importaciones. Si hay otros pendientes que coinciden, te preguntamos antes de cambiarlos.</p>
             <BotonRevision accion="ensenar">Guardar la regla y confirmar</BotonRevision>
           </FormularioRevision>
         )}

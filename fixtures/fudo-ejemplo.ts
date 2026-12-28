@@ -180,32 +180,36 @@ export function fudoVentaEliminadaConPagoVigente(): Promise<Uint8Array> {
   });
 }
 
-export function fudoMovimientosCajaEjemplo(): Promise<Uint8Array> {
+type MovimientoCaja = [id: string, fecha: string, tipo: 'Ingreso' | 'Egreso', importe: string, comentario: string, cancelado: 'Sí' | 'No'];
+
+export function fudoMovimientosCajaEjemplo(filas: MovimientoCaja[] = [
+  ['M-301', '04/11/2026', 'Egreso', '40.000,00', 'Retiro del titular', 'No'],
+  ['M-302', '05/11/2026', 'Ingreso', '15.000,00', 'Aporte cambio para caja', 'No'],
+  ['M-303', '05/11/2026', 'Egreso', '5.000,00', 'Movimiento anulado', 'Sí'],
+]): Promise<Uint8Array> {
   const { hoja, columnas } = ENCABEZADOS_FUDO.movimientosCaja;
   return armarXlsx({
     [hoja]: [
       ...TITULO_MOVIMIENTOS,
       [columnas.id, columnas.fecha, columnas.caja, columnas.tipo, columnas.importe, columnas.creadoPor, columnas.comentario, columnas.cancelado],
-      ['M-301', '04/11/2026', 'Caja Principal', 'Egreso', '40.000,00', 'Titular Ejemplo', 'Retiro del titular', 'No'],
-      ['M-302', '05/11/2026', 'Caja Principal', 'Ingreso', '15.000,00', 'Titular Ejemplo', 'Aporte cambio para caja', 'No'],
-      ['M-303', '05/11/2026', 'Caja Principal', 'Egreso', '5.000,00', 'Titular Ejemplo', 'Movimiento anulado', 'Sí'],
+      ...filas.map(([id, fecha, tipo, importe, comentario, cancelado]) => [id, fecha, 'Caja Principal', tipo, importe, 'Titular Ejemplo', comentario, cancelado]),
     ],
   });
 }
 
 // Gastos pequeños para comparar proveedor, comentario y categoría por separado.
-export function fudoGastosBandeja(filas: { id: string; proveedor: string; comentario: string; categoria?: string }[]) {
+export function fudoGastosBandeja(filas: { id: string; proveedor: string; comentario: string; categoria?: string; fecha?: string; importe?: string }[]) {
   const { hojaGastos, hojaPagos, gastos, pagos } = ENCABEZADOS_FUDO.gastos;
   return armarXlsx({
     [hojaGastos]: [
       ...TITULO_GASTOS,
       [gastos.id, gastos.fecha, gastos.proveedor, gastos.categoria, gastos.comentario, gastos.estadoPago, gastos.importe, gastos.cancelado],
-      ...filas.map((f) => [f.id, '10/11/2026', f.proveedor, f.categoria ?? 'Varios', f.comentario, 'Pagado', '320,50', 'No']),
+      ...filas.map((f) => [f.id, f.fecha ?? '10/11/2026', f.proveedor, f.categoria ?? 'Varios', f.comentario, 'Pagado', f.importe ?? '320,50', 'No']),
     ],
     [hojaPagos]: [
       ['Café Ejemplo · Pagos de gastos'],
       [pagos.gastoId, pagos.pagoId, pagos.fecha, pagos.importe, pagos.medioPago, pagos.deCaja, pagos.caja, pagos.cancelado],
-      ...filas.map((f) => [f.id, `pago-${f.id}`, '10/11/2026', '320,50', 'Efectivo', 'Si', 'Caja Principal', 'No']),
+      ...filas.map((f) => [f.id, `pago-${f.id}`, f.fecha ?? '10/11/2026', f.importe ?? '320,50', 'Efectivo', 'Si', 'Caja Principal', 'No']),
     ],
   });
 }

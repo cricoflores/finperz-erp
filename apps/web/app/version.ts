@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.28';
+export const VERSION_ACTUAL = '0.0.30';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,14 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '27/12/2026',
+    cambios: [
+      'Al enseñar una regla en la Bandeja, ves qué otros pendientes coinciden y elegís si pasan a la misma cuenta.',
+      'Los que cambian siguen sin confirmar, y los que están corregidos a mano no se tocan.',
+    ],
+  },
+  {
+    version: '0.0.28',
     fecha: '27/12/2026',
     cambios: [
       'Si todavía no estás inscripto en ningún impuesto, podés empezar igual: elegís «Todavía no estoy inscripto», abrís tu libro y registramos compras y ventas por el total.',
@@ -30,15 +38,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '26/12/2026',
     cambios: [
       'La app usa menos conexiones a la vez, para que aparezca menos el cartel de error al cargar.',
-    ],
-  },
-  {
-    version: '0.0.25',
-    fecha: '26/12/2026',
-    cambios: [
-      'El chat de «Mis finanzas» propone los pases entre tus cuentas, y vos los confirmás.',
-      'Si el mensaje es dudoso, te avisa con un texto claro y no arma ninguna propuesta.',
-      'Los gastos con tarjeta, los pagos de tarjeta, los ingresos y los gastos por transferencia siguen igual.',
     ],
   },
 ];
