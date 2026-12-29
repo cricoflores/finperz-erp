@@ -1,4 +1,4 @@
-/* Clientes y proveedores (#490, #491): Inicio, listas, fichas y alta. */
+/* Clientes y proveedores (#490, #491, #492): Inicio, listas, fichas, alta y movimientos. */
 .terceros { display: grid; gap: var(--space-6); }
 .terceros > * { min-inline-size: 0; }
 .terceros p, .terceros h2, .terceros h3, .terceros-inicio :is(p, h2, h3), .terceros-vacio p { margin: 0; }
@@ -33,6 +33,22 @@
 /* En el teléfono el selector no llega a mostrar la cuenta entera: se lee completa debajo. */
 .terceros-alta select { text-overflow: ellipsis; }
 .terceros-elegida { display: none; }
+.terceros-importe { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); }
+.terceros-movimiento .opciones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.terceros-movimiento .caja { min-block-size: 44px; align-content: center; overflow-wrap: anywhere; }
+.terceros-movimiento .caja strong { font-weight: 500; }
+.terceros-movimiento :is(.leyenda + .opciones, .opciones + p) { margin-block-end: var(--space-2); }
+.terceros-exceso, .terceros-exceso > div { display: grid; gap: var(--space-2); }
+.terceros-exceso strong { font-weight: 500; }
+.terceros .terceros-exceso .casilla { display: flex; min-block-size: 44px; }
+.terceros-exceso .casilla input { flex: none; }
+.terceros-movimiento [role="status"]:empty { display: none; }
+.terceros-queda { display: grid; margin: 0; }
+.terceros-queda > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block: var(--space-3); border-block-end: 1px solid var(--line); }
+.terceros-queda dt { color: var(--ink-muted); }
+.terceros-queda dd { margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.terceros-queda > :last-child :is(dt, dd) { color: var(--ink); font-weight: 500; }
+.terceros-queda > [data-a-favor] dd { color: var(--fuego-text); }
 .terceros-previa { overflow-wrap: anywhere; }
 .terceros-previa .terceros-marca { margin: 0 6px 6px 0; }
 .terceros-cuenta { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); }
@@ -58,6 +74,7 @@ a.terceros-fila:hover { background: var(--piedra); }
   .terceros-inicio { padding: var(--space-4); }
   .terceros-alta, .terceros-par { grid-template: none / minmax(0, 1fr); }
   .terceros-par { gap: var(--space-4); }
+  .terceros-movimiento .terceros-previa { order: -1; }
   .terceros-elegida { display: block; overflow-wrap: anywhere; }
   .terceros-par .campo { grid-row: auto; grid-template-rows: none; }
   .terceros-fila { grid-template-columns: minmax(0, 1fr) auto; }

@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/terceros/movimiento.tsx b/apps/web/app/terceros/movimiento.tsx
+--- a/apps/web/app/terceros/movimiento.tsx
++++ b/apps/web/app/terceros/movimiento.tsx
+@@ -20,7 +20,7 @@
+   const router = useRouter();
+   // La habitual se sugiere solo si todavía se puede usar.
+   const [f, setF] = useState(() => ({
+-    importe: '', cuenta: compra && opciones.cuentas_egreso.some((c) => c.id === habitual) ? habitual! : '', fecha: hoy, motivo: '', acepta: false,
++    importe: '', cuenta: compra && habitual ? habitual : '', fecha: hoy, motivo: '', acepta: false,
+   }));
+   const [clave, setClave] = useState(() => crypto.randomUUID());
+   const [intento, setIntento] = useState(false);

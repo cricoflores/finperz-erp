@@ -1,12 +1,12 @@
-diff --git a/apps/web/app/terceros/paginas.tsx b/apps/web/app/terceros/paginas.tsx
---- a/apps/web/app/terceros/paginas.tsx
-+++ b/apps/web/app/terceros/paginas.tsx
-@@ -62,7 +62,7 @@ export function PaginaAlta({ rol, searchParams }: { rol: Rol; searchParams: Busq
-       listarTerceros(persona, libro.libroId, rol), rol === 'proveedor' ? listarCuentas(persona, libro.libroId) : [],
-     ]);
-     // Lo que se puede comprar sin pagar: egresos activos, en pesos e imputables. El stock es activo y queda afuera.
--    const habituales = cuentas.filter((c) => c.tipo === 'egreso' && c.moneda === 'ARS' && c.imputable && c.activa)
-+    const habituales = cuentas.filter((c) => c.tipo === 'egreso' && c.moneda === 'ARS' && c.imputable)
-       .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }));
-     return <AltaDeTercero key={`${rol}:${libro.libroId}`} rol={rol} libro={libro.libroId} general={lista.cuenta_general} cuentas={habituales} />;
-   });
+diff --git a/packages/motor/src/index.ts b/packages/motor/src/index.ts
+--- a/packages/motor/src/index.ts
++++ b/packages/motor/src/index.ts
+@@ -1515,7 +1515,7 @@
+     const { rows: egresos } = await sql<OpcionesMovimientoTercero['cuentas_egreso'][number]>`
+       select c.id::text as id, c.codigo, c.nombre, p.cuenta_stock_id::text as cuenta_stock_id
+       from public.cuentas c left join public.pares_stock p on p.cuenta_compras_id = c.id
+-      where c.libro_id = ${libroId}::uuid and c.activa and c.imputable and c.tipo = 'egreso' and c.moneda = 'ARS'
++      where c.libro_id = ${libroId}::uuid and c.imputable and c.tipo = 'egreso' and c.moneda = 'ARS'
+         and not exists (select 1 from public.cuentas m join public.cuentas rubro on rubro.id = m.padre_id
+           where m.libro_id = c.libro_id and m.rol = 'mercaderias' and starts_with(c.codigo, rubro.codigo || '.'))
+       order by c.codigo`.execute(tx);

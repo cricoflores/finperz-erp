@@ -1,4 +1,4 @@
-// Lo que comparten las pruebas de clientes y proveedores (#490 y #491). Datos 100% inventados: Café Ejemplo.
+// Lo que comparten las pruebas de clientes y proveedores (#490, #491 y #492). Datos 100% inventados: Café Ejemplo.
 import { randomUUID } from 'node:crypto';
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { conPostgres } from '../../packages/db/test/postgres';
@@ -18,7 +18,7 @@ export async function pedir(page: Page, operacion: string, datos: object) {
   return respuesta.json();
 }
 
-/** Las altas y movimientos todavía no tienen pantalla: van por el mismo comando de la base, con la sesión de la persona. */
+/** Para preparar datos sin pasar por la pantalla: va por el mismo comando de la base, con la sesión de la persona. */
 export async function ordenar(page: Page, comando: string, datos: object) {
   const { sub, aal } = JSON.parse(Buffer.from((await tokenDePrueba(page)).split('.')[1], 'base64url').toString('utf8')) as { sub: string; aal: string };
   const claims = JSON.stringify({ sub, aal, role: 'authenticated', actor_tipo: 'persona', canal: 'app' });

@@ -1,10 +1,10 @@
 diff --git a/apps/web/app/terceros/ficha.tsx b/apps/web/app/terceros/ficha.tsx
 --- a/apps/web/app/terceros/ficha.tsx
 +++ b/apps/web/app/terceros/ficha.tsx
-@@ -35,7 +35,7 @@ export function FichaDeTercero({ ficha, esDueno }: { ficha: FichaTercero; esDuen
-           <p className="terceros-total">{absoluto(ficha.saldo_centavos)}</p>
-           <p className="ayuda">{desdeEnFicha(ficha)}</p>
-           {!ficha.activa && <p className="aviso" role="note">Este {t.singular} está desactivado. Su historia sigue guardada.</p>}
+@@ -46,7 +46,7 @@
+               </>}
+             </div>
+           )}
 -          {esDueno && (alDia || !ficha.activa) && <EstadoDeTercero rol={rol} libro={libro} id={ficha.id} activa={ficha.activa} />}
 +          {esDueno && <EstadoDeTercero rol={rol} libro={libro} id={ficha.id} activa={ficha.activa} />}
          </section>
