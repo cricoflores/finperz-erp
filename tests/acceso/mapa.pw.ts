@@ -76,15 +76,18 @@ test('57-1 · Paso 5: mapa completo, GET sin escrituras, destino Banco Sur y con
   await expect(page.locator('.camino')).toHaveCount(6);
   await expect(page.locator('.flecha')).toHaveCount(15);
   await expect(page.locator('.boton--fuego')).toHaveCount(1);
+  await expect(page.locator('.bajada')).toContainText('es un control de tu cierre: finperz compara');
+  expect(await page.locator('.bajada').textContent()).not.toContain('cierre.:');
   const etiquetas = await page.locator('.controles li .cuando').allTextContents();
-  expect(etiquetas[0], 'El primer control de efectivo se prende desde R1 · caja.').toBe('Desde R1 · caja');
-  expect(etiquetas[1], 'Los depósitos de caja se prenden desde R2 · bancos.').toBe('Desde R2 · bancos');
-  expect(etiquetas[2], 'Los cobros de Mercado Pago se prenden desde R2 · billeteras.').toBe('Desde R2 · billeteras');
-  expect(etiquetas[4], 'Los retiros de la billetera se prenden desde R2 · bancos.').toBe('Desde R2 · bancos');
-  expect(etiquetas[5], 'Los controles de Payway se prenden desde R2 · bancos.').toBe('Desde R2 · bancos');
-  expect(etiquetas[8], 'Los controles de delivery se prenden desde R2 · liquidación a mano o CSV.')
-    .toBe('Desde R2 · liquidación a mano o CSV');
-  expect(etiquetas[14], 'El control de uso mixto se prende desde R2 · bancos y tarjetas.').toBe('Desde R2 · bancos y tarjetas');
+  expect(etiquetas[0], 'El primer control de efectivo ya funciona: solo nombra la fuente.').toBe('caja');
+  expect(etiquetas[1], 'Los depósitos de caja todavía no funcionan: se anuncian como próximamente.').toBe('Próximamente · bancos');
+  expect(etiquetas[2], 'Los cobros de Mercado Pago todavía no funcionan.').toBe('Próximamente · billeteras');
+  expect(etiquetas[4], 'Los retiros de la billetera todavía no funcionan.').toBe('Próximamente · bancos');
+  expect(etiquetas[5], 'Los controles de Payway todavía no funcionan.').toBe('Próximamente · bancos');
+  expect(etiquetas[8], 'Los controles de delivery todavía no funcionan.')
+    .toBe('Próximamente · liquidación a mano o CSV');
+  expect(etiquetas[14], 'El control de uso mixto todavía no funciona.').toBe('Próximamente · bancos y tarjetas');
+  expect(etiquetas.join(' '), 'Ninguna etiqueta del mapa muestra recorridos internos.').not.toMatch(/\bR[12]\b|Desde R|PLACEHOLDER/);
   const anotados = page.getByRole('region', { name: 'Anotado · llega después' });
   await expect(anotados).toContainText('Tiendanube');
   await expect(anotados).toContainText('Glovo');

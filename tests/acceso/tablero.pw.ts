@@ -22,13 +22,13 @@ const fiscal = {
   actividad: 'venta_de_bienes', regimen_iibb: 'simplificado_cordoba',
 };
 
-const estructura = {
-  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+const estructura = (puntoVenta = 'fudo') => ({
+  locales: { cantidad: 1, detalle: [] }, punto_venta: puntoVenta, quiere_probar_punto_venta: false,
   bancos: ['Banco Norte'], billeteras: ['Mercado Pago'], tarjetas: [], cobros: ['efectivo', 'mercado_pago_qr'],
   ecommerce: [], delivery: [],
-};
+});
 
-async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: boolean; profesional?: string }) {
+async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: boolean; profesional?: string; puntoVenta?: string }) {
   await completarIngreso(page);
   await operar(page, 'responder_vos', {
     nombre: 'Ana', profesionales: opciones.profesional ? [{ correo: opciones.profesional, aprobar_cierre: false }] : [],
@@ -38,7 +38,7 @@ async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: bo
     lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana',
     datos_fiscales: opciones.fiscal ? 'ahora' : 'despues', ...(opciones.fiscal ? { fiscal } : {}),
   });
-  await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura });
+  await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura: estructura(opciones.puntoVenta) });
   await operar(page, 'guardar_mapa_cobro', { libro_id: negocio.libro_id });
   await operar(page, 'guardar_stock_inicial', opciones.stock
     ? { libro_id: negocio.libro_id, modo: 'total', total_centavos: '120000000' }
@@ -78,12 +78,34 @@ test('3 · Libro abierto sin pendientes: tablero vacío, un solo botón fuego y 
   // Lo único pendiente es el aviso amable de invitar al contador: no hay stock ni datos fiscales por completar.
   await expect(page.locator('[data-pendiente]')).toHaveCount(1);
   await expect(page.locator('[data-pendiente="profesional"]')).toContainText('Ya podés invitar a tu contador.');
-  const boton = page.getByRole('button', { name: /^Abrir / });
-  await expect(boton, 'Abrir el mes sigue deshabilitado: todavía no existe esa operación.').toBeDisabled();
+  const importar = page.getByRole('link', { name: 'Importar desde Fudo' });
+  await expect(importar, 'Con Fudo, el botón de Inicio lleva a Importar Fudo.').toHaveAttribute('href', `/importar/fudo?libro=${negocio.libro_id}`);
+  await expect(page.getByRole('button', { name: /^Abrir / })).toHaveCount(0);
+  await expect(page.getByText('Abrir el mes llega con el próximo recorrido: la caja.')).toHaveCount(0);
   await expect(page.locator('.boton--fuego')).toHaveCount(1);
   await expect(page.getByText(/Hola, /)).toHaveCount(0);
   await expect(page.getByRole('note')).toHaveCount(0);
+  await expect(page.getByText(/Foto B&N surrealista|PLACEHOLDER/)).toHaveCount(0);
   await page.screenshot({ path: informacion.outputPath('tablero-vacio.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: informacion.outputPath('tablero-vacio-390.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await importar.click();
+  await expect(page).toHaveURL(`/importar/fudo?libro=${negocio.libro_id}`);
+  await expect(page.getByRole('heading', { name: /^Paso 1 · / })).toBeVisible();
+});
+
+test('3b · Sin Fudo, el botón de Inicio es Cargar desde una planilla y llega a la pantalla', async ({ page }) => {
+  const negocio = await negocioAbierto(page, { fiscal: true, stock: true, puntoVenta: 'otro' });
+  await abrir(page, negocio.libro_id);
+  await page.goto('/');
+  const planilla = page.getByRole('link', { name: 'Cargar desde una planilla' });
+  await expect(planilla).toHaveAttribute('href', `/importar/planilla?libro=${negocio.libro_id}`);
+  await expect(page.getByRole('link', { name: 'Importar desde Fudo' })).toHaveCount(0);
+  await planilla.click();
+  await expect(page).toHaveURL(`/importar/planilla?libro=${negocio.libro_id}`);
+  await expect(page.getByRole('heading', { name: 'Importá muchos movimientos de una vez.' })).toBeVisible();
 });
 
 test('4 · Con stock y datos fiscales para después, los pendientes aparecen con su enlace', async ({ page }, informacion) => {
@@ -96,8 +118,20 @@ test('4 · Con stock y datos fiscales para después, los pendientes aparecen con
     .toHaveAttribute('href', '/empezar/stock');
   const fiscales = page.locator('[data-pendiente="datos_fiscales"]');
   await expect(fiscales).toContainText('Falta tu condición fiscal: mientras tanto registramos por el total y sin cuentas de IVA. Completala cuando quieras.');
+  await expect(fiscales).toHaveClass('hecho-lista-pendiente');
+  expect(await fiscales.evaluate((el) => getComputedStyle(el, '::before').content), 'Lo pendiente lleva círculo, no tilde.')
+    .toBe('"○"');
+  await expect(page.locator('[data-pendiente="stock"]')).toHaveClass('hecho-lista-pendiente');
+  const profesional = page.locator('[data-pendiente="profesional"]');
+  await expect(profesional).not.toHaveClass('hecho-lista-pendiente');
+  expect(await profesional.evaluate((el) => getComputedStyle(el, '::before').content), 'Lo que ya está disponible lleva tilde.')
+    .toBe('"✓"');
   await expect(fiscales.getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/empezar/datos-fiscales');
   await page.screenshot({ path: informacion.outputPath('tablero-con-pendientes.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: informacion.outputPath('tablero-con-pendientes-390.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
 });
 
 test('5 · El tablero se ve en claro y oscuro, con foco visible y sin saludo', async ({ page }) => {
@@ -143,8 +177,9 @@ test('7 · Profesional invitado sin aprobar el cierre: entra al tablero, ve el a
       'El profesional invitado entra al tablero del negocio.').toBeVisible();
     await expect(paginaProfesional.getByRole('note'), 'El profesional ve el aviso de que no aprueba el cierre.')
       .toHaveText('Entraste como profesional de Café Ejemplo: ves todo, pero no podés aprobar el cierre del mes.');
-    await expect(paginaProfesional.getByRole('button', { name: /^Abrir / }),
-      'El profesional no tiene el botón de abrir ni el de aprobar el cierre.').toHaveCount(0);
+    await expect(paginaProfesional.getByRole('link', { name: 'Importar desde Fudo' }),
+      'Quien no tiene permiso para importar no ve el enlace.').toHaveCount(0);
+    await expect(paginaProfesional.getByRole('link', { name: 'Cargar desde una planilla' })).toHaveCount(0);
     await expect(paginaProfesional.getByText('El libro arranca el ' + enArgentino + ', con la apertura cuadrada.')).toBeVisible();
     await paginaProfesional.screenshot({ path: informacion.outputPath('tablero-profesional.png'), animations: 'disabled', fullPage: true });
   } finally {

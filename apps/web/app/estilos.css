@@ -228,8 +228,8 @@ button:disabled { cursor: wait; opacity: .72; }
 }
 .marco--bienvenida .contenido, .marco--recorrido .contenido { max-inline-size: 54rem; margin-inline: auto; }
 
-/* Menú lateral y selector de empresas (R1.3a #190 · R1.3b #191) */
-/* R1.3d (#206): en escritorio el menú va entero y se desplaza con la página, sin tope de alto ni barra propia.
+/* Menú lateral y selector de empresas */
+/* En escritorio el menú va entero y se desplaza con la página, sin tope de alto ni barra propia.
    Desde #242 no hay tirita de empresas: se cambia de empresa con el selector. */
 .disposicion-libro {
   display: grid;
@@ -504,7 +504,7 @@ button:disabled { cursor: wait; opacity: .72; }
   font: 400 12px/16px var(--font-sans);
   opacity: 1;
 }
-/* R1.3c (#198) y #242: hasta 920 px, menú y empresa comparten una barra y se tocan con el dedo */
+/* Hasta 920 px, menú y empresa comparten una barra y se tocan con el dedo */
 @media (max-width: 920px) {
   .disposicion-libro { grid-template-columns: minmax(0, 1fr); }
   .columna-menu { grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2); }
@@ -683,6 +683,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .hecho-lista li:nth-child(2) { animation-delay: .1s; }
 .hecho-lista li:nth-child(n+3) { animation-delay: .2s; }
 .hecho-lista li::before { content: "✓"; font-family: var(--font-mono); }
+.hecho-lista li.hecho-lista-pendiente::before { content: "○"; }
 .acciones--tinta { margin: 0; align-items: center; }
 .paginacion { align-items: center; margin-block: var(--space-4); }
 .paginacion-rango { margin-block-end: var(--space-3); font-variant-numeric: tabular-nums; }
@@ -836,7 +837,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   list-style: none;
 }
 
-/* R1.4d (#221): lote importado de una planilla en la bandeja */
+/* Lote importado de una planilla en la bandeja */
 .lote-importado { display: grid; gap: var(--space-3); margin-block-end: var(--space-4); min-inline-size: 0; }
 .lote-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-4); }
 .lote-cab-texto { flex: 1 1 220px; display: grid; gap: var(--space-1); justify-items: start; min-inline-size: 0; }
@@ -891,7 +892,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   .lote-pie .bandeja-botones, .lote-pie .boton, .lote-aviso .boton { inline-size: 100%; }
 }
 
-/* Movimientos, mayor y resultado del mes (R1-D) */
+/* Movimientos, mayor y resultado del mes */
 .mov-bloque { margin-block-start: var(--space-4); display: grid; gap: var(--space-4); }
 .mov-cabecera-bloque { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 .mov-cabecera-bloque h2 { margin: 0; font-size: 1.25rem; font-weight: 500; }
@@ -943,8 +944,23 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   .mayor-tabla .mayor-saldo-leyenda { display: block; }
 }
 
-/* R1.3c (#203): en teléfono los asientos y sus renglones son tarjetas etiquetadas */
+/* En teléfono los asientos y sus renglones son tarjetas etiquetadas */
 @media (max-width: 640px) {
+  .tabla-fudo.apertura-tabla { display: block; inline-size: 100%; }
+  .tabla-fudo.apertura-tabla thead { display: none; }
+  .tabla-fudo.apertura-tabla tbody { display: grid; gap: var(--space-3); }
+  .tabla-fudo.apertura-tabla tr { display: grid; gap: var(--space-2); }
+  .tabla-fudo.apertura-tabla td { display: block; padding: 0; border: 0; }
+  .tabla-fudo.apertura-tabla td.tabla-num { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); white-space: nowrap; }
+  .tabla-fudo.apertura-tabla td.tabla-num:empty { display: none; }
+  .tabla-fudo.apertura-tabla td[data-etiqueta]::before {
+    content: attr(data-etiqueta);
+    color: var(--ink-muted);
+    font: 500 .6875rem/1.2 var(--font-mono);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    white-space: normal;
+  }
   .tabla-fudo.mov-tabla { display: block; inline-size: 100%; border-collapse: separate; }
   .mov-tabla thead { display: none; }
   .mov-tabla tbody { display: grid; gap: var(--space-3); min-inline-size: 0; }
@@ -1021,7 +1037,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
   .mov-tabla-renglones tr.mov-fila-total td:first-child { display: none; }
 }
 
-/* R1-E · Inicio del negocio modular */
+/* Inicio del negocio modular */
 .inicio-modular { display: grid; gap: var(--space-4); }
 .inicio-encabezado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-3); }
 .inicio-controles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

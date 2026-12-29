@@ -30,6 +30,8 @@ const CANALES_CON_BANCO = new Set([
 ]);
 // Los únicos canales que aceptan un banco en destinos: nunca mercado_pago_delivery ni uso_mixto_*.
 export const aceptaBancoDestino = (canal: string) => CANALES_CON_BANCO.has(canal);
+/** Un control ya funciona en la app cuando no es de un recorrido posterior. */
+export const controlYaFunciona = (control: Pick<ControlCobro, 'recorrido'>) => control.recorrido === 'R1';
 
 type CuentaMapa = { codigo: string; nombre: string };
 type FlechaDef = [titulo: string, recorrido: 'R1' | 'R2', fuentes: string[]];

@@ -169,7 +169,8 @@ test('R1.3a (#190) · menú por secciones, próximos no navegables, Mis tenencia
   expect(page.url()).toBe(urlAntes);
 
   const conectores = menu.locator('section', { hasText: 'CONECTORES' });
-  await expect(conectores.getByText('Todavía sin conexiones automáticas · llega en R2', { exact: true })).toBeVisible();
+  await expect(conectores.getByText('Todavía sin conexiones automáticas · próximamente', { exact: true })).toBeVisible();
+  await expect(page.getByText(/llega en R[12]/)).toHaveCount(0);
   await expect(conectores.getByText(/Conectado|Falta autorizar/)).toHaveCount(0);
 
   // 3. «Mis tenencias»: acordeón con clic y teclado; 7 subniveles y colapso fuera de foco.

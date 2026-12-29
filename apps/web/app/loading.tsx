@@ -1,4 +1,4 @@
-// R1.2 (#184): respuesta visual inmediata al navegar entre pantallas.
+// Respuesta visual inmediata al navegar entre pantallas.
 export default function Cargando() {
   return (
     <div className="marco marco--recorrido" aria-busy="true">

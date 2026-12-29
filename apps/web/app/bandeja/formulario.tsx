@@ -24,11 +24,13 @@ type FormularioProps = { libroId: string; propuestaId: string; fecha: string; al
 export function FormularioRevision({ libroId, propuestaId, fecha, alEnsenar, alResolver, children }: FormularioProps & {
   alEnsenar?: (campos: FormData, pendientes: PendientesDeRegla) => void; children: ReactNode;
 }) {
+  const { limpiarAviso } = usePreguntaRegla();
   const [error, accion, enviando] = useActionState(async (previo: string | null, campos: FormData) => {
     const r = await revisar(previo, campos);
     if (typeof r === 'string') return r;
     // El renglón confirmado desaparece de la lista: la pregunta vive más arriba.
     if (r) alEnsenar?.(campos, r);
+    if (!alResolver) limpiarAviso();
     alResolver?.(r !== null);
     return null;
   }, null);

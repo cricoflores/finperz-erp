@@ -86,6 +86,19 @@ test('persona dueña conserva el recordatorio específico con enlace (#429)', as
   });
 });
 
+test('tablero vacío: enlace de importación según Fudo y permiso para confirmar (#506)', async () => {
+  mocks.consultarMapaCobro.mockResolvedValue({ cantidad_controles: 1, caminos: [{ flechas: [{ fuentes: ['fudo', 'conteo_caja'] }] }] } as never);
+  const tableroFudo = await cargarTablero(persona, 'sujeto-b', null, null);
+  expect(tableroFudo.puedeImportar).toBe(true);
+  expect(tableroFudo.usaFudo).toBe(true);
+  mocks.consultarMapaCobro.mockResolvedValue({ cantidad_controles: 1, caminos: [{ flechas: [{ fuentes: ['venta_manual', 'conteo_caja'] }] }] } as never);
+  const tableroPlanilla = await cargarTablero(persona, 'sujeto-b', null, null);
+  expect(tableroPlanilla.usaFudo).toBe(false);
+  mocks.consultarPermiso.mockRejectedValue(new ErrorOperacion('prohibido', 'No tenés ese permiso.'));
+  const sinPermiso = await cargarTablero(persona, 'sujeto-b', null, null);
+  expect(sinPermiso.puedeImportar).toBe(false);
+});
+
 test('dueña de A y B no ve en B el profesional invitado en A (#429)', async () => {
   const cuestionario = {
     nombre: 'Ana',
