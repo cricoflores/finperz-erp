@@ -20,7 +20,7 @@ function mesHace(cuantos: number) {
 }
 const nombreDe = (mes: string) => new Date(`${mes}-15T12:00Z`).toLocaleDateString('es-AR', { month: 'long', timeZone: 'UTC' });
 
-async function preparar(page: Page, mesesAntes = 0) {
+async function preparar(page: Page, mesesAntes = 0, stock = '40000000') {
   await completarIngreso(page, 'Titular Ejemplo');
   const token = await tokenDePrueba(page);
   const op = (operacion: string, datos: object, estado = 200) => pedir(page, token, '/app/operaciones/' + operacion, datos, estado);
@@ -34,7 +34,7 @@ async function preparar(page: Page, mesesAntes = 0) {
     bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
   } });
   await op('guardar_mapa_cobro', { libro_id: libro });
-  await op('guardar_stock_inicial', { libro_id: libro, modo: 'total', total_centavos: '40000000' });
+  await op('guardar_stock_inicial', { libro_id: libro, modo: 'total', total_centavos: stock });
   // Si empieza este mes hay uno solo abierto: con un mes anterior sin contar no se puede pasar stock (#508).
   await op('abrir_libro', { libro_id: libro, fecha_arranque: `${mesHace(mesesAntes)}-01`, confirma_condicion_desde_arranque: true, saldos: [{ fila: 'caja', centavos: '10000000' }] });
   const cuentas = async () => await (await page.request.get(`/api/v1/libros/${libro}/cuentas`, { headers: { Authorization: 'Bearer ' + token } })).json() as Cuenta[];
@@ -110,14 +110,14 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     await expect(boton(page, 'Ver resumen')).toBeDisabled();
     await page.getByRole('radio', { name: /^Había, y está en Mercaderías e insumos/ }).check();
     const monto = page.getByLabel('¿Cuánto valía, en pesos?');
-    await expect(monto).toHaveAccessibleDescription(/^En Mercaderías e insumos había .* al empezar [a-z]+\. El total no cambia\.$/);
+    await expect(monto).toHaveAccessibleDescription(/^Desde [a-z]+ podés pasar hasta .* de Mercaderías e insumos\. El total no cambia\.$/);
     for (const sinImporte of ['', '$', ' $ ']) {
       await monto.fill(sinImporte);
       await expect(monto).not.toHaveAttribute('aria-invalid');
       await boton(page, 'Ver resumen').click();
       await expect(monto).toBeFocused();
       await expect(monto).toHaveAttribute('aria-invalid', 'true');
-      await expect(monto).toHaveAccessibleDescription(/^Escribí cuánto valía\. .*En Mercaderías e insumos había/);
+      await expect(monto).toHaveAccessibleDescription(/^Escribí cuánto valía\. .*Desde [a-z]+ podés pasar hasta/);
     }
 
     // El servidor rechaza un monto mayor al que había: no crea nada y conserva lo escrito.
@@ -277,6 +277,15 @@ const mesDe = (page: Page, nombre: string) => page.getByRole('group', { name: '�
 const mesGuardado = (libro: string, nombre: string) => conPostgres(async (bd) => (await bd`select to_char(p.mes_inicio, 'YYYY-MM') as mes
   from public.pares_stock p join public.cuentas c on c.id = p.cuenta_compras_id where p.libro_id = ${libro} and c.nombre = ${nombre}`)[0]?.mes);
 
+// Cuenta lo que quedó en un mes, desde la pantalla de fin de mes.
+async function contarMercaderias(page: Page, libro: string, mes: string, importe: string) {
+  await page.goto(`/cierre/stock?libro=${libro}&mes=${mes}`);
+  await page.getByLabel('Cuánto vale lo que quedó de Mercaderías e insumos').fill(importe);
+  await boton(page, 'Calcular el costo').click();
+  await boton(page, 'Guardar stock y costo').click();
+  await titulo(page, 'Stock guardado');
+}
+
 test('508 · Cervezas desde el mes más viejo sin cerrar, con teclado', async ({ page }) => {
   test.setTimeout(150_000);
   const { libro, m0, n0, n1, n2 } = await prepararMeses(page);
@@ -287,7 +296,7 @@ test('508 · Cervezas desde el mes más viejo sin cerrar, con teclado', async ({
   const habia = page.getByRole('radio', { name: /^Había, y está en/ });
   const monto = page.getByLabel('¿Cuánto valía, en pesos?');
   await habia.check();
-  await expect(monto, 'El disponible es el del mes elegido, no el de hoy.').toHaveAccessibleDescription(new RegExp(`había \\$\\s*400\\.000,00 al empezar ${n0}\\.`));
+  await expect(monto, 'El disponible es el del mes elegido, no el de hoy.').toHaveAccessibleDescription(new RegExp(`^Desde ${n0} podés pasar hasta \\$\\s*400\\.000,00 de Mercaderías e insumos\\. El total no cambia\\.$`));
   await monto.fill('10.000,00');
   await mirar(page, '508-19-mes');
 
@@ -317,7 +326,7 @@ test('508 · Cervezas desde el mes más viejo sin cerrar, con teclado', async ({
 
 test('508 · Empezar a llevar stock: compras anteriores, regla 1 y mes anterior sin contar', async ({ page }) => {
   test.setTimeout(150_000);
-  const { libro, m0, m1, n0, n1 } = await prepararMeses(page);
+  const { libro, m0, m1, n0, n1, n2 } = await prepararMeses(page);
   const empezar = async (cuenta: string) => {
     await page.goto(`/plan-de-cuentas?libro=${libro}`);
     await fila(page, cuenta).click();
@@ -338,6 +347,12 @@ test('508 · Empezar a llevar stock: compras anteriores, regla 1 y mes anterior 
   await expect(freno, 'Sin contar el mes anterior no se pasa stock.').toBeVisible();
   await expect(boton(page, 'Empezar a llevar stock')).toBeDisabled();
   await mirar(page, '508-22-freno');
+  // Con tres meses sin contar, el anterior también está frenado: la salida es el más viejo.
+  await mesDe(page, n2).check();
+  await habia.check();
+  await expect(page.getByRole('alert').filter({ hasText: 'Para pasar stock desde' }), 'Ofrece el mes abierto más viejo, que nunca se frena.')
+    .toHaveText(`Para pasar stock desde ${n2}, primero contá el stock de ${n1}. O elegí ${n0}.`);
+  await mesDe(page, n1).check();
   // Sin nada que pasar no hay freno: el mes anterior puede seguir sin contar.
   await page.getByRole('radio', { name: /^No había nada/ }).check();
   await expect(freno).toHaveCount(0);
@@ -346,11 +361,7 @@ test('508 · Empezar a llevar stock: compras anteriores, regla 1 y mes anterior 
   expect(await mesGuardado(libro, 'Compras - Café en grano'), 'Se guarda el mes elegido.').toBe(m1);
 
   // Contado el mes anterior, el freno se levanta y ese mes avisa que ya tiene conteo.
-  await page.goto(`/cierre/stock?libro=${libro}&mes=${m0}`);
-  await page.getByLabel('Cuánto vale lo que quedó de Mercaderías e insumos').fill('450.000,00');
-  await boton(page, 'Calcular el costo').click();
-  await boton(page, 'Guardar stock y costo').click();
-  await titulo(page, 'Stock guardado');
+  await contarMercaderias(page, libro, m0, '450.000,00');
   await empezar('Descartables y envases');
   await expect(page.getByText(`Ya contaste el stock de ${n0}. Si esto lo cambia, te vamos a pedir que lo revises.`)).toBeVisible();
   await mesDe(page, n1).check();
@@ -360,6 +371,22 @@ test('508 · Empezar a llevar stock: compras anteriores, regla 1 y mes anterior 
   await boton(page, 'Empezar a llevar stock').click();
   await expect(page.locator('.plan-dl')).toContainText(/Trabaja junto con[\d.]+ Stock - Descartables y envases/);
   expect(await mesGuardado(libro, 'Descartables y envases')).toBe(m1);
+});
+
+test('508 · Con un pase posterior, la ayuda dice cuánto se puede pasar y no cuánto había', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { op, libro } = await preparar(page, 2, '20000000');
+  const [m0, m1, m2] = [2, 1, 0].map(mesHace);
+  await contarMercaderias(page, libro, m0, '200.000,00');
+  await contarMercaderias(page, libro, m1, '200.000,00');
+  await op('crear_cuenta_compra', { libro_id: libro, nombre: 'Cervezas', tipo_gasto: 'mercaderia', lleva_stock: true, stock_inicial: '15000000', mes_inicio: m2 });
+  await page.goto(`/plan-de-cuentas?libro=${libro}`);
+  await datos(page, /^Mercadería e insumos/, 'Gaseosas');
+  await page.getByRole('radio', { name: /^Sí, a fin de mes/ }).check();
+  await expect(mesDe(page, nombreDe(m0))).toBeChecked();
+  await page.getByRole('radio', { name: /^Había, y está en/ }).check();
+  await expect(page.getByLabel('¿Cuánto valía, en pesos?')).toHaveAccessibleDescription(
+    new RegExp(`^Desde ${nombreDe(m0)} podés pasar hasta \\$\\s*50\\.000,00 de Mercaderías e insumos\\. El total no cambia\\.$`));
 });
 
 test('508 · Base sin actualizar, un solo mes abierto y ninguno', async ({ page }) => {

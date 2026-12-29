@@ -13,7 +13,7 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     version: VERSION_ACTUAL,
     fecha: '29/12/2026',
     cambios: [
-      'Cuando una cuenta empieza a llevar stock, elegís desde qué mes se cuenta, entre los que siguen sin cerrar. Ves cuánto había al empezar ese mes.',
+      'Cuando una cuenta empieza a llevar stock, elegís desde qué mes se cuenta, entre los que siguen sin cerrar. Ves cuánto podés pasar de Mercaderías e insumos.',
     ],
   },
   {

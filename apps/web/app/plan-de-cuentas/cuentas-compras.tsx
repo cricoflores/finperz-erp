@@ -191,13 +191,13 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
           ['sin-cargar', 'Había, pero nunca se cargó', 'Por ahora se resuelve a mano.'],
         ]} />
       {sinContar && (
-        <p className="aviso aviso--alerta" role="alert"><strong>Para pasar stock desde {desde}, primero contá el stock de {corto(sinContar)}.</strong> O elegí {corto(sinContar)}.</p>
+        <p className="aviso aviso--alerta" role="alert"><strong>Para pasar stock desde {desde}, primero contá el stock de {corto(sinContar)}.</strong> O elegí {corto(meses[0].mes)}.</p>
       )}
       {f.habia === 'mercaderias' && !sinContar && (
         <Texto campo="monto" titulo="¿Cuánto valía, en pesos?" className="monto" inputMode="decimal" placeholder="0,00" valor={f.monto} error={err.monto}
           onEscribir={(monto) => cambiar({ monto })}
           ayuda={elegido
-            ? `En ${general.nombre} había ${formatearCentavos(elegido.disponible_centavos)} al empezar ${desde}. El total no cambia.`
+            ? `Desde ${desde} podés pasar hasta ${formatearCentavos(elegido.disponible_centavos)} de ${general.nombre}. El total no cambia.`
             : `Hoy ${general.nombre} tiene ${formatearCentavos(general.saldo_centavos ?? '0')}. El total de tu stock no cambia.`} />
       )}
       {f.habia === 'sin-cargar' && (

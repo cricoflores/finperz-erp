@@ -10,7 +10,7 @@ Elegir desde qué mes se cuenta el stock de una cuenta (ficha #508).
 
 ### Plan de cuentas
 - Al crear una cuenta con stock, o cuando una cuenta empieza a llevarlo, elegís el mes entre los que siguen sin cerrar. Viene marcado el más viejo.
-- Ves cuánto había al empezar ese mes. Si hay compras anteriores que quedan enteras como costo, te avisa.
+- Ves cuánto podés pasar de Mercaderías e insumos desde ese mes. Si hay compras anteriores que quedan enteras como costo, te avisa.
 - Para pasar stock desde un mes, el anterior no puede tener stock sin contar. Si falta, te dice cuál contar.
 
 ## 0.0.40 — 29/12/2026
