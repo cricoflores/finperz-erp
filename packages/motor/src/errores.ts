@@ -12,6 +12,8 @@ export class ErrorOperacion extends Error {
     readonly formatoSugerido?: TipoArchivoFudo,
     /** Falta confirmar algo en «Mis finanzas» antes de seguir: la pantalla ofrece ir ahí. */
     readonly confirmarEnMisFinanzas?: boolean,
+    /** El cobro o pago supera la deuda real y la persona todavía no lo confirmó. */
+    readonly faltaConfirmarExceso?: boolean,
   ) {
     super(mensaje);
   }

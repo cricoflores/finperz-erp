@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/terceros/movimiento.tsx b/apps/web/app/terceros/movimiento.tsx
+--- a/apps/web/app/terceros/movimiento.tsx
++++ b/apps/web/app/terceros/movimiento.tsx
+@@ -152,7 +152,7 @@
+           )}
+           {falla.error && !falla.exceso && <p className="aviso aviso--alerta" id="mov-error" role="alert" tabIndex={-1}>{falla.error}</p>}
+           <div className="acciones">
+-            <button type="submit" className="boton boton--tinta" disabled={enviando || frenado}>{enviando ? 'Guardando…' : `${t.boton}${excede ? ' igual' : ''}`}</button>
++            <button type="submit" className="boton boton--tinta" disabled={enviando || frenado || Boolean(porFecha)}>{enviando ? 'Guardando…' : `${t.boton}${excede ? ' igual' : ''}`}</button>
+             <Link className="boton boton--secundario" href={enlaceTercero(rol, libro, id)}>Cancelar</Link>
+           </div>
+         </form>

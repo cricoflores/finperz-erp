@@ -188,4 +188,8 @@ probar_control terceros-signo-proveedor '490 · Fichas' 'En proveedores la compr
 probar_control terceros-alta-solo-lectura '491 · Profesional de solo lectura' 'Sin ser la persona dueña no hay formulario de alta.'
 probar_control terceros-selector-cuenta-inactiva '491 · Alta de proveedor' 'Una cuenta desactivada no se ofrece.'
 probar_control terceros-desactivar-con-saldo '491 · Desactivar y reactivar' 'Con saldo no se ofrece desactivar.'
+probar_control terceros-exceso-sin-casilla '492 · Cobro mayor que la deuda' 'Sin marcar la casilla no se puede confirmar el exceso.'
+probar_control terceros-fecha-frena-o-falta '492 · Fecha anterior a la deuda' 'El aviso por fecha no frena el guardado.'
+probar_control terceros-medio-acreditar '492 · Cobro parcial' 'Una cuenta a acreditar no se ofrece.'
+probar_control terceros-compra-preselecciona-inactiva '492 · Cuenta habitual desactivada' 'Una cuenta habitual desactivada no queda elegida.'
 comprobar_arbol_limpio

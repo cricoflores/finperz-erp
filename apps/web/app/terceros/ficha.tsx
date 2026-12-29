@@ -5,9 +5,11 @@ import { formatearCuit } from '../empezar/cuit';
 import { etiquetasTipo } from '../etiquetas-asiento';
 import { formatearCentavos } from '../formato-dinero';
 import { EstadoDeTercero } from './estado';
-import { absoluto, desdeEnFicha, enlaceTercero, fechaCorta, saldoCorrido, textos } from './textos';
+import { absoluto, desdeEnFicha, enlaceMovimiento, enlaceTercero, fechaCorta, saldoCorrido, textos } from './textos';
 
-export function FichaDeTercero({ ficha, esDueno }: { ficha: FichaTercero; esDueno: boolean }) {
+export function FichaDeTercero({ ficha, esDueno, puedeAsentar, registrado }: {
+  ficha: FichaTercero; esDueno: boolean; puedeAsentar: boolean; registrado: string | null;
+}) {
   const { rol, libro_id: libro, movimientos } = ficha;
   const t = textos[rol];
   const alDia = ficha.sentido === 'al_dia';
@@ -16,6 +18,7 @@ export function FichaDeTercero({ ficha, esDueno }: { ficha: FichaTercero; esDuen
   return (
     <div className="terceros">
       <Link className="enlace terceros-enlace" href={enlaceTercero(rol, libro)}>← Volver a {t.plural}</Link>
+      {registrado && <p className="aviso" role="status">{registrado}</p>}
       <header className="terceros-cabecera">
         <div>
           <h1 className="titulo">{ficha.nombre}</h1>
@@ -35,6 +38,14 @@ export function FichaDeTercero({ ficha, esDueno }: { ficha: FichaTercero; esDuen
           <p className="terceros-total">{absoluto(ficha.saldo_centavos)}</p>
           <p className="ayuda">{desdeEnFicha(ficha)}</p>
           {!ficha.activa && <p className="aviso" role="note">Este {t.singular} está desactivado. Su historia sigue guardada.</p>}
+          {puedeAsentar && ficha.activa && (
+            <div className="terceros-botones">
+              {rol === 'cliente' ? <Link className="boton boton--tinta" href={enlaceMovimiento('cobro', libro, ficha.id)}>Registrar cobro</Link> : <>
+                <Link className="boton boton--tinta" href={enlaceMovimiento('pago', libro, ficha.id)}>Registrar pago</Link>
+                <Link className="boton boton--secundario" href={enlaceMovimiento('compra_sin_pagar', libro, ficha.id)}>Compra o servicio sin pagar</Link>
+              </>}
+            </div>
+          )}
           {esDueno && (alDia || !ficha.activa) && <EstadoDeTercero rol={rol} libro={libro} id={ficha.id} activa={ficha.activa} />}
         </section>
       </header>

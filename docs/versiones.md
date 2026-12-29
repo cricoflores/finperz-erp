@@ -4,6 +4,19 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.37 — 29/12/2026
+
+Registrar cobros, pagos y compras o servicios sin pagar desde la ficha de cada cliente o proveedor (ficha #492, cierra las pantallas de #460).
+
+### Clientes y proveedores
+- En la ficha de un cliente registrás un cobro; en la de un proveedor, un pago o una compra o servicio que queda sin pagar.
+- Mientras escribís ves cómo queda la cuenta. El cobro no se cuenta otra vez como venta, ni el pago otra vez como gasto.
+- Podés cobrar o pagar una parte. Si el importe es más que la deuda, te avisa cuánto sobra y te pide confirmarlo: queda como saldo a favor.
+- Si con la fecha elegida la cuenta queda a favor en algún momento, te lo avisa sin frenarte.
+- Elegís entre las cajas, los bancos y la plata disponible de Mercado Pago, siempre en pesos. Lo que Mercado Pago todavía no acreditó no se ofrece.
+- Si había saldo a favor, la compra sin pagar lo descuenta y te dice cuánto queda.
+- Lo puede hacer quien tiene permiso para asentar. Los cobros con QR o tarjeta, los descuentos y los incobrables todavía no se registran desde acá.
+
 ## 0.0.35 — 29/12/2026
 
 Cargar, desactivar y reactivar clientes y proveedores (ficha #491, parte de #460). Registrar cobros, pagos y compras sin pagar viene después.
