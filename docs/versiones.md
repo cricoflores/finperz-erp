@@ -4,7 +4,7 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
-## 0.0.37 — 29/12/2026
+## 0.0.36 — 29/12/2026
 
 Reiniciar la empresa (ficha #497, parte de #458). Solo para el ambiente de pruebas: viene apagado en la app y en la base. Apagado en la app, no se ve; apagado solo en la base, la portada avisa que no está habilitado y no deja seguir.
 
@@ -13,6 +13,18 @@ Reiniciar la empresa (ficha #497, parte de #458). Solo para el ambiente de prueb
 - Antes de confirmar ve cuánto sale de la app, qué va a tener que completar después y qué cambia en «Mis finanzas». Si todavía no guardó sus archivos de Fudo, no puede seguir.
 - Para confirmar escribe el nombre del negocio, su contraseña (o vuelve a entrar con Google) y un código nuevo del autenticador.
 - Si no se puede reiniciar, le muestra todos los motivos juntos. Si se corta la conexión, puede repetir el pedido sin reiniciar dos veces.
+
+## 0.0.35 — 29/12/2026
+
+Cargar, desactivar y reactivar clientes y proveedores (ficha #491, parte de #460). Registrar cobros, pagos y compras sin pagar viene después.
+
+### Clientes y proveedores
+- Con el nombre alcanza para cargar a alguien: su cuenta corriente se crea sola en el Plan de cuentas. El CUIT es opcional; también podés anotar el contacto del cliente o qué le comprás habitualmente al proveedor.
+- Si alguien está al día, lo podés desactivar desde su ficha. No se borra nada: la historia queda y lo reactivás cuando quieras.
+- Si tiene movimientos pendientes en la Bandeja, te avisa que primero los resuelvas.
+- Si la cuenta general tiene un saldo sin repartir por persona, te avisa antes de cargar a alguien nuevo.
+- Si todos están desactivados, la lista lo dice y te deja verlos.
+- Solo la persona dueña del negocio puede cargar, desactivar y reactivar.
 
 ## 0.0.34 — 28/12/2026
 

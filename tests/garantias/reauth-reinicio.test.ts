@@ -39,9 +39,9 @@ const CONTRASENA = 'Clave-inventada-497';
 const COOKIE = 'finperz-reinicio-google';
 const reinicio = vi.mocked(reiniciarEmpresa);
 type Persona = { correo: string; sesion: Sesion; actor: UsuarioAutenticado };
-let ana: Persona, beto: Persona, gala: Persona;
-let cafe: string, deGala: string;
-let deGoogle: Awaited<ReturnType<typeof sesionDeUnFactor>>;
+let ana: Persona, beto: Persona, gala: Persona, rita: Persona;
+let cafe: string, deGala: string, deRita: string;
+let deGoogle: Awaited<ReturnType<typeof sesionDeUnFactor>>, googleDeRita: typeof deGoogle;
 let pedidosAuth: string[] = [];
 
 async function nueva(prefijo: string): Promise<Persona> {
@@ -86,6 +86,18 @@ const irAGoogle = async (sujeto: string, modo = 'todo') => {
   expect(error.message).toMatch(/^NEXT_REDIRECT:http/);
   return new URL(error.message.slice('NEXT_REDIRECT:'.length));
 };
+/** Deja a la persona recién vuelta de Google, con su confirmación en la cookie. */
+async function volverConfirmada(p: Persona, sujeto: string, sesion: typeof deGoogle) {
+  sesionActual(p);
+  const antes = tarro.get('finperz-sesion');
+  await irAGoogle(sujeto);
+  expect((await manejarVueltaReinicio(vuelta(), conGoogle(sesion))).headers.get('location')).toMatch(/&google=ok$/);
+  expect(tarro.get('finperz-sesion')).toBe(antes);
+  expect([...tarro.keys()].sort()).toEqual([COOKIE, 'finperz-sesion']);
+  return { antes, buena: tarro.get(COOKIE)! };
+}
+const sinGoogle = async (datos: object = {}) =>
+  expect(await confirmarReinicioAccion(pedido(gala, deGala, datos))).toMatchObject({ campo: 'google' });
 const pedido = (p: Persona, sujeto_id: string, datos: object = {}) => ({
   sujeto_id, modo: 'todo', nombre: 'Café Ejemplo', contrasena: CONTRASENA, codigo: p.sesion.segundoFactor().codigo,
   clave_idempotencia: randomUUID(), ...datos,
@@ -98,13 +110,17 @@ const codigoMal = { error: 'El código no es válido o venció. No se reinició 
 
 beforeAll(async () => {
   await prepararMotor();
-  [ana, beto, gala] = [await nueva('ana'), await nueva('beto'), await nueva('gala')];
+  [ana, beto, gala, rita] = [await nueva('ana'), await nueva('beto'), await nueva('gala'), await nueva('rita')];
   cafe = await crearEmpresa(ana, 'Café Ejemplo');
   deGala = await crearEmpresa(gala, 'Café Ejemplo');
+  deRita = await crearEmpresa(rita, 'Café Ejemplo');
   await ponerContrasena(ana, CONTRASENA);
   await ponerContrasena(beto, 'Otra-inventada-497');
   deGoogle = await sesionDeUnFactor(gala);
   await soloGoogle(gala);
+  // Rita es la única que llega a reiniciar con Google: así las pruebas de Gala no dependen del orden.
+  googleDeRita = await sesionDeUnFactor(rita);
+  await soloGoogle(rita);
   // Beto ve Café Ejemplo como contador.
   await ejecutarComando(ana.actor, 'invitar_contador', randomUUID(), { sujeto_id: cafe, correo: beto.correo });
   const [{ id }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.invitaciones where correo = ${beto.correo}`);
@@ -243,7 +259,11 @@ test('Google: sale con la dirección configurada, pide elegir la cuenta y solo l
 
   // Haber salido hacia Google no alcanza para confirmar, y una cuenta sin contraseña no puede elegir ese camino.
   expect(await confirmarReinicioAccion(pedido(gala, deGala))).toMatchObject({ campo: 'google' });
+  expect(reinicio).not.toHaveBeenCalled();
+});
 
+test('Google: sin la configuración completa no sale ni vuelve, y en la computadora local sí', async () => {
+  sesionActual(gala);
   for (const [variable, valor] of [['FINPERZ_REINICIO_SECRETO', undefined], ['FINPERZ_REINICIO_SECRETO', 'corto'],
     ['FINPERZ_APP_URL', undefined], ['FINPERZ_APP_URL', 'http://app.ejemplo.test'], ['FINPERZ_INGRESO_GOOGLE', undefined]] as const) {
     const previo = process.env[variable];
@@ -283,18 +303,15 @@ test('Vuelta de Google: rechaza otra cuenta, otra persona y a quien no es dueño
   expect(reinicio).not.toHaveBeenCalled();
 });
 
-test('Confirmación de Google: atada al pedido, firmada y con vencimiento; sirve para repetir hasta la respuesta definitiva', async () => {
-  sesionActual(gala);
-  const antes = tarro.get('finperz-sesion');
-  await irAGoogle(deGala);
-  expect((await manejarVueltaReinicio(vuelta(), conGoogle(deGoogle))).headers.get('location')).toMatch(/&google=ok$/);
-  expect(tarro.get('finperz-sesion')).toBe(antes);
-  expect([...tarro.keys()].sort()).toEqual([COOKIE, 'finperz-sesion']);
-  const buena = tarro.get(COOKIE)!;
-  const sinGoogle = async (datos: object = {}) => expect(await confirmarReinicioAccion(pedido(gala, deGala, datos))).toMatchObject({ campo: 'google' });
-
+test('Confirmación de Google: atada al pedido, no sirve para otro modo ni otra empresa', async () => {
+  await volverConfirmada(gala, deGala, deGoogle);
   await sinGoogle({ modo: 'movimientos' });
   await sinGoogle({ sujeto_id: randomUUID() });
+  expect(reinicio).not.toHaveBeenCalled();
+});
+
+test('Confirmación de Google: cambiada, mal firmada o vencida no sirve', async () => {
+  const { buena } = await volverConfirmada(gala, deGala, deGoogle);
   const [contenido, firma] = buena.value.split('.');
   const datos = JSON.parse(Buffer.from(contenido, 'base64url').toString()) as Record<string, unknown>;
   const cambiada = (cambios: object) => Buffer.from(JSON.stringify({ ...datos, ...cambios })).toString('base64url');
@@ -305,30 +322,42 @@ test('Confirmación de Google: atada al pedido, firmada y con vencimiento; sirve
     tarro.set(COOKIE, { value });
     await sinGoogle();
   }
-  tarro.set(COOKIE, buena);
-  // La dirección se retira, o deja de ser segura, entre la vuelta y la confirmación.
+  expect(reinicio).not.toHaveBeenCalled();
+});
+
+test('Confirmación de Google: no sirve si la dirección se retira o deja de ser segura después de la vuelta', async () => {
+  await volverConfirmada(gala, deGala, deGoogle);
   for (const direccion of [undefined, 'no-es-una-direccion', 'http://app.ejemplo.test']) {
     vi.stubEnv('FINPERZ_APP_URL', direccion);
     await sinGoogle();
   }
-  vi.stubEnv('FINPERZ_APP_URL', APP);
   expect(reinicio).not.toHaveBeenCalled();
+});
 
+test('Confirmación de Google: un código incorrecto no la gasta', async () => {
+  await volverConfirmada(gala, deGala, deGoogle);
   expect(await confirmarReinicioAccion(pedido(gala, deGala, { codigo: gala.sesion.codigoIncorrecto() }))).toEqual(codigoMal);
   expect(tarro.has(COOKIE)).toBe(true);
+  // Con un código válido, la misma confirmación llega al motor. El corte evita reiniciar la empresa.
+  reinicio.mockRejectedValueOnce(new Error('corte inventado'));
+  expect(await confirmarReinicioAccion(pedido(gala, deGala))).toMatchObject({ incierto: true });
+  expect(reinicio).toHaveBeenCalledTimes(1);
+});
 
+test('Confirmación de Google: sirve para repetir tras un corte, y al terminar cierra la sesión pasajera', async () => {
+  const { antes } = await volverConfirmada(rita, deRita, googleDeRita);
   // Se corta antes de llegar a la base: la confirmación queda, y repetir termina el pedido.
-  const mismo = pedido(gala, deGala);
+  const mismo = pedido(rita, deRita);
   reinicio.mockRejectedValueOnce(new Error('corte inventado'));
   expect(await confirmarReinicioAccion(mismo)).toMatchObject({ incierto: true });
-  expect([tarro.has(COOKIE), await archivada(deGala)]).toEqual([true, false]);
-  expect(await confirmarReinicioAccion({ ...mismo, codigo: gala.sesion.segundoFactor().codigo })).toMatchObject({ ok: { sujeto_id: deGala, modo: 'todo' } });
+  expect([tarro.has(COOKIE), await archivada(deRita)]).toEqual([true, false]);
+  expect(await confirmarReinicioAccion({ ...mismo, codigo: rita.sesion.segundoFactor().codigo })).toMatchObject({ ok: { sujeto_id: deRita, modo: 'todo' } });
   expect([...tarro]).toEqual([['finperz-sesion', antes]]);
-  expect(await archivada(deGala)).toBe(true);
+  expect(await archivada(deRita)).toBe(true);
   // La sesión actual sigue sirviendo y la pasajera quedó cerrada.
-  expect((await UsuarioAutenticado.desdeToken(gala.sesion.token, 'app')).id).toBe(gala.sesion.id);
-  await gala.sesion.renovarToken();
-  await expect(UsuarioAutenticado.desdeToken(deGoogle.access_token, 'app')).rejects.toMatchObject({ codigo: 'sin_sesion' });
+  expect((await UsuarioAutenticado.desdeToken(rita.sesion.token, 'app')).id).toBe(rita.sesion.id);
+  await rita.sesion.renovarToken();
+  await expect(UsuarioAutenticado.desdeToken(googleDeRita.access_token, 'app')).rejects.toMatchObject({ codigo: 'sin_sesion' });
 });
 
 test('Rechazo de negocio: no cambia nada y dice por qué', async () => {

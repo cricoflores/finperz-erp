@@ -1,4 +1,4 @@
-/* Clientes y proveedores (#490): Inicio, listas y fichas. */
+/* Clientes y proveedores (#490, #491): Inicio, listas, fichas y alta. */
 .terceros { display: grid; gap: var(--space-6); }
 .terceros > * { min-inline-size: 0; }
 .terceros p, .terceros h2, .terceros h3, .terceros-inicio :is(p, h2, h3), .terceros-vacio p { margin: 0; }
@@ -18,6 +18,25 @@
 .terceros-vacio :is(h1, h2) { margin: 0; font-size: 1.75rem; font-weight: 300; }
 .terceros-cabecera > div { display: grid; flex: 1 1 20rem; gap: var(--space-2); min-inline-size: 0; }
 .terceros-cabecera .tarjeta { flex: 0 1 24rem; gap: var(--space-2); }
+.terceros-cabecera > .boton { flex: none; }
+.terceros-botones { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.terceros-estado, .terceros-estado > div { display: grid; justify-items: start; gap: var(--space-3); }
+.terceros-estado { margin-block-start: var(--space-2); }
+.terceros-alta { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .9fr); align-items: start; gap: var(--space-4); }
+.terceros-alta .campo { display: grid; min-inline-size: 0; }
+.terceros-alta :is(input, select) { inline-size: 100%; }
+.terceros-alta .acciones { margin: 0; }
+/* Etiqueta, casillero y error comparten renglones: un error o una etiqueta larga no desalinea el campo de al lado. */
+.terceros-par { display: grid; grid-template: auto auto auto / repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
+.terceros-par .campo { grid-row: span 3; grid-template-rows: subgrid; }
+.terceros-par label { align-self: end; }
+/* En el teléfono el selector no llega a mostrar la cuenta entera: se lee completa debajo. */
+.terceros-alta select { text-overflow: ellipsis; }
+.terceros-elegida { display: none; }
+.terceros-previa { overflow-wrap: anywhere; }
+.terceros-previa .terceros-marca { margin: 0 6px 6px 0; }
+.terceros-cuenta { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.terceros-cuenta strong { font-weight: 500; }
 .terceros-lista ul { margin: 0; padding: 0; list-style: none; }
 .terceros-fila { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-2); border-block-end: 1px solid var(--line); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 a.terceros-fila:hover { background: var(--piedra); }
@@ -37,6 +56,10 @@ a.terceros-fila:hover { background: var(--piedra); }
 @media (max-width: 740px) {
   .terceros-reglas, .terceros-inicio { grid-template-columns: minmax(0, 1fr); }
   .terceros-inicio { padding: var(--space-4); }
+  .terceros-alta, .terceros-par { grid-template: none / minmax(0, 1fr); }
+  .terceros-par { gap: var(--space-4); }
+  .terceros-elegida { display: block; overflow-wrap: anywhere; }
+  .terceros-par .campo { grid-row: auto; grid-template-rows: none; }
   .terceros-fila { grid-template-columns: minmax(0, 1fr) auto; }
   .terceros-fila.etiqueta { display: none; }
   .terceros-desde { grid-row: 2; grid-column: 1 / -1; }
