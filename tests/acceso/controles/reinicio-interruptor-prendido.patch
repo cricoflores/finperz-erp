@@ -1,0 +1,11 @@
+--- a/apps/web/auth/reinicio.ts
++++ b/apps/web/auth/reinicio.ts
+@@ -22,7 +22,7 @@
+ 
+ /** Apagado si falta o si tiene cualquier valor distinto de 'true'. La base tiene además su propio interruptor. */
+ export function reinicioHabilitadoEnApp(): boolean {
+-  return process.env.FINPERZ_PERMITIR_REINICIO === 'true';
++  return process.env.FINPERZ_PERMITIR_REINICIO !== 'false';
+ }
+ 
+ /** La clave de firma y la dirección de vuelta, o null si falta algo. Fuera de la computadora local exige HTTPS. */

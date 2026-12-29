@@ -286,6 +286,7 @@ const ICONOS: Record<string, ReactNode> = {
   sucursales: <IconoSucursales />,
   calendario: <IconoCalendario />,
   ajustar: <IconoAjustar />,
+  reiniciar: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1M7 3.5v3.8h3.8" /></svg>,
 };
 
 function iconoDe(clave?: string) {
@@ -355,6 +356,7 @@ export function MenuLateral({
   pendientes,
   esDueno,
   itemsOcultos = [],
+  reinicioHabilitado = false,
   mes,
 }: {
   libroId: string;
@@ -362,6 +364,7 @@ export function MenuLateral({
   pendientes: number;
   esDueno: boolean;
   itemsOcultos?: string[];
+  reinicioHabilitado?: boolean;
   mes?: string;
 }) {
   const ruta = usePathname() ?? '';
@@ -481,7 +484,7 @@ export function MenuLateral({
       </button>
       <nav id="menu-lateral-negocio" className="menu-lateral-nav" data-abierto={abierto} aria-label="Menú del negocio">
         {SECCIONES_MENU.map((seccion) => {
-          const nodosVisibles = seccion.nodos.filter(visibleNodo);
+          const nodosVisibles = seccion.nodos.filter((nodo) => visibleNodo(nodo) && (reinicioHabilitado || nodo.clave !== 'reiniciar-empresa'));
           if (nodosVisibles.length === 0) return null;
           return (
             <section key={seccion.id} className="menu-lateral-seccion">

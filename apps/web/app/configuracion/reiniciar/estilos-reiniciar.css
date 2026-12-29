@@ -1,0 +1,18 @@
+/* Configuración › Reiniciar la empresa (#497): tomado de la maqueta aprobada, con los tokens de la app. */
+.reinicio { display: grid; gap: var(--space-6); max-inline-size: 820px; padding-block-end: var(--space-14); }
+.reinicio :is(.titulo, .bajada, .etiqueta, .tarjeta p, .acciones) { margin: 0; }
+.reinicio .titulo:focus, .reinicio .aviso:focus { outline: none; }
+.reinicio form { display: grid; gap: var(--space-6); }
+.reinicio .error:empty { display: none; }
+.reinicio .campo > input { inline-size: min(100%, 28rem); }
+.reinicio .campo input[aria-invalid="true"] { border-color: var(--negativo); }
+.reinicio :is(.titulo, .campo label strong, .reinicio-lista) { overflow-wrap: anywhere; }
+.reinicio :is(.tarjeta, .caja) { min-inline-size: 0; }
+.reinicio .aviso { display: grid; min-inline-size: 0; gap: var(--space-2); }
+.reinicio :is(.aviso .enlace, .acciones .boton) { display: inline-flex; align-items: center; justify-content: center; justify-self: start; }
+.reinicio-titulo { margin: 0; padding: 0; font-size: 1.125rem; font-weight: 500; line-height: 1.35; }
+.reinicio-lista { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: var(--space-4); }
+.reinicio-cantidades { display: grid; margin: 0; }
+.reinicio-cantidades div { display: flex; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-2); border-block-end: 1px solid var(--line); }
+.reinicio-cantidades dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .reinicio .acciones .boton { inline-size: 100%; } }

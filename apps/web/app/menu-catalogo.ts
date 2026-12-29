@@ -150,6 +150,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
       fijo('sucursales-turnos', 'Sucursales y turnos', { ruta: '/configuracion/sucursales-turnos', params: 'libro', icono: 'sucursales' }),
       fijo('inicio-libro', 'Inicio del libro', { ruta: '/configuracion/inicio-libro', params: 'libro', icono: 'calendario', soloDueno: true }),
       fijo('personalizar-menu', 'Personalizar menú', { ruta: '/configuracion/personalizar-menu', params: 'libro', icono: 'ajustar', soloDueno: true }),
+      fijo('reiniciar-empresa', 'Reiniciar la empresa', { ruta: '/configuracion/reiniciar', params: 'libro', icono: 'reiniciar', soloDueno: true }),
     ],
   },
 ];

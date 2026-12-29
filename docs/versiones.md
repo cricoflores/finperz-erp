@@ -12,6 +12,16 @@ Arreglo de la pantalla «Por regla» de la Bandeja (ficha #504, defecto de #484)
 - En el celular, el pie del grupo queda debajo de la tabla y ya no tapa los movimientos: se ven las casillas y se pueden marcar y desmarcar.
 - En la computadora, el pie queda fijo solo en los grupos largos, de más de 5 movimientos; en los cortos queda debajo de la tabla.
 
+## 0.0.38 — 29/12/2026
+
+Reiniciar la empresa (ficha #497, parte de #458). Solo para el ambiente de pruebas: viene apagado en la app y en la base. Apagado en la app, no se ve; apagado solo en la base, la portada avisa que no está habilitado y no deja seguir.
+
+### Configuración
+- La persona dueña encuentra «Reiniciar la empresa» al final de Configuración y elige: solo los movimientos o todo.
+- Antes de confirmar ve cuánto sale de la app, qué va a tener que completar después y qué cambia en «Mis finanzas». Si todavía no guardó sus archivos de Fudo, no puede seguir.
+- Para confirmar escribe el nombre del negocio, su contraseña (o vuelve a entrar con Google) y un código nuevo del autenticador.
+- Si no se puede reiniciar, le muestra todos los motivos juntos. Si se corta la conexión, puede repetir el pedido sin reiniciar dos veces.
+
 ## 0.0.37 — 29/12/2026
 
 Registrar cobros, pagos y compras o servicios sin pagar desde la ficha de cada cliente o proveedor (ficha #492, cierra las pantallas de #460).
