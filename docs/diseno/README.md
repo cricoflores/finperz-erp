@@ -15,6 +15,7 @@ Antes de cambiar pantallas o código de UI, se muestra qué se va a tocar y Cris
 
 ## Maquetas
 
+- [Caja local, caja administración y plata de los socios (#509)](caja-local-y-admin/README.md): maqueta estática de 13 estados para elegir la caja de un cobro o un pago, anotar lo que pagó un socio, pasar plata entre cajas y controlarlas en el cierre.
 - [Clientes y proveedores: ficha, movimientos y saldo de cada uno (#460)](clientes-y-proveedores/README.md): maqueta estática de 13 estados con la misma pantalla y distintos textos para clientes y proveedores, desde el Inicio.
 - [Cambiar la fecha de inicio del libro (#329)](cambiar-inicio/README.md): recorrido estático de 10 estados para mover el inicio hacia atrás, revisar saldos, stock, Mis finanzas y bloqueos.
 - [Propinas: activación, grupo de Mercado Pago y corregir una (#386, #387)](propinas/README.md): maqueta estática de 33 estados agrupados en tres recorridos, con datos inventados.
