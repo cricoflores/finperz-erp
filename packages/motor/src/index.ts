@@ -3571,7 +3571,8 @@ export function consultarDescalceEspejo(usuario: ActorOperacion, libro: string) 
 export type PreviaReinicio = {
   puede: boolean;
   motivos: { codigo: 'deshabilitado' | 'mis_finanzas_de_otra_persona' | 'mes_personal_cerrado' | 'carga_a_mano' | 'cuenta_desactivada'; mensaje: string }[];
-  sale_de_la_app: Record<'asientos' | 'importaciones' | 'propuestas_pendientes' | 'meses_cerrados' | 'otras_personas' | 'invitaciones_pendientes' | 'credenciales', number>;
+  sale_de_la_app: Record<'asientos' | 'importaciones' | 'propuestas_pendientes' | 'meses_cerrados' | 'otras_personas' | 'invitaciones_pendientes' | 'credenciales'
+    | 'arqueos' | 'cuentas_propias' | 'sucursales_turnos' | 'agentes', number>;
   mis_finanzas: { asientos_a_revertir: number; propuestas_a_descartar: number };
   /** Lo que pasa a la empresa nueva en «Solo los movimientos». */
   se_conserva: Record<'cuentas' | 'reglas_activas' | 'productos' | 'terceros' | 'otras_personas', number>;
