@@ -28,7 +28,9 @@ async function preparar(page: Page) {
   } });
   await op('guardar_mapa_cobro', { libro_id: libro });
   await op('guardar_stock_inicial', { libro_id: libro, modo: 'total', total_centavos: '40000000' });
-  await op('abrir_libro', { libro_id: libro, fecha_arranque: '2026-11-01', confirma_condicion_desde_arranque: true, saldos: [{ fila: 'caja', centavos: '10000000' }] });
+  // Empieza este mes: con un mes anterior sin contar no se puede pasar stock (#508).
+  const mes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 7);
+  await op('abrir_libro', { libro_id: libro, fecha_arranque: `${mes}-01`, confirma_condicion_desde_arranque: true, saldos: [{ fila: 'caja', centavos: '10000000' }] });
   const cuentas = async () => await (await page.request.get(`/api/v1/libros/${libro}/cuentas`, { headers: { Authorization: 'Bearer ' + token } })).json() as Cuenta[];
   await page.goto(`/plan-de-cuentas?libro=${libro}`);
   return { token, op, sujeto, libro, cuentas };

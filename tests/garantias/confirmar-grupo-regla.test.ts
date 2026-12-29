@@ -462,7 +462,7 @@ test('#483 · Una regla desactivada se sigue confirmando, y las compras con stoc
       libro_id: m.libro, nombre: 'Café', tipo_gasto: 'mercaderia', lleva_stock: true, stock_inicial: '0',
     });
     // El par vale desde el mes en que se creó: se lo lleva a noviembre para que la prueba no dependa del día en que corre.
-    await comoBase(tx, () => tx`update public.pares_stock set creado_en = '2026-11-05T12:00:00-03:00' where cuenta_compras_id = ${compra.id}`);
+    await comoBase(tx, () => tx`update public.pares_stock set creado_en = '2026-11-05T12:00:00-03:00', mes_inicio = '2026-11-01' where cuenta_compras_id = ${compra.id}`);
     const regla = await ensenar(tx, m.libro, compra.id, 'granos');
     const comprasDelMes = async () => {
       await tx`reset role`;

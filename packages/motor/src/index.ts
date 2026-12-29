@@ -60,6 +60,7 @@ export {
 const permiso = z.enum(['ver', 'confirmar_propuestas', 'aprobar_cierre']);
 const identificador = z.uuid();
 const cuentaEnLibro = z.object({ libro_id: identificador, cuenta_id: identificador });
+const mesContable = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/, 'debe ser un mes válido en formato AAAA-MM');
 const tipoGasto = z.enum(['mercaderia', 'sueldos', 'administrativo', 'comercial', 'bancario_financiero', 'impuestos']);
 // Obligatorio cuando la cuenta lleva stock: vacío no es cero. En el alta lo exige el comando, que sabe si lo lleva.
 const centavosIniciales = z.string('indicá en centavos lo que ya había al empezar el mes; si no había nada, 0')
@@ -68,10 +69,13 @@ export const comandosCuentasCompra = {
   crear_cuenta_compra: z.strictObject({
     libro_id: identificador, nombre: z.string().trim().min(1).max(120), tipo_gasto: tipoGasto,
     lleva_stock: z.boolean().optional(), stock_inicial: centavosIniciales.optional(),
+    mes_inicio: mesContable.optional(),
   }),
-  llevar_stock_cuenta: z.strictObject({ libro_id: identificador, cuenta_id: identificador, stock_inicial: centavosIniciales }),
+  llevar_stock_cuenta: z.strictObject({ libro_id: identificador, cuenta_id: identificador, stock_inicial: centavosIniciales, mes_inicio: mesContable.optional() }),
   asignar_tipo_gasto: z.strictObject({ libro_id: identificador, cuenta_id: identificador, tipo_gasto: tipoGasto }),
 };
+// La base guarda el primer día del mes. Si no vino, no se agrega: ahí rige el mes en curso.
+const conDiaDeInicio = <T extends { mes_inicio?: string | undefined }>(d: T): T => d.mes_inicio === undefined ? d : { ...d, mes_inicio: `${d.mes_inicio}-01` };
 export const datosConteoStock = z.strictObject({
   libro_id: identificador,
   mes: z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/, 'debe ser un mes válido en formato AAAA-MM'),
@@ -190,7 +194,6 @@ export const comandosSalidaPersona = {
     motivo: motivo.optional(),
   }),
 };
-const mesContable = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/, 'debe ser un mes válido en formato AAAA-MM');
 const diasElegidos = z.array(z.iso.date()).min(1, 'elegí al menos un día').max(31, 'elegí hasta 31 días');
 const resultadoControl = z.enum(['ok', 'advertencia']);
 const datosAprobacion = z.strictObject({
@@ -731,6 +734,8 @@ const datosComando = {
   borrar_cuenta: cuentaEnLibro,
   reactivar_cuenta: cuentaEnLibro,
   ...comandosCuentasCompra,
+  crear_cuenta_compra: comandosCuentasCompra.crear_cuenta_compra.transform(conDiaDeInicio),
+  llevar_stock_cuenta: comandosCuentasCompra.llevar_stock_cuenta.transform(conDiaDeInicio),
   registrar_conteo_stock: datosConteoStock.transform((d) => ({ ...d, mes: `${d.mes}-01` })),
   ...comandosTerceros,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
@@ -2389,6 +2394,21 @@ export function consultarStockMes(usuario: ActorOperacion, libro: string, mes?: 
     }
     return traducirErrorDb(error, 'registrar_conteo_stock');
   });
+}
+
+export type InicioStock = {
+  mes_propuesto: string | null;
+  meses: { mes: string; fecha_inicio: string; disponible_centavos: string; tiene_conteo: boolean; mes_anterior_sin_contar: string | null }[];
+  compras_por_cuenta: Record<string, Record<string, string>>;
+};
+
+// Los meses abiertos desde los que una cuenta puede empezar a llevar stock. Da null si la base todavía no tiene la consulta.
+export function consultarInicioStock(usuario: ActorOperacion, libro: string): Promise<InicioStock | null> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<{ inicio: InicioStock }>`select public.consultar_inicio_stock(${libroId}::uuid) as inicio`.execute(tx);
+    return fila.inicio;
+  }).catch((error: unknown) => esErrorObjetoFaltanteDb(error) ? null : traducirErrorDb(error, 'llevar_stock_cuenta'));
 }
 
 export function consultarPedidoCierre(usuario: ActorOperacion, id: string) {

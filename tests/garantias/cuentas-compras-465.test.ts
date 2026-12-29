@@ -62,9 +62,21 @@ async function crearLibro(general = '40000000') {
   const filas = await conPostgres((bd) => bd<{ id: string; codigo: string }[]>`
     select id, codigo from public.cuentas where libro_id = ${libro}`);
   const c = Object.fromEntries(filas.map((f) => [f.codigo, f.id])) as Record<string, string>;
-  if (general !== '0') await asiento(libro, mesAnterior, c['1.1.06.01'], c['1.1.01.01'], general);
+  if (general !== '0') {
+    await asiento(libro, mesAnterior, c['1.1.06.01'], c['1.1.01.01'], general);
+    await cerrarAnteriores(libro);
+  }
   return { sujeto, libro, c };
 }
+
+// Los meses anteriores ya están cerrados: con lo de Mercaderías sin contar no se puede pasar stock (#508).
+const cerrarAnteriores = (libro: string) => conPostgres((bd) => bd.begin(async (tx) => {
+  await tx`set local session_replication_role = replica`;
+  await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal,
+      aprobado_por, nombre_aprobador, aprobado_en)
+    select l.id, m::date, 'ok', ${dueno.id}, 'persona', 'app', ${dueno.id}, 'Dueña Inventada', now() from public.libros l,
+      generate_series(date_trunc('month', l.fecha_arranque::timestamp), ${mesAnterior}::timestamp, interval '1 month') m where l.id = ${libro}`;
+}));
 
 function asiento(libro: string, fecha: string, debe: string, haber: string, importe: string) {
   return op<{ id: string }>(actor, 'registrar_asiento', {
@@ -424,7 +436,8 @@ test('traspaso inicial: ni más de lo que había, ni compras de este mes, ni dos
   };
   await enTransaccionDePrueba(excedido);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text)', 'if v_inicial > least(v_habia, v_hay) then', 'if false then');
+    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text,text)',
+      'if v_inicial > finperz_privado.disponible_stock_mes(p_libro, v_general.id, v_mes) then', 'if false then');
     await expect(excedido(tx)).rejects.toMatchObject(enRojo);
   });
   const carrera = await Promise.allSettled(['Leche', 'Queso'].map((n) => alta(libro, n, 'mercaderia', { lleva_stock: true, stock_inicial: '30000000' })));
@@ -437,6 +450,7 @@ test('traspaso inicial: un asiento revertido y su reversa no cuentan (control ne
   // Lo que había se revirtió este mes y se volvió a comprar: al empezar el mes no había nada.
   const vaciado = await crearLibro('0');
   const vieja = await asiento(vaciado.libro, mesAnterior, vaciado.c['1.1.06.01'], vaciado.c['1.1.01.01'], '1000000');
+  await cerrarAnteriores(vaciado.libro);
   await revertir(vieja.id, hoy);
   await asiento(vaciado.libro, hoy, vaciado.c['1.1.06.01'], vaciado.c['1.1.01.01'], '1000000');
   const noHabia = (tx: Tx) => expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta_compra', {
@@ -449,8 +463,8 @@ test('traspaso inicial: un asiento revertido y su reversa no cuentan (control ne
     await tx`update public.asientos set fecha = ${primero}::date + 1 where revierte_a = ${vieja.id}`;
     await tx`set local session_replication_role = origin`;
     await noHabia(tx);
-    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text)',
-      'x.revierte_a is null\n          and not exists (select 1 from public.asientos rev where rev.revierte_a = x.id)', 'true');
+    await cambiarFuncion(tx, 'finperz_privado.disponible_stock_mes(public.libros,uuid,date)',
+      'x.revierte_a is null\n        and not exists (select 1 from public.asientos rev where rev.revierte_a = x.id)', 'true');
     await expect(noHabia(tx)).rejects.toMatchObject(enRojo);
   });
 
@@ -483,8 +497,8 @@ test('G3: si algo falla a mitad del alta no queda ninguna de las dos cuentas (co
   await enTransaccionDePrueba(async (tx) => {
     // Alta a medias: la cuenta de compras se conserva aunque falle lo que sigue.
     await cambiarFuncion(tx, 'finperz_privado.crear_cuenta_compra(jsonb)',
-      "v_cuenta := v_cuenta || finperz_privado.abrir_stock(v_libro, (v_cuenta->>'id')::uuid, v_nombre, p_datos->>'stock_inicial');",
-      "begin v_cuenta := v_cuenta || finperz_privado.abrir_stock(v_libro, (v_cuenta->>'id')::uuid, v_nombre, p_datos->>'stock_inicial'); exception when others then null; end;");
+      "v_cuenta := v_cuenta || finperz_privado.abrir_stock(v_libro, (v_cuenta->>'id')::uuid, v_nombre, p_datos->>'stock_inicial', p_datos->>'mes_inicio');",
+      "begin v_cuenta := v_cuenta || finperz_privado.abrir_stock(v_libro, (v_cuenta->>'id')::uuid, v_nombre, p_datos->>'stock_inicial', p_datos->>'mes_inicio'); exception when others then null; end;");
     await expect(entero(tx)).rejects.toMatchObject(enRojo);
   });
 });
@@ -502,7 +516,7 @@ test('mes en curso cerrado: no se empieza a llevar stock (control negativo)', as
   };
   await enTransaccionDePrueba(cerrado);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text)',
+    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text,text)',
       'perform finperz_privado.exigir_periodo_abierto(p_libro.id, v_fecha);', '');
     await expect(cerrado(tx)).rejects.toMatchObject(enRojo);
   });
@@ -663,7 +677,7 @@ test('G5, G6 y G7: solo la persona dueña; otro usuario no ve el par, el lector 
   expect((await foto(libro)).pares).toHaveLength(3);
   const abiertas = await conPostgres((bd) => bd`select p.proname from pg_proc p, unnest(array['anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp']) r
     where p.pronamespace = 'finperz_privado'::regnamespace and p.proname in ('verificar_par_stock', 'unir_par_general', 'tipo_gasto_cuenta_nueva',
-      'acompanar_par_stock', 'bloquear_par_stock', 'es_cuenta_stock', 'rechazar_destino_stock', 'libro_para_compras', 'nombre_sin_prefijo', 'exigir_nombre_libre', 'abrir_stock',
+      'acompanar_par_stock', 'bloquear_par_stock', 'es_cuenta_stock', 'rechazar_destino_stock', 'libro_para_compras', 'nombre_sin_prefijo', 'exigir_nombre_libre', 'abrir_stock', 'disponible_stock_mes', 'mes_anterior_sin_contar', 'exigir_pases_cubiertos',
       'crear_cuenta_compra', 'llevar_stock_cuenta', 'asignar_tipo_gasto') and has_function_privilege(r, p.oid, 'execute')`);
   expect(abiertas).toHaveLength(0);
 });
