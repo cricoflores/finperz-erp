@@ -1,0 +1,336 @@
+// #497 (458-B2b) · Volver a probar quién sos antes de empezar de cero: interruptor, contraseña, código y Google.
+// Garantías G4, G5 y G7. Datos inventados; Auth y Postgres locales, sin llamadas a Google.
+import { createHmac, randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+
+const { tarro, revalidadas } = vi.hoisted(() => ({
+  tarro: new Map<string, { value: string; options?: Record<string, unknown> }>(),
+  revalidadas: [] as string[],
+}));
+vi.mock('../../apps/web/node_modules/next/headers', () => ({
+  headers: async () => new Headers({ host: 'atacante.ejemplo.test', 'x-forwarded-host': 'atacante.ejemplo.test' }),
+  cookies: async () => ({
+    getAll: () => [...tarro].map(([name, { value }]) => ({ name, value })),
+    get: (name: string) => tarro.has(name) ? { name, value: tarro.get(name)!.value } : undefined,
+    set: (name: string, value: string, options?: Record<string, unknown>) => { tarro.set(name, { value, options }); },
+    delete: (name: string) => { tarro.delete(name); },
+  }),
+}));
+vi.mock('../../apps/web/node_modules/next/navigation', () => ({
+  redirect: (destino: string) => { throw new Error(`NEXT_REDIRECT:${destino}`); },
+}));
+vi.mock('../../apps/web/node_modules/next/cache', () => ({ revalidatePath: (ruta: string) => { revalidadas.push(ruta); } }));
+vi.mock('../../packages/motor/src/index', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../packages/motor/src/index')>();
+  return { ...original, reiniciarEmpresa: vi.fn(original.reiniciarEmpresa) };
+});
+
+import { confirmarReinicioAccion, iniciarGoogleReinicioAccion } from '../../apps/web/app/configuracion/reiniciar/acciones';
+import { GET as volverDeGoogle } from '../../apps/web/app/acceso/google/reinicio/route';
+import { crearAuth } from '../../apps/web/auth/cliente';
+import { confirmarCodigo, manejarVueltaReinicio, reinicioHabilitadoEnApp } from '../../apps/web/auth/reinicio';
+import { ejecutarComando, reiniciarEmpresa, UsuarioAutenticado } from '../../packages/motor/src/index';
+import { conPostgres } from '../../packages/db/test/postgres';
+import { authDePrueba, enlaceDeCorreo, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
+
+const SECRETO = 'secreto-inventado-para-pruebas-0123456789';
+const APP = 'https://app.ejemplo.test';
+const CONTRASENA = 'Clave-inventada-497';
+const COOKIE = 'finperz-reinicio-google';
+const reinicio = vi.mocked(reiniciarEmpresa);
+type Persona = { correo: string; sesion: Sesion; actor: UsuarioAutenticado };
+let ana: Persona, beto: Persona, gala: Persona;
+let cafe: string, deGala: string;
+let deGoogle: Awaited<ReturnType<typeof sesionDeUnFactor>>;
+let pedidosAuth: string[] = [];
+
+async function nueva(prefijo: string): Promise<Persona> {
+  const correo = `${prefijo}-497-${randomUUID()}@example.com`;
+  const sesion = await entrar(correo, true);
+  return { correo, sesion, actor: await UsuarioAutenticado.desdeToken(sesion.token, 'app') };
+}
+const crearEmpresa = async (p: Persona, nombre: string) => String((await ejecutarComando(p.actor, 'crear_sujeto', randomUUID(), {
+  nombre, tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
+})).id);
+const ponerContrasena = (p: Persona, contrasena: string) => conPostgres((bd) => bd`
+  update auth.users set encrypted_password = extensions.crypt(${contrasena}, extensions.gen_salt('bf')) where id = ${p.sesion.id}`);
+const soloGoogle = (p: Persona) => conPostgres((bd) => bd`update auth.identities set provider = 'google' where user_id = ${p.sesion.id}`);
+const archivada = async (sujeto: string) => (await conPostgres((bd) => bd<{ si: boolean }[]>`
+  select archivado_en is not null as si from public.sujetos where id = ${sujeto}`))[0].si;
+const reinicios = async (p: Persona) => (await conPostgres((bd) => bd<{ n: number }[]>`
+  select count(*)::int as n from public.sujetos s join public.membresias m on m.sujeto_id = s.id
+  where m.usuario_id = ${p.sesion.id} and s.archivado_en is not null`))[0].n;
+
+function sesionActual(p: Persona) {
+  tarro.clear();
+  const datos = { access_token: p.sesion.token, refresh_token: 'inventado', token_type: 'bearer', expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: p.sesion.id } };
+  tarro.set('finperz-sesion', { value: `base64-${Buffer.from(JSON.stringify(datos)).toString('base64url')}` });
+}
+/** La sesión con un solo factor que deja entrar con Google, sacada con un correo local. */
+async function sesionDeUnFactor(p: Persona) {
+  const auth = authDePrueba(process.env.FINPERZ_SUPABASE_PUBLIC_KEY!);
+  expect((await auth.signInWithOtp({ email: p.correo, options: { shouldCreateUser: false } })).error).toBeNull();
+  const { data } = await auth.verifyOtp(await enlaceDeCorreo(p.correo));
+  return data.session!;
+}
+const canje = vi.fn();
+const conGoogle = (sesion: { access_token: string; user: { id: string } }) => (...datos: Parameters<typeof crearAuth>) => {
+  const auth = crearAuth(...datos);
+  auth.exchangeCodeForSession = canje.mockImplementation(async () => ({ data: { session: sesion, user: sesion.user }, error: null }));
+  return auth;
+};
+const vuelta = () => new Request('https://atacante.ejemplo.test/acceso/google/reinicio?code=inventado', { headers: { host: 'atacante.ejemplo.test' } });
+const irAGoogle = async (sujeto: string, modo = 'todo') => {
+  const error = await iniciarGoogleReinicioAccion({ sujeto_id: sujeto, modo }).then((r) => new Error(JSON.stringify(r)), (e: Error) => e);
+  expect(error.message).toMatch(/^NEXT_REDIRECT:http/);
+  return new URL(error.message.slice('NEXT_REDIRECT:'.length));
+};
+const pedido = (p: Persona, sujeto_id: string, datos: object = {}) => ({
+  sujeto_id, modo: 'todo', nombre: 'Café Ejemplo', contrasena: CONTRASENA, codigo: p.sesion.segundoFactor().codigo,
+  clave_idempotencia: randomUUID(), ...datos,
+});
+const llamadas = (parte: string) => pedidosAuth.filter((url) => url.includes(parte)).length;
+const contrasenaMal = { error: 'La contraseña no es correcta. No se reinició nada.', campo: 'contrasena' };
+const codigoMal = { error: 'El código no es válido o venció. No se reinició nada.', campo: 'codigo' };
+
+beforeAll(async () => {
+  await prepararMotor();
+  [ana, beto, gala] = [await nueva('ana'), await nueva('beto'), await nueva('gala')];
+  cafe = await crearEmpresa(ana, 'Café Ejemplo');
+  deGala = await crearEmpresa(gala, 'Café Ejemplo');
+  await ponerContrasena(ana, CONTRASENA);
+  await ponerContrasena(beto, 'Otra-inventada-497');
+  deGoogle = await sesionDeUnFactor(gala);
+  await soloGoogle(gala);
+  // Beto ve Café Ejemplo como contador.
+  await ejecutarComando(ana.actor, 'invitar_contador', randomUUID(), { sujeto_id: cafe, correo: beto.correo });
+  const [{ id }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.invitaciones where correo = ${beto.correo}`);
+  await ejecutarComando(beto.actor, 'aceptar_invitacion', randomUUID(), { invitacion_id: id });
+  await conPostgres((bd) => bd`update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = true`);
+}, 120_000);
+
+afterAll(async () => {
+  await conPostgres((bd) => bd`update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = false`);
+  await liberarMotor();
+});
+
+beforeEach(() => {
+  vi.stubEnv('FINPERZ_PERMITIR_REINICIO', 'true');
+  vi.stubEnv('FINPERZ_INGRESO_GOOGLE', 'true');
+  vi.stubEnv('FINPERZ_APP_URL', APP);
+  vi.stubEnv('FINPERZ_REINICIO_SECRETO', SECRETO);
+  const real = globalThis.fetch;
+  vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, opciones) => {
+    pedidosAuth.push(String(entrada instanceof Request ? entrada.url : entrada));
+    return real(entrada, opciones);
+  });
+  pedidosAuth = [];
+  revalidadas.length = 0;
+  reinicio.mockClear();
+  canje.mockClear();
+});
+afterEach(() => { vi.mocked(globalThis.fetch).mockRestore(); });
+
+test('Interruptor: solo «true» lo prende, y apagado no llama a Auth ni al motor', async () => {
+  sesionActual(ana);
+  for (const valor of [undefined, '', 'false', '1', 'TRUE', 'sí']) {
+    vi.stubEnv('FINPERZ_PERMITIR_REINICIO', valor);
+    expect(reinicioHabilitadoEnApp()).toBe(false);
+  }
+  vi.stubEnv('FINPERZ_PERMITIR_REINICIO', undefined);
+  expect(await confirmarReinicioAccion(pedido(ana, cafe))).toMatchObject({ estado: 403 });
+  expect(await iniciarGoogleReinicioAccion({ sujeto_id: cafe, modo: 'todo' })).toMatchObject({ estado: 403 });
+  expect((await volverDeGoogle(vuelta())).status).toBe(404);
+  expect(pedidosAuth).toEqual([]);
+  expect(reinicio).not.toHaveBeenCalled();
+  vi.stubEnv('FINPERZ_PERMITIR_REINICIO', 'true');
+  expect(reinicioHabilitadoEnApp()).toBe(true);
+});
+
+test('Contraseña: la incorrecta, la de otra cuenta y la de un asistente no llegan al motor', async () => {
+  sesionActual(ana);
+  const antes = tarro.get('finperz-sesion');
+  for (const contrasena of ['incorrecta', '', undefined, 'fzia_inventada']) {
+    expect(await confirmarReinicioAccion(pedido(ana, cafe, { contrasena }))).toEqual(contrasenaMal);
+  }
+  // El correo sale de la sesión: mandar el de otra cuenta con su contraseña no sirve.
+  expect(await confirmarReinicioAccion(pedido(ana, cafe, { contrasena: 'Otra-inventada-497', email: beto.correo, correo: beto.correo }))).toEqual(contrasenaMal);
+  expect(reinicio).not.toHaveBeenCalled();
+  expect([...tarro]).toEqual([['finperz-sesion', antes]]);
+  expect(await archivada(cafe)).toBe(false);
+});
+
+test('Código: sin uno fresco no se reinicia, aunque la sesión tenga el segundo factor', async () => {
+  sesionActual(ana);
+  for (const codigo of [ana.sesion.codigoIncorrecto(), '', '12345', 'abcdef']) {
+    expect(await confirmarReinicioAccion(pedido(ana, cafe, { codigo }))).toEqual(codigoMal);
+  }
+  expect(reinicio).not.toHaveBeenCalled();
+  expect(await archivada(cafe)).toBe(false);
+});
+
+test('Quien no es dueño: 403 sin probar contraseña ni código, y una empresa ajena la rechaza la base', async () => {
+  sesionActual(beto);
+  const propio = { contrasena: 'Otra-inventada-497' };
+  expect(await confirmarReinicioAccion(pedido(beto, cafe, propio))).toMatchObject({ estado: 403 });
+  expect(await iniciarGoogleReinicioAccion({ sujeto_id: cafe, modo: 'todo' })).toMatchObject({ estado: 403 });
+  expect(await iniciarGoogleReinicioAccion({ sujeto_id: deGala, modo: 'todo' })).toMatchObject({ estado: 403 });
+  expect([llamadas('/token'), llamadas('/factors'), llamadas('/authorize')]).toEqual([0, 0, 0]);
+  expect(reinicio).not.toHaveBeenCalled();
+  expect(await confirmarReinicioAccion(pedido(beto, deGala, propio))).toMatchObject({ estado: 403 });
+  expect([await archivada(cafe), await archivada(deGala)]).toEqual([false, false]);
+});
+
+test('Sin sesión con segundo factor, vuelve a entrar', async () => {
+  tarro.clear();
+  await expect(confirmarReinicioAccion(pedido(ana, cafe))).rejects.toThrow('NEXT_REDIRECT:/entrar');
+  sesionActual({ ...ana, sesion: { ...ana.sesion, token: ana.sesion.aal1 } });
+  await expect(confirmarReinicioAccion(pedido(ana, cafe))).rejects.toThrow('NEXT_REDIRECT:/entrar');
+});
+
+test('Google: sale con la dirección configurada, pide entrar de nuevo y solo lo usa quien no tiene contraseña', async () => {
+  sesionActual(ana);
+  expect(await iniciarGoogleReinicioAccion({ sujeto_id: cafe, modo: 'todo' })).toMatchObject({ campo: 'contrasena' });
+
+  sesionActual(gala);
+  const antes = tarro.get('finperz-sesion');
+  const url = await irAGoogle(deGala);
+  expect(url.searchParams.get('redirect_to')).toBe(`${APP}/acceso/google/reinicio`);
+  expect(url.searchParams.get('prompt')).toBe('login');
+  expect(url.searchParams.get('login_hint')).toBe(gala.correo);
+  expect(url.searchParams.get('code_challenge')).toBeTruthy();
+  expect(tarro.get('finperz-sesion')).toBe(antes);
+  expect(tarro.get(COOKIE)!.options).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax', maxAge: 300 });
+  expect([...tarro.keys()].filter((nombre) => !nombre.startsWith('finperz-reinicio-'))).toEqual(['finperz-sesion']);
+
+  // Haber salido hacia Google no alcanza para confirmar, y una cuenta sin contraseña no puede elegir ese camino.
+  expect(await confirmarReinicioAccion(pedido(gala, deGala))).toMatchObject({ campo: 'google' });
+
+  for (const [variable, valor] of [['FINPERZ_REINICIO_SECRETO', undefined], ['FINPERZ_REINICIO_SECRETO', 'corto'],
+    ['FINPERZ_APP_URL', undefined], ['FINPERZ_INGRESO_GOOGLE', undefined]] as const) {
+    const previo = process.env[variable];
+    vi.stubEnv(variable, valor);
+    expect(await iniciarGoogleReinicioAccion({ sujeto_id: deGala, modo: 'todo' })).toMatchObject({ campo: 'google' });
+    expect((await volverDeGoogle(vuelta())).status).toBe(404);
+    vi.stubEnv(variable, previo);
+  }
+  expect(reinicio).not.toHaveBeenCalled();
+});
+
+test('Vuelta de Google: rechaza otra cuenta, otra persona y a quien no es dueño, sin tocar la sesión', async () => {
+  const ajena = await sesionDeUnFactor(beto);
+  sesionActual(gala);
+  const antes = tarro.get('finperz-sesion');
+  expect((await manejarVueltaReinicio(vuelta(), conGoogle(deGoogle))).headers.get('location')).toBe('/configuracion/reiniciar?google=error');
+  expect(canje).not.toHaveBeenCalled();
+
+  await irAGoogle(deGala);
+  const salida = tarro.get(COOKIE)!;
+  const respuesta = await manejarVueltaReinicio(vuelta(), conGoogle(ajena));
+  expect(respuesta.headers.get('location')).toMatch(/^\/configuracion\/reiniciar\?libro=[0-9a-f-]{36}&modo=todo&google=otra-cuenta$/);
+  expect(await confirmarReinicioAccion(pedido(gala, deGala))).toMatchObject({ campo: 'google' });
+  expect(tarro.get('finperz-sesion')).toBe(antes);
+
+  // La salida de Gala no le sirve a otra persona en el mismo navegador.
+  canje.mockClear();
+  sesionActual(beto);
+  tarro.set(COOKIE, salida);
+  expect((await manejarVueltaReinicio(vuelta(), conGoogle(deGoogle))).status).toBe(403);
+  expect(canje).not.toHaveBeenCalled();
+  expect(reinicio).not.toHaveBeenCalled();
+});
+
+test('Confirmación de Google: atada al pedido, firmada y con vencimiento; sirve para repetir hasta la respuesta definitiva', async () => {
+  sesionActual(gala);
+  const antes = tarro.get('finperz-sesion');
+  await irAGoogle(deGala);
+  expect((await manejarVueltaReinicio(vuelta(), conGoogle(deGoogle))).headers.get('location')).toMatch(/&google=ok$/);
+  expect(tarro.get('finperz-sesion')).toBe(antes);
+  expect([...tarro.keys()].sort()).toEqual([COOKIE, 'finperz-sesion']);
+  const buena = tarro.get(COOKIE)!;
+  const sinGoogle = async (datos: object = {}) => expect(await confirmarReinicioAccion(pedido(gala, deGala, datos))).toMatchObject({ campo: 'google' });
+
+  await sinGoogle({ modo: 'movimientos' });
+  await sinGoogle({ sujeto_id: randomUUID() });
+  const [contenido, firma] = buena.value.split('.');
+  const datos = JSON.parse(Buffer.from(contenido, 'base64url').toString()) as Record<string, unknown>;
+  const cambiada = (cambios: object) => Buffer.from(JSON.stringify({ ...datos, ...cambios })).toString('base64url');
+  const alargada = cambiada({ vence: Date.now() + 9e6 });
+  const vencida = cambiada({ vence: Date.now() - 1 });
+  for (const value of [`${alargada}.${firma}`, `${alargada}.${createHmac('sha256', 'otro'.repeat(10)).update(alargada).digest('base64url')}`,
+    `${vencida}.${createHmac('sha256', SECRETO).update(vencida).digest('base64url')}`, contenido, 'basura']) {
+    tarro.set(COOKIE, { value });
+    await sinGoogle();
+  }
+  expect(reinicio).not.toHaveBeenCalled();
+
+  tarro.set(COOKIE, buena);
+  expect(await confirmarReinicioAccion(pedido(gala, deGala, { codigo: gala.sesion.codigoIncorrecto() }))).toEqual(codigoMal);
+  expect(tarro.has(COOKIE)).toBe(true);
+
+  // Se corta antes de llegar a la base: la confirmación queda, y repetir termina el pedido.
+  const mismo = pedido(gala, deGala);
+  reinicio.mockRejectedValueOnce(new Error('corte inventado'));
+  expect(await confirmarReinicioAccion(mismo)).toMatchObject({ incierto: true });
+  expect([tarro.has(COOKIE), await archivada(deGala)]).toEqual([true, false]);
+  expect(await confirmarReinicioAccion({ ...mismo, codigo: gala.sesion.segundoFactor().codigo })).toMatchObject({ ok: { sujeto_id: deGala, modo: 'todo' } });
+  expect([...tarro]).toEqual([['finperz-sesion', antes]]);
+  expect(await archivada(deGala)).toBe(true);
+  // La sesión actual sigue sirviendo y la pasajera quedó cerrada.
+  expect((await UsuarioAutenticado.desdeToken(gala.sesion.token, 'app')).id).toBe(gala.sesion.id);
+  await gala.sesion.renovarToken();
+  await expect(UsuarioAutenticado.desdeToken(deGoogle.access_token, 'app')).rejects.toMatchObject({ codigo: 'sin_sesion' });
+});
+
+test('Rechazo de negocio: no cambia nada y dice por qué', async () => {
+  sesionActual(ana);
+  expect(await confirmarReinicioAccion(pedido(ana, cafe, { nombre: 'café ejemplo' }))).toMatchObject({ error: expect.stringMatching(/^No se reinició nada\. nombre/) });
+  await conPostgres((bd) => bd`update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = false`);
+  try {
+    expect(await confirmarReinicioAccion(pedido(ana, cafe))).toMatchObject({ estado: 409, error: expect.stringMatching(/^No se reinició nada\./) });
+  } finally {
+    await conPostgres((bd) => bd`update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = true`);
+  }
+  expect([await archivada(cafe), revalidadas]).toEqual([false, []]);
+});
+
+test('Corte de red: repetir el pedido devuelve lo mismo y no reinicia dos veces', async () => {
+  sesionActual(ana);
+  const antes = tarro.get('finperz-sesion');
+  const mismo = pedido(ana, cafe);
+  const { reiniciarEmpresa: real } = await vi.importActual<typeof import('../../packages/motor/src/index')>('../../packages/motor/src/index');
+  let guardada: unknown;
+  // La base llega a confirmar, pero la respuesta se pierde.
+  reinicio.mockImplementationOnce(async (...datos) => {
+    guardada = await real(...datos);
+    throw new Error('corte inventado');
+  });
+  expect(await confirmarReinicioAccion(mismo)).toMatchObject({ incierto: true });
+  expect(await archivada(cafe)).toBe(true);
+
+  const repetir = () => confirmarReinicioAccion({ ...mismo, codigo: ana.sesion.segundoFactor().codigo });
+  expect(await repetir()).toEqual({ ok: guardada });
+  expect(await repetir()).toEqual({ ok: guardada });
+  // A la vez, Auth puede cerrar una de las dos sesiones pasajeras: esa pide repetir, y nunca dice que no pasó nada.
+  for (const respuesta of await Promise.all([repetir(), repetir()])) {
+    if ('ok' in respuesta) expect(respuesta).toEqual({ ok: guardada });
+    else expect(respuesta).toMatchObject({ incierto: true });
+  }
+  expect(await reinicios(ana)).toBe(1);
+  expect(revalidadas).toEqual(expect.arrayContaining(['/', '/empezar', '/bandeja', '/mis-finanzas', '/configuracion/reiniciar']));
+  // Con otra clave ya no hay nada que reiniciar.
+  expect(await confirmarReinicioAccion(pedido(ana, cafe))).toMatchObject({ estado: 403 });
+  // La sesión actual nunca se tocó, y la persona que llega al motor trae la hora del código nuevo.
+  expect([...tarro]).toEqual([['finperz-sesion', antes]]);
+  await ana.sesion.renovarToken();
+  for (const [persona] of reinicio.mock.calls) {
+    expect(Math.abs(Date.now() / 1000 - persona.contexto.segundo_factor_en!)).toBeLessThan(60);
+  }
+});
+
+test('El código de otra cuenta no abre el segundo factor', async () => {
+  const { access_token: token, user } = await sesionDeUnFactor(ana);
+  const otro = beto.sesion.segundoFactor().codigo;
+  if (otro !== ana.sesion.segundoFactor().codigo) expect(await confirmarCodigo(user, token, otro)).toBeNull();
+});

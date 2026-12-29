@@ -7,9 +7,30 @@ El dueño puede archivar su empresa y empezar de cero, de dos maneras:
 
 En los dos casos, **no se borra nada**: los asientos, las importaciones, las fichas de clientes y proveedores, los conteos de stock, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
 
-Por ahora existe solo la base y el motor. Todavía no tiene pantalla.
+Por ahora existen la base, el motor y la parte de servidor de la app (#497). Todavía no tiene pantalla.
 
-## El interruptor
+## Los dos interruptores
+
+Tienen que estar prendidos los dos. Si uno falta o está apagado, no se puede reiniciar.
+
+| Interruptor | Dónde vive | Quién lo cambia |
+| --- | --- | --- |
+| `permitir_reinicio_empresa` | En la base | El operador |
+| `FINPERZ_PERMITIR_REINICIO` | Variable del servidor de la app. Solo `true` lo prende | Quien administra Vercel |
+
+### Prenderlo en pruebas
+
+**Solo en el ambiente de pruebas, nunca en el piloto.**
+
+1. **Base:** en Supabase, parado en el proyecto de **pruebas**, abrir el SQL Editor y correr el `update` de «prender» de más abajo.
+2. **App:** en el proyecto de Vercel de **pruebas**, cargar `FINPERZ_PERMITIR_REINICIO` = `true` y volver a desplegar.
+3. **Solo si ahí también está prendido el ingreso con Google** (`FINPERZ_INGRESO_GOOGLE=true`):
+   - en Vercel, cargar `FINPERZ_REINICIO_SECRETO`, una clave al azar de 32 caracteres o más, y revisar `FINPERZ_APP_URL`;
+   - en Supabase → *Authentication → URL Configuration → Redirect URLs*, agregar `<FINPERZ_APP_URL>/acceso/google/reinicio`.
+
+Si falta algo del paso 3, quien entra solo con Google no puede confirmar. Quien tiene contraseña no lo necesita.
+
+### El interruptor de la base
 
 | Qué | Dónde | Valor por defecto |
 | --- | --- | --- |
@@ -27,6 +48,17 @@ Si alguien borra la fila, queda apagado.
 ## Quién puede
 
 Solo la persona dueña, desde la app, con el nombre exacto de la empresa y el segundo factor verificado hace 5 minutos o menos. La hora sale de la sesión firmada por Auth, y renovar la sesión no la cambia.
+
+Además, la app vuelve a comprobar quién es, sin cambiar la sesión abierta:
+
+| Cuenta | Qué se le pide |
+| --- | --- |
+| Con contraseña, tenga o no Google | La contraseña y un código nuevo del autenticador |
+| Solo con Google | Volver a entrar con la misma cuenta de Google y un código nuevo del autenticador |
+
+La confirmación de Google dura 5 minutos y sirve solo para esa persona, esa empresa y ese modo. Se guarda en una cookie firmada que el navegador no deja leer a la página, y se borra con la respuesta definitiva.
+
+Si se corta la conexión, repetir el mismo pedido devuelve el mismo resultado: no reinicia dos veces.
 
 ## Qué hace
 
@@ -98,4 +130,4 @@ Hay que decidir si pasa a la empresa nueva y anotarla en `tests/garantias/reinic
 
 ## Pruebas
 
-`tests/garantias/reiniciar-empresa.test.ts` y `tests/garantias/reiniciar-solo-movimientos.test.ts`
+`tests/garantias/reiniciar-empresa.test.ts`, `tests/garantias/reiniciar-solo-movimientos.test.ts` y `tests/garantias/reauth-reinicio.test.ts`
