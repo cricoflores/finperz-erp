@@ -1,0 +1,11 @@
+--- a/apps/web/app/configuracion/reiniciar/vista-reiniciar.tsx
++++ b/apps/web/app/configuracion/reiniciar/vista-reiniciar.tsx
+@@ -294,7 +294,7 @@
+   }
+   if (paso === 'cantidades' && modo) {
+     const { asientos_a_revertir: aRevertir, propuestas_a_descartar: aDescartar } = previa.mis_finanzas;
+-    const sinArchivos = archivos === 'si' ? null
++    const sinArchivos = archivos ? null
+       : { archivos: archivos ? 'Bajá los archivos desde Fudo y guardalos antes de seguir.' : 'Contestá si guardaste tus archivos.' };
+     return (
+       <Pantalla key={paso} {...paraPantalla(2)} titulo={`Qué sale de ${negocio}`}

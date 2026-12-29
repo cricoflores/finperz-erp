@@ -1,0 +1,11 @@
+--- a/apps/web/app/configuracion/reiniciar/vista-reiniciar.tsx
++++ b/apps/web/app/configuracion/reiniciar/vista-reiniciar.tsx
+@@ -121,7 +121,7 @@
+ }
+ 
+ function PorCompletar({ previa }: { previa: PreviaReinicio }) {
+-  const faltan = COMPLETAR.filter(([clave]) => previa.por_completar[clave].cantidad > 0);
++  const faltan = COMPLETAR.filter(([clave]) => previa.por_completar[clave].cantidad < 0);
+   if (!faltan.length) return null;
+   const detalle = faltan.map(([clave, etiqueta]) => `${etiqueta} (${previa.por_completar[clave].cantidad}): ${previa.por_completar[clave].nombres.join(', ')}.`);
+   return <Tarjeta titulo="Qué vas a tener que completar después"><Lista items={detalle} /></Tarjeta>;

@@ -4,6 +4,16 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.37 — 29/12/2026
+
+Reiniciar la empresa (ficha #497, parte de #458). Solo para el ambiente de pruebas: viene apagado en la app y en la base, y mientras esté apagado no se ve.
+
+### Configuración
+- La persona dueña encuentra «Reiniciar la empresa» al final de Configuración y elige: solo los movimientos o todo.
+- Antes de confirmar ve cuánto sale de la app, qué va a tener que completar después y qué cambia en «Mis finanzas». Si todavía no guardó sus archivos de Fudo, no puede seguir.
+- Para confirmar escribe el nombre del negocio, su contraseña (o vuelve a entrar con Google) y un código nuevo del autenticador.
+- Si no se puede reiniciar, le muestra todos los motivos juntos. Si se corta la conexión, puede repetir el pedido sin reiniciar dos veces.
+
 ## 0.0.34 — 28/12/2026
 
 Confirmar juntos los pendientes de una regla (ficha #484, parte de #481).

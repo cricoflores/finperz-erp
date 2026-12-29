@@ -1,5 +1,6 @@
 import type { ActorOperacion } from '@finperz/motor';
 import type { ReactNode } from 'react';
+import { reinicioHabilitadoEnApp } from '../auth/reinicio';
 import { leerPersona } from '../auth/sesion';
 import { Disposicion } from './disposicion';
 import { listarLibrosVisibles } from './libro-actual';
@@ -43,6 +44,7 @@ export async function DisposicionLibro({
         pendientes={cantidad}
         esDueno={dueno}
         itemsOcultos={activo?.itemsOcultos ?? []}
+        reinicioHabilitado={reinicioHabilitadoEnApp()}
         mes={mes}
       />
     </SelectorEmpresas>

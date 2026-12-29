@@ -7,7 +7,7 @@ El dueño puede archivar su empresa y empezar de cero, de dos maneras:
 
 En los dos casos, **no se borra nada**: los asientos, las importaciones, las fichas de clientes y proveedores, los conteos de stock, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
 
-Por ahora existen la base, el motor y la parte de servidor de la app (#497). Todavía no tiene pantalla.
+Existen la base, el motor, la parte de servidor de la app y la pantalla (#497): Configuración › Reiniciar la empresa, solo para la persona dueña y con los dos interruptores prendidos.
 
 ## Los dos interruptores
 
@@ -38,7 +38,7 @@ Si falta algo del paso 3, quien entra solo con Google no puede confirmar. Quien 
 | --- | --- | --- |
 | `permitir_reinicio_empresa` | `finperz_privado.configuracion_instalacion` (una sola fila) | **Apagado** (`false`) |
 
-Nace apagado en toda base donde se aplica la migración. No tiene pantalla: solo lo cambia el **operador** con la conexión de administración de la base. La app, la API, el MCP y el motor no lo pueden ver ni cambiar.
+Nace apagado en toda base donde se aplica la migración. No se cambia desde ninguna pantalla: solo lo cambia el **operador** con la conexión de administración de la base. La app, la API, el MCP y el motor no lo pueden ver ni cambiar.
 
 ```sql
 update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = true;  -- prender

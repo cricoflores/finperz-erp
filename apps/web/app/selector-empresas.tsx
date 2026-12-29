@@ -49,10 +49,11 @@ function hrefParaEmpresa(ruta: string, consulta: string, empresa: EmpresaVisible
   if (ruta === '/configuracion/cuentas/nueva' && !empresa.esDueno) {
     return `/?sujeto=${encodeURIComponent(empresa.sujetoId)}`;
   }
-  if (ruta === '/configuracion/personalizar-menu' && !empresa.esDueno) {
+  if ((ruta === '/configuracion/personalizar-menu' || ruta === '/configuracion/reiniciar') && !empresa.esDueno) {
     return `/?sujeto=${encodeURIComponent(empresa.sujetoId)}`;
   }
-  const parametros = new URLSearchParams(consulta);
+  // En «Reiniciar la empresa», lo que se eligió para una no pasa a la otra.
+  const parametros = new URLSearchParams(ruta === '/configuracion/reiniciar' ? '' : consulta);
   parametros.delete('sujeto');
   parametros.set('libro', empresa.libroId);
   const query = parametros.toString();

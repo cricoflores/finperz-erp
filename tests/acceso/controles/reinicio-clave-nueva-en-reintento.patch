@@ -1,0 +1,11 @@
+--- a/apps/web/app/configuracion/reiniciar/vista-reiniciar.tsx
++++ b/apps/web/app/configuracion/reiniciar/vista-reiniciar.tsx
+@@ -237,7 +237,7 @@
+       ...(!/^\d{6}$/.test(codigo) && { codigo: 'El código tiene 6 números.' }),
+     };
+     if (Object.keys(faltan).length) return setErrores(faltan);
+-    const clave_idempotencia = sessionStorage.getItem(guardada) ?? crypto.randomUUID();
++    const clave_idempotencia = crypto.randomUUID();
+     sessionStorage.setItem(guardada, clave_idempotencia);
+     const estado = await pedir<EstadoReinicio>(async () => {
+       const respuesta = await confirmarReinicioAccion({ sujeto_id: sujetoId, modo, nombre, codigo, contrasena, clave_idempotencia });
