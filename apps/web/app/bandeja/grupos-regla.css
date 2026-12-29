@@ -31,11 +31,14 @@
 .grupo-tabla tr[data-marcado="false"] :is(td, .monto) { color: var(--ink-muted); }
 .grupo-tilde { display: grid; place-items: center; inline-size: 44px; block-size: 44px; cursor: pointer; }
 .grupo-tilde input { inline-size: 20px; block-size: 20px; margin: 0; accent-color: var(--ink); cursor: pointer; }
-/* Queda a la vista mientras se recorre la lista: la cantidad, el total y el botón van siempre juntos. */
+/* En pantallas anchas y grupos de más de 5 filas queda a la vista al recorrer la lista; en el celular y en grupos cortos queda debajo de la tabla. La cantidad, el total y el botón van siempre juntos. */
 .grupo-pie {
-  position: sticky; inset-block-end: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: var(--space-2) var(--space-4); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4);
   border-block-start: 1px solid var(--line); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--piedra-raised);
+}
+@media (min-width: 641px) {
+  .grupo-pie--fijo { position: sticky; inset-block-end: 0; }
 }
 .grupo-pie > div { min-inline-size: 0; }
 .grupo-pie .monto { white-space: nowrap; }
