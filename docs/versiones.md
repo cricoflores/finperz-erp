@@ -4,6 +4,18 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.35 — 29/12/2026
+
+Cargar, desactivar y reactivar clientes y proveedores (ficha #491, parte de #460). Registrar cobros, pagos y compras sin pagar viene después.
+
+### Clientes y proveedores
+- Con el nombre alcanza para cargar a alguien: su cuenta corriente se crea sola en el Plan de cuentas. El CUIT es opcional; también podés anotar el contacto del cliente o qué le comprás habitualmente al proveedor.
+- Si alguien está al día, lo podés desactivar desde su ficha. No se borra nada: la historia queda y lo reactivás cuando quieras.
+- Si tiene movimientos pendientes en la Bandeja, te avisa que primero los resuelvas.
+- Si la cuenta general tiene un saldo sin repartir por persona, te avisa antes de cargar a alguien nuevo.
+- Si todos están desactivados, la lista lo dice y te deja verlos.
+- Solo la persona dueña del negocio puede cargar, desactivar y reactivar.
+
 ## 0.0.34 — 28/12/2026
 
 Confirmar juntos los pendientes de una regla (ficha #484, parte de #481).

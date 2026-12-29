@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/terceros/paginas.tsx b/apps/web/app/terceros/paginas.tsx
+--- a/apps/web/app/terceros/paginas.tsx
++++ b/apps/web/app/terceros/paginas.tsx
+@@ -62,7 +62,7 @@ export function PaginaAlta({ rol, searchParams }: { rol: Rol; searchParams: Busq
+       listarTerceros(persona, libro.libroId, rol), rol === 'proveedor' ? listarCuentas(persona, libro.libroId) : [],
+     ]);
+     // Lo que se puede comprar sin pagar: egresos activos, en pesos e imputables. El stock es activo y queda afuera.
+-    const habituales = cuentas.filter((c) => c.tipo === 'egreso' && c.moneda === 'ARS' && c.imputable && c.activa)
++    const habituales = cuentas.filter((c) => c.tipo === 'egreso' && c.moneda === 'ARS' && c.imputable)
+       .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }));
+     return <AltaDeTercero key={`${rol}:${libro.libroId}`} rol={rol} libro={libro.libroId} general={lista.cuenta_general} cuentas={habituales} />;
+   });

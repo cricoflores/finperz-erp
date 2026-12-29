@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { formatearCuit } from '../empezar/cuit';
 import { etiquetasTipo } from '../etiquetas-asiento';
 import { formatearCentavos } from '../formato-dinero';
+import { EstadoDeTercero } from './estado';
 import { absoluto, desdeEnFicha, enlaceTercero, fechaCorta, saldoCorrido, textos } from './textos';
 
-export function FichaDeTercero({ ficha }: { ficha: FichaTercero }) {
+export function FichaDeTercero({ ficha, esDueno }: { ficha: FichaTercero; esDueno: boolean }) {
   const { rol, libro_id: libro, movimientos } = ficha;
   const t = textos[rol];
   const alDia = ficha.sentido === 'al_dia';
@@ -33,6 +34,8 @@ export function FichaDeTercero({ ficha }: { ficha: FichaTercero }) {
           <p className="etiqueta">/ {alDia ? 'Al día' : ficha.sentido === 'saldo_a_favor' ? 'Saldo a favor' : t.ficha} :</p>
           <p className="terceros-total">{absoluto(ficha.saldo_centavos)}</p>
           <p className="ayuda">{desdeEnFicha(ficha)}</p>
+          {!ficha.activa && <p className="aviso" role="note">Este {t.singular} está desactivado. Su historia sigue guardada.</p>}
+          {esDueno && (alDia || !ficha.activa) && <EstadoDeTercero rol={rol} libro={libro} id={ficha.id} activa={ficha.activa} />}
         </section>
       </header>
       <section className="tarjeta" aria-labelledby="movimientos-tercero">

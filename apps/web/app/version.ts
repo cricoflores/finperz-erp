@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.34';
+export const VERSION_ACTUAL = '0.0.35';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,14 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '29/12/2026',
+    cambios: [
+      'Ya podés cargar clientes y proveedores: con el nombre alcanza, y su cuenta corriente se crea sola.',
+      'Si alguien está al día, lo podés desactivar al entrar en su cuenta. No se borra nada y lo reactivás cuando quieras.',
+    ],
+  },
+  {
+    version: '0.0.34',
     fecha: '28/12/2026',
     cambios: [
       'En la Bandeja, los pendientes que tomaron la cuenta de una regla se ven juntos y los confirmás en un solo paso.',
@@ -31,14 +39,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     cambios: [
       'A fin de mes cargás cuánto vale la mercadería que quedó y la app calcula el costo del mes. Lo ves antes de guardar y lo podés corregir mientras el mes siga abierto.',
       'El cierre te avisa si falta contar alguna cuenta o si hay que revisarla, sin frenarte.',
-    ],
-  },
-  {
-    version: '0.0.31',
-    fecha: '28/12/2026',
-    cambios: [
-      'En el Libro diario, los ajustes por conteo de stock aparecen con su nombre y podés filtrarlos.',
-      'Un ajuste de stock no se revierte desde el Libro diario: se corrige volviendo a contar.',
     ],
   },
 ];
