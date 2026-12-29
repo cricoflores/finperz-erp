@@ -14,7 +14,7 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '29/12/2026',
     cambios: [
       'Ya podés cargar clientes y proveedores: con el nombre alcanza, y su cuenta corriente se crea sola.',
-      'Si alguien está al día, lo podés desactivar desde su ficha. No se borra nada y lo reactivás cuando quieras.',
+      'Si alguien está al día, lo podés desactivar al entrar en su cuenta. No se borra nada y lo reactivás cuando quieras.',
     ],
   },
   {
