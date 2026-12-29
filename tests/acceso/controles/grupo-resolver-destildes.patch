@@ -1,3 +1,4 @@
+diff --git a/apps/web/app/bandeja/grupos-regla.tsx b/apps/web/app/bandeja/grupos-regla.tsx
 --- a/apps/web/app/bandeja/grupos-regla.tsx
 +++ b/apps/web/app/bandeja/grupos-regla.tsx
 @@ -96,7 +96,7 @@
@@ -7,5 +8,5 @@
 -      setDestildados((antes) => new Set([...antes].filter((otro) => otro !== id)));
 +      setDestildados(new Set());
        setNuevos(new Set()); setAlerta(null); mostrar(r.detalle);
+       limpiarAviso();
        focoGrupo.current?.focus();
-     } else if (r.noExiste) {
