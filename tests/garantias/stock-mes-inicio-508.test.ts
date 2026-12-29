@@ -20,6 +20,10 @@ type Comando = Parameters<typeof ejecutarComando>[1];
 type Alta = { id: string; asiento_id: string | null; mes_inicio: string; fecha_inicio: string; cuenta_stock: { id: string } };
 const enRojo = { name: 'AssertionError' };
 const ABRIR = 'finperz_privado.abrir_stock(public.libros,uuid,text,text,text)';
+const SIN_AJUSTES = "and not (y.fecha > p_fin and coalesce(o.tipo, y.tipo) = 'ajuste_stock')";
+const CON_COMPRAS = "or (x.cuenta_id = v_compras and y.fecha > p_fin and y.fecha < date_trunc('month', p.fecha::timestamp))";
+const PASES = 'finperz_privado.exigir_pases_cubiertos(uuid,date)';
+const SIN_CONTAR = 'finperz_privado.mes_anterior_sin_contar(public.libros,uuid,date)';
 const DISPONIBLE = 'finperz_privado.disponible_stock_mes(public.libros,uuid,date)';
 const migracion = readFileSync(new URL('../../supabase/migrations/20270211120000_stock_mes_inicio.sql', import.meta.url), 'utf8');
 let dueno: Sesion; let tercero: Sesion; let actor: UsuarioAutenticado; let actorTercero: UsuarioAutenticado;
@@ -126,6 +130,13 @@ async function rojoSin(comprobar: (tx: Tx) => Promise<unknown>, firma: string, o
     await expect(comprobar(tx)).rejects.toMatchObject(enRojo);
   });
 }
+const aceptaConteo = (libro: string, mes: string, contados: Record<string, string>) => async (tx: Tx) => {
+  const { huella } = await consultarStockMes(actor, libro, mes);
+  const conteos = Object.entries(contados).map(([cuenta_compras_id, contado]) => ({ cuenta_compras_id, contado }));
+  const error = await tx.savepoint((sp) => enSql(sp, 'registrar_conteo_stock', { libro_id: libro, mes, huella, conteos })).then(() => null, (e: unknown) => e);
+  expect(error).toBeNull();
+  await tx`reset role`;
+};
 const rechazaAlta = (libro: string, inicial: string, mes: string | undefined, constraint_name: string) => async (tx: Tx) => {
   await expect(tx.savepoint((sp) => enSql(sp, 'crear_cuenta_compra', pedidoAlta(libro, inicial, mes)))).rejects.toMatchObject({ constraint_name });
   await tx`reset role`;
@@ -412,7 +423,7 @@ test('criterio 13: corregir un conteo no puede dejar menos que lo que ya se pas�
     for (const [i, importe] of pases.entries()) await alta(libro, importe, actual.mes, `Bebida ${i + 1}`);
     const antes = await foto(libro);
     await expect(contar(libro, uno.mes, { [compras]: '4000000' })).rejects.toMatchObject({ codigo: 'conflicto',
-      message: `Ya pasaste $ 50.000,00 a otra cuenta el ${actual.corto}: en Mercaderías e insumos no puede haber quedado menos. Revisá el conteo. Si está bien, el pase se corrige a mano.` });
+      message: `Ya pasaste $ 50.000,00 a otra cuenta ${pases.length > 1 ? 'hasta el' : 'el'} ${actual.corto}: en Mercaderías e insumos no puede haber quedado menos. Revisá el conteo. Si está bien, el pase se corrige a mano.` });
     const { huella } = await consultarStockMes(actor, libro, uno.mes);
     await rojoSin(async (tx) => {
       await expect(tx.savepoint((sp) => enSql(sp, 'registrar_conteo_stock', { libro_id: libro, mes: uno.mes, huella, conteos: [{ cuenta_compras_id: compras, contado: '4000000' }] })))
@@ -422,6 +433,93 @@ test('criterio 13: corregir un conteo no puede dejar menos que lo que ya se pas�
     await contar(libro, uno.mes, { [compras]: '5000000' });
     expect((await tabla(libro, uno.mes))[0]).toEqual(['Mercaderías e insumos', '20000000', '0', '15000000', 'contado']);
   }
+});
+
+test('criterio 13: con tres meses seguidos, corregir el primero mira los pases y no el conteo del medio (control negativo 9)', async () => {
+  const { libro, compras } = await crearLibro(dos.dia1);
+  await contar(libro, dos.mes, { [compras]: '10000000' });
+  await contar(libro, uno.mes, { [compras]: '6000000' });
+  await alta(libro, '5000000', actual.mes);
+  // Lo que quedó en el medio, $ 60.000, sigue cubriendo el pase: vale corregir el primero a $ 80.000.
+  const corregir = aceptaConteo(libro, dos.mes, { [compras]: '8000000' });
+  await enTransaccionDePrueba(corregir);
+  // En rojo como estaba antes: el ajuste viejo del mes del medio achicaba lo que había.
+  await enTransaccionDePrueba(async (tx) => {
+    await cambiarFuncion(tx, PASES, SIN_AJUSTES, '');
+    await cambiarFuncion(tx, PASES, CON_COMPRAS, '');
+    await expect(corregir(tx)).rejects.toMatchObject(enRojo);
+  });
+  await contar(libro, dos.mes, { [compras]: '8000000' });
+  expect((await tabla(libro, dos.mes))[0]).toEqual(['Mercaderías e insumos', '20000000', '0', '12000000', 'contado']);
+  expect((await tabla(libro, uno.mes))[0].slice(1)).toEqual(['8000000', '0', null, 'revisar']);
+  // Lo que no alcanza se sigue rechazando: ni menos que el pase en el primero, ni al recontar el del medio.
+  const antes = await foto(libro);
+  const mensaje = `Ya pasaste $ 50.000,00 a otra cuenta el ${actual.corto}: en Mercaderías e insumos no puede haber quedado menos. Revisá el conteo. Si está bien, el pase se corrige a mano.`;
+  await expect(contar(libro, dos.mes, { [compras]: '4999999' })).rejects.toMatchObject({ codigo: 'conflicto', message: mensaje });
+  await expect(contar(libro, uno.mes, { [compras]: '4999999' })).rejects.toMatchObject({ codigo: 'conflicto', message: mensaje });
+  expect(await foto(libro)).toEqual(antes);
+  await contar(libro, uno.mes, { [compras]: '5000000' });
+  expect((await tabla(libro, uno.mes))[0].slice(1)).toEqual(['8000000', '0', '3000000', 'contado']);
+});
+
+test('criterio 13: el aviso suma los pases de todos los meses hasta el que no alcanza', async () => {
+  const { libro, compras } = await crearLibro(dos.dia1);
+  await contar(libro, dos.mes, { [compras]: '10000000' });
+  const primera = await alta(libro, '3000000', uno.mes, 'Bebida 1');
+  await contar(libro, uno.mes, { [compras]: '7000000', [primera.id]: '3000000' });
+  await alta(libro, '2000000', actual.mes, 'Bebida 2');
+  const antes = await foto(libro);
+  await expect(contar(libro, dos.mes, { [compras]: '4000000' })).rejects.toMatchObject({ codigo: 'conflicto',
+    message: `Ya pasaste $ 50.000,00 a otra cuenta hasta el ${actual.corto}: en Mercaderías e insumos no puede haber quedado menos. Revisá el conteo. Si está bien, el pase se corrige a mano.` });
+  expect(await foto(libro)).toEqual(antes);
+  await contar(libro, dos.mes, { [compras]: '5000000' });
+});
+
+test('criterio 13: el ajuste por conteo del mismo día del pase no achica lo que había', async () => {
+  const { libro, compras, stock } = await crearLibro(dos.dia1);
+  await contar(libro, dos.mes, { [compras]: '10000000' });
+  const bebida = await alta(libro, '0', uno.mes, 'Bebida');
+  // Un pase a mano el último día, la misma fecha que lleva el ajuste por conteo.
+  await asiento(libro, uno.fin, bebida.cuenta_stock.id, stock, '5000000');
+  await contar(libro, uno.mes, { [compras]: '1000000', [bebida.id]: '5000000' });
+  await rojoSin(aceptaConteo(libro, dos.mes, { [compras]: '8000000' }), PASES, SIN_AJUSTES, '');
+  await expect(contar(libro, dos.mes, { [compras]: '4999999' })).rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringMatching(/^Ya pasaste \$ 50\.000,00 a otra cuenta el /) });
+  await contar(libro, dos.mes, { [compras]: '5000000' });
+});
+
+test('criterio 13: las compras del mes del medio también cubren el pase', async () => {
+  const { libro, compras, caja } = await crearLibro(dos.dia1);
+  await contar(libro, dos.mes, { [compras]: '4000000' });
+  await asiento(libro, uno.dia10, compras, caja, '6000000');
+  await contar(libro, uno.mes, { [compras]: '10000000' });
+  await alta(libro, '5000000', actual.mes);
+  // $ 30.000 más $ 60.000 comprados: el mes del medio puede tener lo que se pasó. Lo comprado en el mes del pase no cubre nada.
+  await asiento(libro, actual.dia1, compras, caja, '9000000');
+  await rojoSin(aceptaConteo(libro, dos.mes, { [compras]: '3000000' }), PASES, CON_COMPRAS, '');
+  await contar(libro, dos.mes, { [compras]: '3000000' });
+  await expect(contar(libro, uno.mes, { [compras]: '4999999' })).rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringMatching(/^Ya pasaste \$ 50\.000,00 /) });
+  await contar(libro, uno.mes, { [compras]: '5000000' });
+});
+
+test('criterio 12: si el mes anterior no tuvo nada para contar, no frena; con saldo sin contar, sí', async () => {
+  const avisos = async (libro: string) => (await consultarInicioStock(actor, libro))!.meses.map((x) => x.mes_anterior_sin_contar);
+  // Sin movimientos, y contado en cero dos meses atrás.
+  const sinNada = (await crearLibro(uno.dia1, 0)).libro;
+  const enCero = await crearLibro(dos.dia1);
+  await contar(enCero.libro, dos.mes, { [enCero.compras]: '0' });
+  expect([await avisos(sinNada), await avisos(enCero.libro)]).toEqual([[null, null], [null, null, null]]);
+  for (const libro of [sinNada, enCero.libro]) {
+    // El motivo ya no es contar un mes vacío: lo que falta es stock para pasar.
+    await rojoSin(rechazaAlta(libro, '1', actual.mes, 'stock_inicial_supera_saldo'), SIN_CONTAR,
+      "and exists (select 1 from finperz_privado.stock_del_mes(p_libro.id, a.mes) s where s.cuenta_stock_id = p_general and s.situacion <> 'contado')",
+      "and not exists (select 1 from finperz_privado.stock_del_mes(p_libro.id, a.mes) s where s.cuenta_stock_id = p_general and s.situacion = 'contado')");
+    expect((await alta(libro, '0', actual.mes)).asiento_id).toBeNull();
+  }
+  // Con saldo y sin movimientos ese mes, falta contarlo.
+  const conSaldo = await crearLibro(dos.dia1);
+  await contar(conSaldo.libro, dos.mes, { [conSaldo.compras]: '10000000' });
+  expect(await avisos(conSaldo.libro)).toEqual([null, null, uno.mes]);
+  await rojoSin(rechazaAlta(conSaldo.libro, '1', actual.mes, 'stock_inicial_mes_anterior_sin_contar'), ABRIR, 'if v_sin_contar is not null then', 'if false then');
 });
 
 test('los meses para elegir solo los ve quien tiene acceso al libro (control negativo 6)', async () => {

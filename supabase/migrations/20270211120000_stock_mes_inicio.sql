@@ -31,12 +31,13 @@ end;
 $$;
 
 -- El mes anterior, si está abierto y le falta el conteo al día de Mercaderías e insumos. Lo que hay ahí todavía es provisorio.
+-- Si ese mes no tuvo nada para contar, no frena.
 create function finperz_privado.mes_anterior_sin_contar(p_libro public.libros, p_general uuid, p_mes date) returns date
 language sql stable set search_path = '' as $$
   select a.mes from (select (p_mes - interval '1 month')::date as mes) a
   where a.mes >= date_trunc('month', p_libro.fecha_arranque::timestamp)::date
     and not exists (select 1 from public.periodos z where z.libro_id = p_libro.id and z.mes = a.mes and z.aprobado_por is not null)
-    and not exists (select 1 from finperz_privado.stock_del_mes(p_libro.id, a.mes) s where s.cuenta_stock_id = p_general and s.situacion = 'contado');
+    and exists (select 1 from finperz_privado.stock_del_mes(p_libro.id, a.mes) s where s.cuenta_stock_id = p_general and s.situacion <> 'contado');
 $$;
 
 -- 3. Empezar a llevar stock desde el mes elegido.
@@ -90,20 +91,25 @@ $$;
 -- 4. Un conteo no puede dejar en negativo a Mercaderías e insumos el día de un pase posterior a otra cuenta de stock.
 create function finperz_privado.exigir_pases_cubiertos(p_general uuid, p_fin date) returns void
 language plpgsql stable set search_path = '' as $$
-declare v_pase record;
+declare v_pase record; v_compras uuid := (select cuenta_compras_id from public.pares_stock where cuenta_stock_id = p_general);
 begin
-  select a.fecha, sum(r.haber)::bigint as pasado into v_pase from public.renglones r join public.asientos a on a.id = r.asiento_id
+  with pases as (select a.id, a.fecha, r.haber from public.renglones r join public.asientos a on a.id = r.asiento_id
     where r.cuenta_id = p_general and r.haber > 0 and a.fecha > p_fin and a.revierte_a is null
       and not exists (select 1 from public.asientos rev where rev.revierte_a = a.id)
-      and not exists (select 1 from public.renglones otro where otro.asiento_id = a.id and not finperz_privado.es_cuenta_stock(otro.cuenta_id))
-    group by a.fecha
-    having (select sum(x.debe - x.haber) from public.renglones x join public.asientos y on y.id = x.asiento_id
-      where x.cuenta_id = p_general and y.fecha <= a.fecha) < 0
-    order by a.fecha limit 1;
+      and not exists (select 1 from public.renglones otro where otro.asiento_id = a.id and not finperz_privado.es_cuenta_stock(otro.cuenta_id)))
+  select p.fecha, (select sum(q.haber)::bigint from pases q where q.fecha <= p.fecha) as pasado,
+      (select count(distinct q.id) from pases q where q.fecha <= p.fecha) as cuantos into v_pase from pases p
+    -- Los ajustes por conteo posteriores no cuentan: esos conteos se rehacen, con lo comprado hasta el mes anterior al pase.
+    where (select sum(x.debe - x.haber) from public.renglones x join public.asientos y on y.id = x.asiento_id
+        left join public.asientos o on o.id = y.revierte_a
+      where ((x.cuenta_id = p_general and y.fecha <= p.fecha)
+          or (x.cuenta_id = v_compras and y.fecha > p_fin and y.fecha < date_trunc('month', p.fecha::timestamp)))
+        and not (y.fecha > p_fin and coalesce(o.tipo, y.tipo) = 'ajuste_stock')) < 0
+    order by p.fecha limit 1;
   if found then
     raise sqlstate 'FZ409' using constraint = 'conteo_stock_debajo_de_pase',
-      message = format('Ya pasaste $ %s a otra cuenta el %s: en Mercaderías e insumos no puede haber quedado menos. Revisá el conteo. Si está bien, el pase se corrige a mano.',
-        finperz_privado.formato_pesos_ar(v_pase.pasado), to_char(v_pase.fecha, 'FMDD/FMMM'));
+      message = format('Ya pasaste $ %s a otra cuenta %s: en Mercaderías e insumos no puede haber quedado menos. Revisá el conteo. Si está bien, el pase se corrige a mano.',
+        finperz_privado.formato_pesos_ar(v_pase.pasado), case when v_pase.cuantos > 1 then 'hasta el ' else 'el ' end || to_char(v_pase.fecha, 'FMDD/FMMM'));
   end if;
 end;
 $$;
