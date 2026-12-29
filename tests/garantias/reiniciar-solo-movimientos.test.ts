@@ -26,7 +26,7 @@ const NO_COPIADAS = [...`asientos renglones renglones_dimensiones renglones_pers
   sal_origen_mcp uso_mcp`.split(/\s+/).map((t) => `finperz_privado.${t}`)];
 
 const $ = (pesos: number) => String(pesos * 100);
-const HOY = hoyEnArgentina(), CAJA = '1.1.01.01', VENTAS = '4.1.01';
+const HOY = hoyEnArgentina(), CAJA = '1.1.01.01', CAJA_ADMIN = '1.1.01.07', VENTAS = '4.1.01';
 const CLONAR = 'finperz_privado.clonar_configuracion(uuid,uuid,uuid,uuid)', COMANDO = 'finperz_privado.reiniciar_empresa(jsonb)';
 const REVISAR = 'finperz_privado.revisar_reinicio_empresa(uuid)', PERSONA = 'finperz_privado.exigir_persona_reinicio(uuid)', REGLA = 'finperz_privado.verificar_regla()';
 const APP = () => ({ actor_tipo: 'persona', canal: 'app', segundo_factor_en: Math.floor(Date.now() / 1000) });
@@ -700,7 +700,7 @@ test('los clientes y proveedores con cobros, pagos y compras sin pagar arrancan 
       from public.terceros t left join public.renglones r on r.cuenta_id = t.cuenta_id where t.libro_id = ${libro} and t.activa group by t.id order by t.nombre`;
     const resumen = async (libro: string) => (await fichas(libro)).map(({ nombre, saldo, movimientos }) => ({ nombre, saldo, movimientos }));
     const [hotel, molino] = await fichas(m.libro);
-    const caja = (await cuentaDe(tx, m.libro, CAJA))!, compra = (await cuentaDe(tx, m.libro, 'Compra de café'))!;
+    const caja = (await cuentaDe(tx, m.libro, CAJA_ADMIN))!, compra = (await cuentaDe(tx, m.libro, 'Compra de café'))!;
     await pedir(tx, m.ana, 'registrar_asiento', { libro_id: m.libro, fecha: HOY, tipo: 'manual', motivo: 'Venta fiada inventada',
       renglones: [{ cuenta_id: await cuentaDe(tx, m.libro, 'Hotel Norte'), debe: $(900) }, { cuenta_id: await cuentaDe(tx, m.libro, VENTAS), haber: $(900) }] });
     const clave = randomUUID();
@@ -715,7 +715,7 @@ test('los clientes y proveedores con cobros, pagos y compras sin pagar arrancan 
     expect(await tx`select 1 from public.asientos where libro_id = ${r.libro}`).toHaveLength(0);
     expect(await resumen(m.libro), 'lo archivado queda igual').toEqual(viejas);
     // Repetir el cobro viejo, o cargar uno nuevo mezclando las dos empresas, no escribe nada en ninguna.
-    const [hotelNuevo, molinoNuevo] = await fichas(r.libro), cajaNueva = (await cuentaDe(tx, r.libro, CAJA))!;
+    const [hotelNuevo, molinoNuevo] = await fichas(r.libro), cajaNueva = (await cuentaDe(tx, r.libro, CAJA_ADMIN))!;
     await expect(tx.savepoint((sp) => pedir(sp as Bd, m.ana, 'registrar_movimiento_tercero', { libro_id: m.libro, tercero_id: hotel.id, tipo_movimiento: 'cobro', cuenta_id: caja, fecha: HOY, importe_centavos: $(400) }, clave)))
       .rejects.toMatchObject({ code: '42501' });
     for (const [tercero, cuenta, code] of [[molino.id, await cuentaDe(tx, r.libro, 'Compra de café'), 'P0002'], [molinoNuevo.id, compra, 'FZ400']] as const) {

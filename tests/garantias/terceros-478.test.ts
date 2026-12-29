@@ -130,11 +130,11 @@ test('criterios 1, 2, 3, 4, 5, 10 y G6: cobros, pagos, compra sin pagar y servic
   });
 
   const cobro1 = await movimiento(libro, {
-    tercero_id: coworking.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
+    tercero_id: coworking.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-10', importe_centavos: '400000',
   });
   expect(cobro1).toMatchObject({
-    tercero_id: coworking.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'], cuenta_tercero_id: coworking.cuenta_id,
+    tercero_id: coworking.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'], cuenta_tercero_id: coworking.cuenta_id,
     fecha: '2026-11-10', importe_centavos: '400000', saldo_centavos: '600000',
   });
   expect(await consultarTercero(actor, libro, coworking.id)).toMatchObject({ saldo_centavos: '600000', sentido: 'debe' });
@@ -154,7 +154,7 @@ test('criterios 1, 2, 3, 4, 5, 10 y G6: cobros, pagos, compra sin pagar y servic
     from public.asientos a join public.renglones r on r.asiento_id = a.id join public.cuentas c on c.id = r.cuenta_id
     where a.id = ${id} order by r.orden`);
   expect(await renglonesCobro(cobro1.id)).toEqual([
-    { fecha: '2026-11-10', codigo: '1.1.01.01', debe: '400000', haber: '0' },
+    { fecha: '2026-11-10', codigo: '1.1.01.07', debe: '400000', haber: '0' },
     { fecha: '2026-11-10', codigo: coworking.cuenta_codigo, debe: '0', haber: '400000' },
   ]);
   expect(await renglonesCobro(cobro2.id)).toEqual([
@@ -193,7 +193,7 @@ test('criterios 1, 2, 3, 4, 5, 10 y G6: cobros, pagos, compra sin pagar y servic
     personas: expect.arrayContaining([expect.objectContaining({ id: tostadero.id, saldo_centavos: '-500000', sentido: 'le_debemos' })]),
   });
   const pago2 = await movimiento(libro, {
-    tercero_id: tostadero.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.01'],
+    tercero_id: tostadero.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-05', importe_centavos: '500000',
   });
   expect(pago2).toMatchObject({ saldo_centavos: '0' });
@@ -246,7 +246,7 @@ test('criterios 1, 2, 3, 4, 5, 10 y G6: cobros, pagos, compra sin pagar y servic
   });
   expect(gigante2).toMatchObject({ importe_centavos: '9007199254740993', saldo_centavos: '-18014398509481986' });
   const errorGrande = await rechazo(movimiento(libro, {
-    tercero_id: grande.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.01'],
+    tercero_id: grande.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-09', importe_centavos: '18014398509481987',
   }));
   expect(errorGrande).toMatchObject({ codigo: 'conflicto' });
@@ -269,7 +269,7 @@ test('criterios 6, 7, 8, G3 y G4: exceso con confirmación, saldo a favor, dos c
   const antes = await foto(libro);
   const claveExceso = randomUUID();
   const pedidoExceso = {
-    tercero_id: inmobiliaria.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
+    tercero_id: inmobiliaria.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-10', importe_centavos: '700000',
   };
   const errorCobro = await rechazo(op(actor, 'registrar_movimiento_tercero', { libro_id: libro, ...pedidoExceso }, claveExceso));
@@ -311,7 +311,7 @@ test('criterios 6, 7, 8, G3 y G4: exceso con confirmación, saldo a favor, dos c
 
   // Exceso de pago: mismo aviso, confirmación y saldo a favor nuestro.
   const pedidoPago = {
-    tercero_id: tostadero.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.01'],
+    tercero_id: tostadero.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-12', importe_centavos: '600000',
   };
   const errorPago = await rechazo(movimiento(libro, pedidoPago));
@@ -336,7 +336,7 @@ test('criterios 6, 7, 8, G3 y G4: exceso con confirmación, saldo a favor, dos c
   // G4: repetir la clave devuelve lo mismo sin duplicar; con otros datos da conflicto.
   const clave = randomUUID();
   const datosIdem = {
-    tercero_id: inmobiliaria.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
+    tercero_id: inmobiliaria.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-14', importe_centavos: '10000',
   };
   const antesIdem = await foto(libro);
@@ -355,7 +355,7 @@ test('criterios 6, 7, 8, G3 y G4: exceso con confirmación, saldo a favor, dos c
   const asientosAntesCarrera = (await foto(libro)).asientos as number;
   const claveA = randomUUID(); const claveB = randomUUID();
   const datosA = {
-    libro_id: libro, tercero_id: simultaneo.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
+    libro_id: libro, tercero_id: simultaneo.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-16', importe_centavos: '400000',
   };
   const datosB = { ...datosA };
@@ -393,7 +393,7 @@ test('criterios 6, 7, 8, G3 y G4: exceso con confirmación, saldo a favor, dos c
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
       ${randomUUID()}::uuid, 'registrar_movimiento_tercero', ${JSON.stringify({
-        libro_id: libro, tercero_id: inmobiliaria.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
+        libro_id: libro, tercero_id: inmobiliaria.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'],
         fecha: '2026-11-17', importe_centavos: '100000',
       })}::text::jsonb)`)).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'tercero_exceso_sin_confirmar' });
   };
@@ -432,7 +432,7 @@ test('criterio 9: rechazos sin cambiar nada', async () => {
 
   const antes = await foto(libro);
   const antesOtro = await foto(otro.libro);
-  const base = { tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'], fecha: '2026-11-10' };
+  const base = { tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'], fecha: '2026-11-10' };
   const malos: [string, object, string, string?][] = [
     ['cero', { ...base, importe_centavos: '0' }, 'entrada'],
     ['negativo', { ...base, importe_centavos: '-100' }, 'entrada'],
@@ -442,12 +442,12 @@ test('criterio 9: rechazos sin cambiar nada', async () => {
     ['cobrar a proveedor', { ...base, tercero_id: proveedor.id, importe_centavos: '100' }, 'conflicto', 'es proveedor'],
     ['pagar a cliente', { ...base, tipo_movimiento: 'pago', importe_centavos: '100' }, 'conflicto', 'es cliente'],
     ['compra sin pagar a cliente', { ...base, tipo_movimiento: 'compra_sin_pagar', importe_centavos: '100' }, 'conflicto', 'es cliente'],
-    ['cuenta de otro negocio', { ...base, cuenta_id: otro.c['1.1.01.01'], importe_centavos: '100' }, 'entrada', 'la cuenta no es de este negocio'],
+    ['cuenta de otro negocio', { ...base, cuenta_id: otro.c['1.1.01.07'], importe_centavos: '100' }, 'entrada', 'la cuenta no es de este negocio'],
     ['cuenta desactivada', { ...base, cuenta_id: banco.id, importe_centavos: '100' }, 'entrada', 'cuenta activa e imputable en pesos'],
-    ['cuenta de gasto para cobro', { ...base, cuenta_id: servicio.id, importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
-    ['cuenta de stock para cobro', { ...base, cuenta_id: c['1.1.06.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
-    ['cuenta a acreditar de MP', { ...base, cuenta_id: mp.cuenta_acreditar.id, importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
-    ['cobro contra ventas', { ...base, cuenta_id: c['4.1.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja, una caja de local, un banco o Mercado Pago disponible'],
+    ['cuenta de gasto para cobro', { ...base, cuenta_id: servicio.id, importe_centavos: '100' }, 'entrada', 'elegí Caja administración, un banco o Mercado Pago disponible'],
+    ['cuenta de stock para cobro', { ...base, cuenta_id: c['1.1.06.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja administración, un banco o Mercado Pago disponible'],
+    ['cuenta a acreditar de MP', { ...base, cuenta_id: mp.cuenta_acreditar.id, importe_centavos: '100' }, 'entrada', 'elegí Caja administración, un banco o Mercado Pago disponible'],
+    ['cobro contra ventas', { ...base, cuenta_id: c['4.1.01'], importe_centavos: '100' }, 'entrada', 'elegí Caja administración, un banco o Mercado Pago disponible'],
     ['compra sin pagar contra caja', { ...base, tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: c['1.1.01.01'], importe_centavos: '100' }, 'entrada', 'elegí una cuenta de compras o de gasto'],
     ['compra sin pagar contra stock', { ...base, tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: c['1.1.06.01'], importe_centavos: '100' }, 'conflicto', 'Es una cuenta de stock'],
   ];
@@ -463,7 +463,7 @@ test('criterio 9: rechazos sin cambiar nada', async () => {
   const probarFichaAjena = async (tx: Tx) => {
     await expect(tx.savepoint((sp) => enSql(sp, 'registrar_movimiento_tercero', {
       libro_id: libro, tercero_id: clienteOtro.id, tipo_movimiento: 'cobro',
-      cuenta_id: c['1.1.01.01'], fecha: '2026-11-10', importe_centavos: '100',
+      cuenta_id: c['1.1.01.07'], fecha: '2026-11-10', importe_centavos: '100',
     }))).rejects.toMatchObject({ code: 'P0002' });
   };
   await enTransaccionDePrueba(probarFichaAjena);
@@ -568,7 +568,7 @@ test('controles negativos: cuenta que toca Resultado y mes cerrado', async () =>
     await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => sp`select respuesta from public.ejecutar_comando(
       ${randomUUID()}::uuid, 'registrar_movimiento_tercero', ${JSON.stringify({
-        libro_id: libro, tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
+        libro_id: libro, tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'],
         fecha: '2026-12-10', importe_centavos: '100',
       })}::text::jsonb)`)).rejects.toMatchObject({ code: 'FZ409', constraint_name: 'periodo_cerrado' });
   };
@@ -580,91 +580,53 @@ test('controles negativos: cuenta que toca Resultado y mes cerrado', async () =>
   });
 });
 
-test('#478 · caja de locales: cobro y pago directos, subcuenta propia y control negativo de la rama del plan base', async () => {
+test('#514 · la plata de los locales no paga ni cobra a Terceros; Caja administración sí, por su rol y no por su nombre ni su código', async () => {
   const { libro, c } = await crearLibro();
-  const cajaLocal = c['1.1.01.04'];
   const cliente = await alta(libro, 'cliente', 'Cliente Caja Local Ejemplo');
   const proveedor = await alta(libro, 'proveedor', 'Proveedor Caja Local Ejemplo');
-  const servicio = await op<Cuenta>(actor, 'crear_cuenta_compra', {
-    libro_id: libro, nombre: 'Servicio Caja Local Inventado', tipo_gasto: 'administrativo',
-  });
   await asiento(libro, '2026-11-02', cliente.cuenta_id, c['4.1.01'], '1000000');
-  await movimiento(libro, {
-    tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: servicio.id,
-    fecha: '2026-11-03', importe_centavos: '500000',
-  });
+  await asiento(libro, '2026-11-03', c['5.3.01'], proveedor.cuenta_id, '500000');
   const resultado = await consultarEstadoResultados(actor, libro, { meses: ['2026-11'] });
+  const rechazar = async (cuenta: string, mensaje: string) => {
+    for (const [tercero_id, tipo_movimiento] of [[cliente.id, 'cobro'], [proveedor.id, 'pago']]) {
+      const antes = await foto(libro);
+      expect(await rechazo(movimiento(libro, { tercero_id, tipo_movimiento, cuenta_id: cuenta, fecha: '2026-11-10', importe_centavos: '100' })))
+        .toMatchObject({ codigo: 'entrada', message: expect.stringContaining(mensaje) });
+      expect(await foto(libro)).toEqual(antes);
+    }
+  };
+  const elegi = 'elegí Caja administración, un banco o Mercado Pago disponible';
+  await rechazar(c['1.1.01.01'], elegi);
+  await rechazar(c['1.1.01.04'], elegi);
+  const local = await op<Cuenta>(actor, 'crear_cuenta', { cuenta_id: c['1.1.01.04'], nombre: 'Caja Local Centro Inventada' });
+  await rechazar(local.id, elegi);
+  await rechazar(c['1.1.01.04'], 'activa e imputable en pesos');
 
-  const cobro = await movimiento(libro, {
-    tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: cajaLocal,
-    fecha: '2026-11-10', importe_centavos: '400000',
-  });
-  expect(cobro).toMatchObject({ cuenta_id: cajaLocal, saldo_centavos: '600000' });
-  const pago = await movimiento(libro, {
-    tercero_id: proveedor.id, tipo_movimiento: 'pago', cuenta_id: cajaLocal,
-    fecha: '2026-11-11', importe_centavos: '200000',
-  });
-  expect(pago).toMatchObject({ cuenta_id: cajaLocal, saldo_centavos: '-300000' });
+  expect(await movimiento(libro, {
+    tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'], fecha: '2026-11-10', importe_centavos: '400000',
+  })).toMatchObject({ cuenta_id: c['1.1.01.07'], saldo_centavos: '600000' });
+  expect(await movimiento(libro, {
+    tercero_id: proveedor.id, tipo_movimiento: 'pago', cuenta_id: c['1.1.01.07'], fecha: '2026-11-11', importe_centavos: '200000',
+  })).toMatchObject({ cuenta_id: c['1.1.01.07'], saldo_centavos: '-300000' });
   expect(await consultarEstadoResultados(actor, libro, { meses: ['2026-11'] })).toEqual(resultado);
 
-  // Subcuenta propia: la madre agrupadora ya no se acepta y la subcuenta sí, para cobro y pago.
-  const conSub = await crearLibro();
-  const clienteSub = await alta(conSub.libro, 'cliente', 'Cliente Caja Subcuenta Ejemplo');
-  const proveedorSub = await alta(conSub.libro, 'proveedor', 'Proveedor Caja Subcuenta Ejemplo');
-  await asiento(conSub.libro, '2026-11-02', clienteSub.cuenta_id, conSub.c['4.1.01'], '100000');
-  await movimiento(conSub.libro, {
-    tercero_id: proveedorSub.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: conSub.c['5.3.01'],
-    fecha: '2026-11-03', importe_centavos: '100000',
-  });
-  const resultadoSub = await consultarEstadoResultados(actor, conSub.libro, { meses: ['2026-11'] });
-  const sub = await op<Cuenta>(actor, 'crear_cuenta', {
-    cuenta_id: conSub.c['1.1.01.04'], nombre: 'Caja Local Centro Inventada',
-  });
-  const madreRechazada = await rechazo(movimiento(conSub.libro, {
-    tercero_id: clienteSub.id, tipo_movimiento: 'cobro', cuenta_id: conSub.c['1.1.01.04'],
-    fecha: '2026-11-12', importe_centavos: '100',
-  }));
-  expect(madreRechazada).toMatchObject({ codigo: 'entrada', message: expect.stringContaining('activa e imputable en pesos') });
-  const cobroSub = await movimiento(conSub.libro, {
-    tercero_id: clienteSub.id, tipo_movimiento: 'cobro', cuenta_id: sub.id,
-    fecha: '2026-11-12', importe_centavos: '40000',
-  });
-  expect(cobroSub).toMatchObject({ cuenta_id: sub.id, saldo_centavos: '60000' });
-  const pagoSub = await movimiento(conSub.libro, {
-    tercero_id: proveedorSub.id, tipo_movimiento: 'pago', cuenta_id: sub.id,
-    fecha: '2026-11-12', importe_centavos: '40000',
-  });
-  expect(pagoSub).toMatchObject({ cuenta_id: sub.id, saldo_centavos: '-60000' });
-  expect(await consultarEstadoResultados(actor, conSub.libro, { meses: ['2026-11'] })).toEqual(resultadoSub);
-
-  // Independencia de nombre y código: se renombra y cambia el código dentro de una transacción de prueba.
-  const aparte = await crearLibro();
-  const cliente2 = await alta(aparte.libro, 'cliente', 'Cliente Caja Sin Codigo Ejemplo');
-  await asiento(aparte.libro, '2026-11-02', cliente2.cuenta_id, aparte.c['4.1.01'], '100000');
-  const probarCajaLocal = async (tx: Tx) => {
+  const probarSinNombreNiCodigo = async (tx: Tx) => {
+    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
+    await tx`update public.cuentas set nombre = 'Efectivo guardado inventado', codigo = '1.1.01.99' where id = ${c['1.1.01.07']}`;
+    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
     const filas = await tx.savepoint((sp) => enSql(sp, 'registrar_movimiento_tercero', {
-      libro_id: aparte.libro, tercero_id: cliente2.id, tipo_movimiento: 'cobro',
-      cuenta_id: aparte.c['1.1.01.04'], fecha: '2026-11-10', importe_centavos: '40000',
+      libro_id: libro, tercero_id: cliente.id, tipo_movimiento: 'cobro',
+      cuenta_id: c['1.1.01.07'], fecha: '2026-11-12', importe_centavos: '40000',
     })).catch(() => null);
-    expect(filas, 'la caja de local tiene que servir sin mirar nombre ni código').toMatchObject([
-      { respuesta: expect.objectContaining({ cuenta_id: aparte.c['1.1.01.04'], saldo_centavos: '60000' }) },
+    expect(filas, 'Caja administración sirve sin mirar nombre ni código').toMatchObject([
+      { respuesta: expect.objectContaining({ cuenta_id: c['1.1.01.07'], saldo_centavos: '560000' }) },
     ]);
   };
-  await enTransaccionDePrueba(probarCajaLocal);
-  await enTransaccionDePrueba(async (tx) => {
-    await tx`alter table public.cuentas disable trigger cuentas_base_inmutables`;
-    await tx`update public.cuentas set nombre = 'Locales centro inventados', codigo = '1.1.01.99'
-      where id = ${aparte.c['1.1.01.04']}`;
-    await tx`alter table public.cuentas enable trigger cuentas_base_inmutables`;
-    const [cuenta] = await tx<{ nombre: string; codigo: string; nombre_original: string; es_base: boolean }[]>`
-      select nombre, codigo, nombre_original, es_base from public.cuentas where id = ${aparte.c['1.1.01.04']}`;
-    expect(cuenta).toEqual({ nombre: 'Locales centro inventados', codigo: '1.1.01.99', nombre_original: 'Cajas de locales', es_base: true });
-    await probarCajaLocal(tx);
-  });
+  await enTransaccionDePrueba(probarSinNombreNiCodigo);
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.es_medio_pago_disponible(uuid,uuid)',
-      "or (a.es_base and a.nombre_original = 'Cajas de locales'))", 'or false)');
-    await expect(probarCajaLocal(tx)).rejects.toMatchObject(enRojo);
+      "a.rol in ('caja_admin', 'bancos_plataformas')", "(c.codigo = '1.1.01.07' or a.rol = 'bancos_plataformas')");
+    await expect(probarSinNombreNiCodigo(tx)).rejects.toMatchObject(enRojo);
   });
 });
 
@@ -684,7 +646,7 @@ test('#478 · caja de locales: exclusiones que rechazan con FZ400', async () => 
     }));
     expect(error, nombre).toMatchObject({ codigo: 'entrada', message: expect.stringContaining(mensaje) });
   };
-  const caja = 'elegí Caja, una caja de local, un banco o Mercado Pago disponible';
+  const caja = 'elegí Caja administración, un banco o Mercado Pago disponible';
   await intentar('subcuenta en USD de cajas de locales', ex.libro, cliente.id, usd.id, 'activa e imputable en pesos');
   await intentar('efectivo en otras monedas en pesos', ex.libro, cliente.id, ex.c['1.1.01.02'], caja);
   await intentar('cheques al dia', ex.libro, cliente.id, ex.c['1.1.01.05'], caja);
@@ -774,7 +736,7 @@ test('criterio 11 y G1: corregir con la reversa de asiento existente y el saldo 
   const cliente = await alta(libro, 'cliente', 'Cliente Reversa Ejemplo');
   await asiento(libro, '2026-11-02', cliente.cuenta_id, c['4.1.01'], '1000000');
   const cobro = await movimiento(libro, {
-    tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.01'],
+    tercero_id: cliente.id, tipo_movimiento: 'cobro', cuenta_id: c['1.1.01.07'],
     fecha: '2026-11-10', importe_centavos: '400000',
   });
   expect(await consultarTercero(actor, libro, cliente.id)).toMatchObject({ saldo_centavos: '600000', sentido: 'debe' });

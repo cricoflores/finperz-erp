@@ -69,7 +69,8 @@ test('492 · Cobro parcial: baja la deuda, no cambia el Resultado y un doble cli
 
   const medios = await page.getByRole('radio').evaluateAll((rs) => rs.map((r) => (r as HTMLInputElement).value));
   expect(medios, 'Una cuenta a acreditar no se ofrece.').not.toContain(mp.cuenta_acreditar.id);
-  expect(medios).toEqual(expect.arrayContaining([negocio.c['1.1.01.01'], banco.id, mp.cuenta_disponible.id]));
+  expect(medios).toEqual(expect.arrayContaining([negocio.c['1.1.01.07'], banco.id, mp.cuenta_disponible.id]));
+  for (const local of ['1.1.01.01', '1.1.01.04']) expect(medios, 'La plata de los locales no se ofrece.').not.toContain(negocio.c[local]);
   await expect(page.getByText('Mercado Pago es solo para plata que ya está en tu saldo, por ejemplo una transferencia. Los cobros con QR o tarjeta, los descuentos al cobrar y los incobrables todavía no se registran desde acá.')).toBeVisible();
 
   for (const malo of ['', 'abc', '0', '-100', ',']) {
@@ -113,7 +114,7 @@ test('492 · Cobro mayor que la deuda: alerta, casilla obligatoria y saldo a fav
   const { libro } = negocio;
   const { id } = await conCoworking(page, negocio);
   await page.goto(`/clientes/${id}/cobro?libro=${libro}`);
-  await medio(page, 'Efectivo en poder (caja)').check();
+  await medio(page, 'Caja administración').check();
   await fecha(page).fill('2026-11-25');
   await importe(page).fill('100.400');
   await expect(casilla(page), 'Cobrar justo la deuda no pide confirmar.').toHaveCount(0);
@@ -137,7 +138,7 @@ test('492 · Cobro mayor que la deuda: alerta, casilla obligatoria y saldo a fav
   await casilla(page).check();
   await revisarPantalla(page, '.terceros', 'estado-7-cobro-mayor-confirmado', info);
   await enviar(page).click();
-  await expect(aviso(page)).toHaveText('Cobro registrado: $ 120.000,00 en Efectivo en poder (caja). La cuenta de Coworking Ejemplo queda con saldo a favor del cliente por $ 19.600,00. La próxima venta a cuenta lo descuenta sola, sin asiento aparte. No se crea una venta nueva.');
+  await expect(aviso(page)).toHaveText('Cobro registrado: $ 120.000,00 en Caja administración. La cuenta de Coworking Ejemplo queda con saldo a favor del cliente por $ 19.600,00. La próxima venta a cuenta lo descuenta sola, sin asiento aparte. No se crea una venta nueva.');
   await expect(saldo(page)).toContainText('Saldo a favor del cliente');
   await expect(saldo(page)).toContainText('$ 19.600,00');
   expect(await plano(saldo(page)) + await plano(aviso(page)) + await plano(page.locator('.terceros tbody tr').last().locator('td').last()), 'El saldo nunca es un negativo suelto.').not.toMatch(/[-−]\s?\$|\$\s?[-−]/);
@@ -164,7 +165,7 @@ test('492 · Cobro que se cruza con otro: el servidor frena, muestra la deuda re
   const { id } = await conCoworking(page, negocio);
   await page.goto(`/clientes/${id}/cobro?libro=${libro}`);
   await importe(page).fill('100.000');
-  await medio(page, 'Efectivo en poder (caja)').check();
+  await medio(page, 'Caja administración').check();
   await fecha(page).fill('2026-11-25');
   await page.getByLabel('Detalle (opcional)').fill('Transferencia inventada');
   await negocio.mover(id, 'cobro', '2026-11-25', '5000000');
@@ -197,7 +198,7 @@ test('492 · Fecha anterior a la deuda: avisa sin frenar, en cobros y en pagos',
   ]) {
     await page.goto(`/${ruta}/${id}/${boton}?libro=${libro}`);
     await importe(page).fill('25.000');
-    await medio(page, 'Efectivo en poder (caja)').check();
+    await medio(page, 'Caja administración').check();
     await fecha(page).fill('2026-11-20');
     await expect(aviso(page), 'El mismo día de la deuda no avisa.').toBeEmpty();
     await fecha(page).fill('2026-11-10');
@@ -271,7 +272,7 @@ test('492 · Compra sin pagar y pagos: cuenta habitual, stock, exceso y saldo a 
 
   await page.goto(`/proveedores/${tostadero.id}/pago?libro=${libro}`);
   await importe(page).fill('80.000');
-  await medio(page, 'Efectivo en poder (caja)').check();
+  await medio(page, 'Caja administración').check();
   await fecha(page).fill('2026-11-27');
   await expect(error(page)).toContainText('El pago es $ 20.000,00 más que la deuda');
   await expect(error(page)).toContainText('Le debés $ 60.000,00 a Tostadero Ejemplo. Si registrás $ 80.000,00, entra entero en la misma cuenta y queda un saldo a favor nuestro por $ 20.000,00. La próxima compra sin pagar lo descuenta sola.');
@@ -426,7 +427,7 @@ test('492 · Profesional de solo lectura: sin botones, sin formulario y sin escr
     // El mismo pedido que manda la pantalla de la persona dueña, con la sesión del profesional.
     await page.goto(`/clientes/${coworking.id}/cobro?libro=${libro}`);
     await importe(page).fill('1.000');
-    await medio(page, 'Efectivo en poder (caja)').check();
+    await medio(page, 'Caja administración').check();
     await page.route('**/cobro?*', (ruta) => ruta.request().method() === 'POST' ? ruta.abort() : ruta.continue());
     const [pedido] = await Promise.all([
       page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/cobro')), enviar(page).click(),
@@ -437,7 +438,7 @@ test('492 · Profesional de solo lectura: sin botones, sin formulario y sin escr
       data: pedido.postData()!,
     });
     expect(await respuesta.text()).toContain('No tenés permiso para esta operación.');
-    for (const [tercero, tipoMovimiento, cuenta] of [[coworking.id, 'cobro', '1.1.01.01'], [tostadero.id, 'pago', '1.1.01.01'], [tostadero.id, 'compra_sin_pagar', '5.1.01']]) {
+    for (const [tercero, tipoMovimiento, cuenta] of [[coworking.id, 'cobro', '1.1.01.07'], [tostadero.id, 'pago', '1.1.01.07'], [tostadero.id, 'compra_sin_pagar', '5.1.01']]) {
       await expect(ordenar(otra, 'registrar_movimiento_tercero', {
         libro_id: libro, tercero_id: tercero, tipo_movimiento: tipoMovimiento, cuenta_id: c[cuenta], fecha: '2026-11-25', importe_centavos: '100',
       })).rejects.toMatchObject({ code: '42501' });
@@ -476,7 +477,7 @@ test('492 · Base sin actualizar y corte de red: las tres operaciones avisan, co
     const asientos = await cuantos(libro);
     await page.goto(`${ruta}?libro=${libro}`);
     await importe(page).fill('1.000');
-    if (nombre !== 'compra') await medio(page, 'Efectivo en poder (caja)').check();
+    if (nombre !== 'compra') await medio(page, 'Caja administración').check();
     await fecha(page).fill('2026-11-26');
     await page.getByLabel('Detalle (opcional)').fill('Detalle inventado');
     const conserva = async (mensaje: string, caso: string) => {

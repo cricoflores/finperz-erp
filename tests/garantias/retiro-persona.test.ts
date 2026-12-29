@@ -763,7 +763,7 @@ test('Bloqueo B3: registrar y proponer salida a persona rechazan cuentas de resu
     select count(*)::text as n from public.propuestas where libro_id = ${cafe.libroId}`)).toEqual([{ n: '0' }]);
 
   // Control negativo: sin el filtro de medio de pago, ambas funciones aceptan Ventas (4.1.01).
-  const filtroMedio = "and tipo = 'activo' and moneda = v_libro.moneda_base\n    and (\n      codigo ~ '^1\\.1\\.01\\.(01|02|03|04)(\\.|$)'\n      or rol in ('caja', 'bancos_plataformas')\n    )";
+  const filtroMedio = "and tipo = 'activo' and moneda = v_libro.moneda_base\n    and (\n      codigo ~ '^1\\.1\\.01\\.(01|02|03|04)(\\.|$)'\n      or rol in ('caja', 'caja_admin', 'bancos_plataformas')\n    )";
   await enTransaccionDePrueba(async (tx) => {
     await mutar(tx, 'finperz_privado.registrar_salida_persona(jsonb,text,text)', filtroMedio, 'and moneda = v_libro.moneda_base');
     await mutar(tx, 'finperz_privado.proponer_salida_persona(jsonb,text,text)', filtroMedio, 'and moneda = v_libro.moneda_base');

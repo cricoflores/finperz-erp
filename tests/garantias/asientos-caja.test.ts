@@ -2529,9 +2529,11 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
               then false
             else requiere_ia
           end,
-          cuenta_origen_id = v_cuenta,`,
+          cuenta_origen_id = case when fudo_tipo = 'gasto' and fudo_detalle->>'de_caja' = 'false'
+            then finperz_privado.fuera_de_caja_local(p_libro, v_cuenta)`,
       `          requiere_ia = requiere_ia,
-          cuenta_origen_id = v_cuenta,`);
+          cuenta_origen_id = case when fudo_tipo = 'gasto' and fudo_detalle->>'de_caja' = 'false'
+            then finperz_privado.fuera_de_caja_local(p_libro, v_cuenta)`);
     await expect(comprobarCorregirMedioDesdeConsumoInterno(tx)).rejects.toThrow(/to deeply equal/);
   });
   // Control negativo B-l #1: sin el filtro Cerrada en requiere_ia de la rama cuenta, V-22CEA («Eliminada») pierde requiere_ia.
@@ -2543,13 +2545,15 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
               then false
             else requiere_ia
           end,
-          cuenta_origen_id = v_cuenta,`,
+          cuenta_origen_id = case when fudo_tipo = 'gasto' and fudo_detalle->>'de_caja' = 'false'
+            then finperz_privado.fuera_de_caja_local(p_libro, v_cuenta)`,
       `          requiere_ia = case
             when fudo_tipo in ('anulacion', 'consumo_interno')
               then false
             else requiere_ia
           end,
-          cuenta_origen_id = v_cuenta,`);
+          cuenta_origen_id = case when fudo_tipo = 'gasto' and fudo_detalle->>'de_caja' = 'false'
+            then finperz_privado.fuera_de_caja_local(p_libro, v_cuenta)`);
     await expect(comprobarCorregirMedioDesdeConsumoInterno(tx)).rejects.toThrow(/to deeply equal/);
   });
 
@@ -2625,9 +2629,11 @@ test('B-e: anulación desde xlsx inventado asienta sola, consumo interno anulado
               then false
             else requiere_ia
           end,
-          cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),`,
+          cuenta_origen_id = case when fudo_tipo = 'gasto' and fudo_detalle->>'de_caja' = 'false'
+            then finperz_privado.fuera_de_caja_local(p_libro, coalesce(v_caja_cta.id, cuenta_origen_id))`,
       `          requiere_ia = requiere_ia,
-          cuenta_origen_id = coalesce(v_caja_cta.id, cuenta_origen_id),`);
+          cuenta_origen_id = case when fudo_tipo = 'gasto' and fudo_detalle->>'de_caja' = 'false'
+            then finperz_privado.fuera_de_caja_local(p_libro, coalesce(v_caja_cta.id, cuenta_origen_id))`);
     await expect(comprobarCorregirMedioACuentaCorriente(tx)).rejects.toThrow(/to deeply equal/);
   });
   // Control negativo B-l #3: rama cuenta_corriente_clientes sin devolver fudo_tipo a venta.

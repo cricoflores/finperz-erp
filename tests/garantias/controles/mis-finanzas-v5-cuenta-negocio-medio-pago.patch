@@ -15,3 +15,14 @@ diff --git a/supabase/migrations/20261213170000_mis_finanzas_r1b.sql b/supabase/
    if not found then
      raise sqlstate 'FZ400' using message = 'cuenta_negocio_id: elegí un medio de pago activo del negocio (caja, banco o billetera disponible).';
    end if;
+diff --git a/supabase/migrations/20270212120000_caja_administracion_base.sql b/supabase/migrations/20270212120000_caja_administracion_base.sql
+--- a/supabase/migrations/20270212120000_caja_administracion_base.sql
++++ b/supabase/migrations/20270212120000_caja_administracion_base.sql
+@@ -131,7 +131,6 @@
+     ('registrar_movimiento_tercero(jsonb)',
+       'elegí Caja, una caja de local, un banco o Mercado Pago disponible, activo y en pesos.',
+       'elegí Caja administración, un banco o Mercado Pago disponible, activo y en pesos. Para la caja local, cargalo en Fudo y asignalo en la Bandeja.'),
+-    ('registrar_operacion_vinculada(jsonb,text,text)', $a$rol in ('caja', 'bancos_plataformas')$a$, $n$rol in ('caja', 'caja_admin', 'bancos_plataformas')$n$),
+     ('registrar_salida_persona(jsonb,text,text)', $a$rol in ('caja', 'bancos_plataformas')$a$, $n$rol in ('caja', 'caja_admin', 'bancos_plataformas')$n$),
+     ('proponer_salida_persona(jsonb,text,text)', $a$rol in ('caja', 'bancos_plataformas')$a$, $n$rol in ('caja', 'caja_admin', 'bancos_plataformas')$n$),
+     ('control_cierre_fudo(uuid,date,text)',

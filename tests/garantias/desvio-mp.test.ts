@@ -667,8 +667,8 @@ test('R1-B2 criterio 10 · con un desvío abierto, preparar y aprobar el cierre 
   // Control negativo: si un guard bloqueara el cierre por diferencias abiertas de Mercado Pago, preparar falla.
   await enTransaccionDePrueba(async (tx) => {
     await cambiarFuncion(tx, 'finperz_privado.exigir_controles_cierre_fudo(uuid,date)',
-      "  for v_control in select unnest(array['caja', 'ventas', 'bandeja', 'arqueos']) loop",
-      "  if jsonb_array_length(public.consultar_desvio_mp(p_libro, p_mes, null)->'avisos') > 0 then\n    raise sqlstate 'FZ409' using constraint = 'cierre_mp_diferencias', message = 'Control negativo: diferencias de Mercado Pago abiertas.';\n  end if;\n  for v_control in select unnest(array['caja', 'ventas', 'bandeja', 'arqueos']) loop");
+      "  for v_control in select unnest(array['caja', 'caja_admin', 'ventas', 'bandeja', 'arqueos']) loop",
+      "  if jsonb_array_length(public.consultar_desvio_mp(p_libro, p_mes, null)->'avisos') > 0 then\n    raise sqlstate 'FZ409' using constraint = 'cierre_mp_diferencias', message = 'Control negativo: diferencias de Mercado Pago abiertas.';\n  end if;\n  for v_control in select unnest(array['caja', 'caja_admin', 'ventas', 'bandeja', 'arqueos']) loop");
     await comoUsuarioSQL(tx, n.persona.id, { actor_tipo: 'persona', canal: 'api' });
     await expect(tx.savepoint((sp) => enSql(sp, 'preparar_cierre', { libro_id: n.libro, mes: '2026-11-01', resultado_control: 'ok' })))
       .rejects.toMatchObject({ code: 'FZ409', constraint_name: 'cierre_mp_diferencias' });
