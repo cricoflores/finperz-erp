@@ -56,10 +56,10 @@ async function preparar(page: Page, gastos: Gasto[]) {
 type Negocio = Awaited<ReturnType<typeof preparar>>;
 
 /** Enseña «hielo» desde el movimiento E y acepta cambiar los demás. */
-async function ensenar(page: Page, n: Negocio, movimiento = 'Hielo del local') {
+async function ensenar(page: Page, n: Negocio, movimiento = 'Hielo del local', texto = 'hielo') {
   const fila = page.getByRole('article').filter({ hasText: movimiento });
   await fila.getByRole('button', { name: 'Enseñar una regla' }).click();
-  await fila.getByLabel('Texto del comentario').fill('hielo');
+  await fila.getByLabel('Texto del comentario').fill(texto);
   await fila.getByLabel('Va a la cuenta').selectOption(n.cuenta('5.1.01').id);
   await fila.getByRole('button', { name: 'Guardar la regla y confirmar' }).click();
   await page.getByRole('button', { name: /^Sí, cambiar/ }).click();
@@ -91,6 +91,47 @@ async function capturar(page: Page, info: TestInfo, nombre: string) {
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   await page.setViewportSize({ width: 1280, height: 900 });
 }
+
+test('#504 · en el celular el pie no tapa la fila del grupo', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const n = await preparar(page, hielos(1));
+  await ensenar(page, n);
+  const g = grupo(page);
+  const tabla = g.getByRole('table', { name: 'Movimientos del grupo' });
+  const pie = g.locator('.grupo-pie');
+  await expect(filas(page)).toHaveCount(1);
+  // La tabla arranca cerca del borde inferior: ahí el pie sticky la tapaba entera.
+  await page.evaluate(() => {
+    const t = document.querySelector('.grupo-tabla')!.getBoundingClientRect();
+    window.scrollBy(0, t.top - (window.innerHeight - 150));
+  });
+  const [cajaTabla, cajaPie] = await Promise.all([tabla.boundingBox(), pie.boundingBox()]);
+  expect(cajaPie!.y, 'El pie empieza donde termina la tabla o más abajo.').toBeGreaterThanOrEqual(cajaTabla!.y + cajaTabla!.height - 1);
+  const casilla = page.getByRole('checkbox', { name: /Bolsa de hielo 1,/ });
+  const centro = await casilla.evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const enElCentro = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('input, label')?.tagName, centro);
+  expect(['INPUT', 'LABEL'], 'En el centro de la casilla está la casilla o su etiqueta.').toContain(enElCentro);
+  await casilla.click();
+  await expect(casilla).not.toBeChecked();
+  await casilla.click();
+  await expect(casilla).toBeChecked();
+  await expect(pie).toHaveCSS('position', 'static');
+});
+
+test('#504 · en escritorio el pie de un grupo corto no tapa las filas', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const n = await preparar(page, [gasto('H1', 'Bolsa de hielo 1', 20), gasto('S0', 'Servilleta testigo', 10), gasto('S1', 'Servilleta uno', 10)]);
+  await ensenar(page, n);
+  await ensenar(page, n, 'Servilleta testigo', 'servilleta');
+  await expect(page.locator('.grupo').nth(1)).toContainText('servilleta');
+  const g = page.getByRole('region', { name: 'El comentario contiene «servilleta»', exact: true });
+  const tabla = g.getByRole('table', { name: 'Movimientos del grupo' });
+  const pie = g.locator('.grupo-pie');
+  await expect(filas(page)).toHaveCount(1);
+  const [cajaTabla, cajaPie] = await Promise.all([tabla.boundingBox(), pie.boundingBox()]);
+  expect(cajaPie!.y, 'El pie no tapa ninguna fila del segundo grupo.').toBeGreaterThanOrEqual(cajaTabla!.y + cajaTabla!.height - 1);
+  await expect(pie).toHaveCSS('position', 'static');
+});
 
 test('#484 · enseñar, abrir el grupo solo, destildar 2 y confirmar el resto', async ({ page }, info) => {
   const n = await preparar(page, [...hielos(12), gasto('A1', 'Servilletas'), gasto('A2', 'Leche')]);

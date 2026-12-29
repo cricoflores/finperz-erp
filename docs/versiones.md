@@ -4,6 +4,14 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.39 — 29/12/2026
+
+Arreglo de la pantalla «Por regla» de la Bandeja (ficha #504, defecto de #484).
+
+### Bandeja
+- En el celular, el pie del grupo queda debajo de la tabla y ya no tapa los movimientos: se ven las casillas y se pueden marcar y desmarcar.
+- En la computadora, el pie queda fijo solo en los grupos largos, de más de 5 movimientos; en los cortos queda debajo de la tabla.
+
 ## 0.0.37 — 29/12/2026
 
 Registrar cobros, pagos y compras o servicios sin pagar desde la ficha de cada cliente o proveedor (ficha #492, cierra las pantallas de #460).

@@ -272,7 +272,7 @@ function Detalle({ detalle: d, destildados, nuevos, puedeResolver, ocupado, onMa
         </table>
       )}
       {puedeResolver && visibles > 0 && (
-        <div className="grupo-pie">
+        <div className={`grupo-pie${visibles > 5 ? ' grupo-pie--fijo' : ''}`}>
           <div>
             <p aria-live="polite"><strong>{van.length} de {visibles} {visibles === 1 ? 'marcado' : 'marcados'}</strong>: {van.length ? <Monto centavos={sumar(van)} sentido={d.sentido} /> : '$ 0,00'}</p>
             <p className="ayuda">{ayuda}{faltan > 0 && (faltan === 1 ? ' Después queda 1 más.' : ` Después quedan otros ${faltan}.`)}</p>
