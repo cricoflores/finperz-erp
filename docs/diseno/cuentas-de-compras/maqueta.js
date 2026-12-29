@@ -88,7 +88,7 @@
   var ESTADOS = ["Inicio", "Plan de cuentas", "Elegir qué pagás", "¿Lleva stock?", "Resumen con stock", "Resumen sin stock",
     "Gasto sin stock", "Cuentas creadas", "Stock de fin de mes", "Costo calculado", "Conteo que no cierra", "Cuenta que ya existe",
     "Nombre repetido", "Stock guardado", "Casillero vacío", "Pasar a llevar stock", "Había y no se cargó", "Detalle con stock", "Solo lectura",
-    "Desde qué mes", "Resumen con el mes", "Compras de un mes anterior"];
+    "Desde qué mes", "Resumen con el mes", "Compras de un mes anterior", "Falta contar noviembre"];
 
   // #508 · Meses que se pueden ofrecer: solo los abiertos, del más viejo al mes en curso.
   var MESES = { noviembre: "Es el más viejo sin cerrar.", diciembre: "Es el mes en curso." };
@@ -317,8 +317,7 @@
     var enNoviembre = desde === "noviembre";
     if (enNoviembre) general().inicial -= inicial;
     est.pares.push({ compra: codigoCompra, stock: cod, inicial: enNoviembre ? inicial : 0, compras: enNoviembre ? compras : 0, desde: desde, alEmpezar: inicial });
-    est.guardado = false;
-    est.conteo = {};
+    if (enNoviembre) { est.guardado = false; est.conteo = {}; }
     return cod;
   }
   function crearDesdeForm() {
@@ -332,6 +331,14 @@
     est.form = formVacio();
   }
   function formVacio() { return { tipo: "", nombre: "", stock: "", habia: "", monto: "", desde: "noviembre", err: {} }; }
+  // Lo que hay en Mercaderías al empezar el mes elegido. Al empezar diciembre es lo contado a fin de noviembre, menos lo que ya se pasó.
+  function disponible() {
+    if (est.form.desde !== "diciembre") return general().inicial;
+    return est.pares.reduce(function (s, p) { return s - (p.desde === "diciembre" ? p.alEmpezar : 0); }, leerImporte(est.conteo[general().stock]) || 0);
+  }
+  // El pase desde Mercaderías espera el conteo del mes anterior abierto. «No había nada» no se frena.
+  function faltaContar() { return est.form.desde === "diciembre" && est.form.habia === "mercaderias" && !est.guardado; }
+  function frenado() { return est.form.habia === "sin-cargar" || faltaContar(); }
   function variosMeses() { return est.meses.length > 1; }
   function inicialDe(f) { return f.habia === "mercaderias" ? leerImporte(f.monto) || 0 : 0; }
 
@@ -366,14 +373,15 @@
     if (n === 14) { crearHielo(); contar("350.000", "", "5.000"); est.vista = "stock"; revisarConteo(); }
     // Desde acá hay dos meses abiertos: es 5 de diciembre y se está cargando noviembre.
     if (n === 15 || n >= 19) est.meses = ["noviembre", "diciembre"];
-    if (n === 19 || n === 20) {
+    if (n === 19 || n === 20 || n === 22) {
       // Ejemplo de la ficha #508: Mercaderías suma 200.000 y se compran 120.000 de cerveza.
       est.pares = [{ compra: "5.1.01", stock: "1.1.06.01", inicial: 20000000, compras: 0 }, { compra: "5.1.50", stock: "1.1.06.50", inicial: 0, compras: 0 }];
       est.comprasNuevas = 12000000;
-      est.vista = n === 19 ? "datos" : "resumen";
+      est.vista = n === 20 ? "resumen" : "datos";
       est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "Cervezas", stock: "si", habia: "mercaderias", monto: "50.000,00" });
+      if (n === 22) { est.form.desde = "diciembre"; est.form.monto = ""; }
     }
-    if (n === 21) { est.vista = "pasar"; est.codigo = "5.1.51"; est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "Café en grano", stock: "si", habia: "nada", desde: "diciembre" }); }
+    if (n === 21) { est.vista = "pasar"; est.codigo = "5.1.51"; est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "Café en grano", stock: "si", desde: "diciembre" }); }
     if (n === 15) { est.vista = "pasar"; est.codigo = "5.1.51"; est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "Café en grano", stock: "si", habia: "mercaderias", monto: "120.000,00" }); }
     if (n === 16) { est.vista = "datos"; est.form = Object.assign(hielo, { habia: "sin-cargar", monto: "" }); }
     if (n === 17) { crearHielo(); est.vista = "detalle"; est.codigo = "5.1.52"; }
@@ -575,11 +583,11 @@
   }
   function preguntaInicial(nombre) {
     var f = est.form, n = esc(nombre || "esto"), varios = variosMeses();
-    return '<div class="cdc-sub">' + preguntaMes() + '<fieldset class="campo"><legend>¿Cuánto había al empezar ' + (varios ? f.desde : "este mes") + '?</legend><div class="opciones">' +
+    return '<div class="cdc-sub">' + preguntaMes() + '<fieldset class="campo"><legend>¿Cuánto había al empezar ' + (varios ? f.desde : "este mes") + '?</legend>' + (varios && f.desde === "diciembre" ? '<p class="ayuda cdc-ayuda-pregunta">Si te quedaba algo de las compras de noviembre, elegí noviembre: se descuenta cuando contás.</p>' : "") + '<div class="opciones">' +
       radio("habia", "nada", f.habia, "No había nada", "Arranca en cero.") +
       radio("habia", "mercaderias", f.habia, "Había, y está en Mercaderías e insumos", "Lo pasamos de ahí a la cuenta nueva.") +
       radio("habia", "sin-cargar", f.habia, "Había, pero nunca se cargó", "Por ahora se resuelve a mano.") + "</div>" + error("habia") + "</fieldset>" +
-      (f.habia === "mercaderias" ? '<div class="campo"><label for="monto">¿Cuánto valía, en pesos?</label><input id="monto" class="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(f.monto) + '"' + invalido("monto") + '>' + error("monto") + '<p class="ayuda">En Mercaderías e insumos había ' + pesos(general().inicial) + " al empezar " + (f.desde === "diciembre" ? "diciembre, sin el conteo de noviembre" : "noviembre") + ". El total no cambia.</p></div>" : "") +
+      (faltaContar() ? '<p class="aviso aviso--alerta" role="alert"><strong>Para pasar stock desde diciembre, primero contá el stock de noviembre.</strong> O elegí noviembre.</p>' : f.habia === "mercaderias" ? '<div class="campo"><label for="monto">¿Cuánto valía, en pesos?</label><input id="monto" class="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(f.monto) + '"' + invalido("monto") + '>' + error("monto") + '<p class="ayuda">En Mercaderías e insumos había ' + pesos(disponible()) + " al empezar " + f.desde + ". El total no cambia.</p></div>" : "") +
       (f.habia === "sin-cargar" ? '<p class="aviso aviso--alerta" role="alert"><strong>Esto todavía no se puede hacer desde acá.</strong> Hablalo con quien lleva la contabilidad: primero hay que cargar lo que había. Después volvés y creás la cuenta.</p>' : "") +
       '<p class="ayuda">Si ' + (varios ? "desde " + f.desde : "este mes") + ' ya cargaste compras de ' + n + " en otra cuenta, también hay que acomodarlas a mano.</p></div>";
   }
@@ -589,7 +597,7 @@
       '<form class="tarjeta cdc-form" data-form="datos" novalidate><div class="campo"><label for="nombre">' + (merc ? "¿Qué comprás?" : "Nombre de la cuenta") + '</label><input id="nombre" type="text" maxlength="100" autocomplete="off" placeholder="' + t.ej + '" value="' + esc(f.nombre) + '"' + invalido("nombre") + ">" + error("nombre") + (merc ? '<p class="ayuda">Para vasos y envases usá Descartables y envases.</p>' : "") + "</div>" +
       (merc ? '<fieldset class="campo"><legend>¿Lleva stock?</legend><div class="opciones">' + radio("stock", "si", f.stock, "Sí, a fin de mes cuento lo que quedó", "El costo del mes es lo que usaste.") + radio("stock", "no", f.stock, "No, se usa enseguida", "Toda la compra va al costo del mes.") + "</div>" + error("stock") + "</fieldset>" +
         (f.stock === "si" ? preguntaInicial(f.nombre) : "") : "") +
-      '<div class="acciones"><button type="submit" class="boton boton--tinta"' + (merc && f.stock === "si" && f.habia === "sin-cargar" ? " disabled" : "") + '>Ver resumen</button><button type="button" class="boton boton--secundario" data-app="plan">Cancelar</button></div></form>');
+      '<div class="acciones"><button type="submit" class="boton boton--tinta"' + (merc && f.stock === "si" && frenado() ? " disabled" : "") + '>Ver resumen</button><button type="button" class="boton boton--secundario" data-app="plan">Cancelar</button></div></form>');
   }
   function validarInicial() {
     var f = est.form;
@@ -597,7 +605,7 @@
     if (f.habia === "mercaderias") {
       var m = leerImporte(f.monto);
       if (m === null || m === 0) f.err.monto = "Escribí cuánto valía. Ej. 10.000,00.";
-      else if (m > general().inicial) f.err.monto = "No puede ser más que lo que había en Mercaderías e insumos.";
+      else if (m > disponible()) f.err.monto = "No puede ser más que lo que había en Mercaderías e insumos.";
     }
   }
   function validarDatos() {
@@ -620,7 +628,7 @@
   function htmlResumen() {
     var f = est.form, t = tipo(f.tipo), nombre = f.nombre.trim(), merc = f.tipo === "mercaderia", conStock = merc && f.stock === "si", cod = siguienteCodigo(t.rubro), rubro = cuenta(t.rubro);
     var lista = conStock
-      ? ["Las compras de " + esc(nombre) + " se cargan siempre en la primera.", textoInicial(f), (variosMeses() ? "Contamos el stock <strong>desde " + f.desde + " 2026</strong>. Al cerrar ese mes te pedimos cuánto quedó y calculamos el costo." : "A fin de mes te pedimos cuánto quedó y calculamos el costo.")]
+      ? ["Las compras de " + esc(nombre) + " se cargan siempre en la primera.", textoInicial(f), (variosMeses() ? "Contamos el stock <strong>desde " + f.desde + " 2026</strong>. A fin de cada mes te pedimos cuánto quedó y calculamos el costo." : "A fin de mes te pedimos cuánto quedó y calculamos el costo.")]
       : merc ? ["Toda la compra va al costo del mes en que la cargás.", "A fin de mes no te pedimos contar nada.", "Si más adelante querés contar lo que queda, lo cambiás desde la cuenta."]
         : ["No lleva stock: el gasto cuenta en el mes en que lo cargás.", "En el Resultado lo vas a ver dentro de " + esc(t.renglon || t.n) + "."];
     return pagina(volver("datos", "Volver a los datos") + cab("Cuenta nueva · Paso 3 de 3", "Revisá antes de crear", conStock ? "Son dos cuentas que trabajan juntas." : "Es una sola cuenta.") +
@@ -664,8 +672,8 @@
     return pagina(volver("detalle", "Volver a la cuenta") + cab("Plan de cuentas · " + c.codigo, "Empezar a llevar stock de " + sinPrefijo(c.nombre), variosMeses() ? "Elegí el mes y decinos cuánto había. Después, a fin de cada mes te vamos a pedir cuánto quedó." : "Desde noviembre 2026, a fin de mes te vamos a pedir cuánto quedó.") +
       '<form class="tarjeta cdc-form" data-form="pasar" novalidate>' + preguntaInicial(sinPrefijo(c.nombre)) +
       '<div class="cdc-resumen"><h2 class="plan-seccion-titulo">Cómo queda</h2><ul class="cdc-par">' + tarjetaCuenta(c.codigo, c.nombre, "Ya existe. Las compras se siguen cargando acá.") + tarjetaCuenta(siguienteCodigo("1.1.06"), "Stock - " + sinPrefijo(c.nombre), "Se crea ahora. Guarda lo que quedó de un mes para el otro.") + "</ul></div>" +
-      '<p class="aviso" role="note"><strong>Los meses cerrados no se tocan.</strong> Las compras que ya cargaste quedan donde están.</p>' +
-      '<div class="acciones"><button type="submit" class="boton boton--tinta"' + (f.habia === "sin-cargar" ? " disabled" : "") + '>Empezar a llevar stock</button><button type="button" class="boton boton--secundario" data-app="detalle">Cancelar</button></div></form>');
+      '<p class="aviso" role="note"><strong>Los meses cerrados no se tocan.</strong> Las compras de los meses cerrados quedan donde están.</p>' +
+      '<div class="acciones"><button type="submit" class="boton boton--tinta"' + (frenado() ? " disabled" : "") + '>Empezar a llevar stock</button><button type="button" class="boton boton--secundario" data-app="detalle">Cancelar</button></div></form>');
   }
 
   // ---------- 8, 10 y 14 · Stock de fin de mes ----------
@@ -782,7 +790,10 @@
     if (t.name === "desde") {
       // Otro mes es otra pregunta: lo que había se responde de nuevo.
       est.form.habia = ""; est.form.monto = ""; est.form.err = {};
-      if (est.vista === "pasar") { est.n = t.value === "diciembre" ? 21 : 15; history.replaceState(null, "", "#" + est.n); }
+    }
+    if (variosMeses() && (est.vista === "pasar" || est.vista === "datos") && est.form.tipo === "mercaderia") {
+      est.n = est.vista === "pasar" ? (est.form.desde === "diciembre" ? 21 : 15) : faltaContar() ? 22 : 19;
+      history.replaceState(null, "", "#" + est.n);
     }
     pintar(t.id);
   });

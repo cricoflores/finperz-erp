@@ -1818,6 +1818,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .cdc-form .campo input.monto { max-inline-size: 14rem; text-align: end; }
 .cdc-form .acciones, .cdc-acciones { margin-block-start: 0; }
 .cdc-form [aria-invalid="true"], .cdc-tabla [aria-invalid="true"] { border-color: var(--negativo); box-shadow: inset 0 0 0 1px var(--negativo); }
+.cdc-ayuda-pregunta { margin-block-end: var(--space-3); }
 .cdc-sub { display: grid; gap: var(--space-4); padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--line); }
 .cdc-resumen { display: grid; gap: var(--space-4); }
 .cdc-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
