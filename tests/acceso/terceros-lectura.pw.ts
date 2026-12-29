@@ -167,7 +167,8 @@ test('490 · Listas: totales, buscador, desactivados y cambio de lado', async ({
   await expect(fila('Kiosco')).toHaveCount(0);
   await desactivados.focus();
   await page.keyboard.press('Enter');
-  await expect(desactivados).toHaveAttribute('aria-pressed', 'true');
+  await expect(desactivados).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ocultar desactivados (1)' })).toBeFocused();
   await expect(fila('Kiosco')).toContainText('Desactivado');
   await expect(resumen).toContainText('4 clientes');
   await fila('Kiosco').click();

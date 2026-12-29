@@ -23,8 +23,8 @@ export function ListaDeTerceros({ lista, negocio, esDueno }: { lista: ListaTerce
     p.nombre, p.contacto, p.cuenta_compra_habitual_nombre, p.cuit, p.cuit && formatearCuit(p.cuit),
   ].filter(Boolean).join(' ')).includes(buscado));
   const verDesactivados = (
-    <button type="button" className="boton boton--secundario boton--chico" aria-pressed={conInactivos} onClick={() => setConInactivos(!conInactivos)}>
-      Ver desactivados ({inactivos})
+    <button type="button" className="boton boton--secundario boton--chico" onClick={() => setConInactivos(!conInactivos)}>
+      {conInactivos ? 'Ocultar' : 'Ver'} desactivados ({inactivos})
     </button>
   );
   return (

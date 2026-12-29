@@ -15,15 +15,15 @@ const fichas = (libro: string) => conPostgres((bd) => bd<{ nombre: string; activ
   where t.libro_id = ${libro} order by t.nombre`);
 
 /** El pedido llega y se guarda, pero la respuesta se pierde en el camino. */
-async function perderRespuesta(page: Page, hacer: () => Promise<void>) {
-  await page.route('**/nuevo?*', async (ruta) => {
+async function perderRespuesta(page: Page, hacer: () => Promise<void>, donde = '**/nuevo?*') {
+  await page.route(donde, async (ruta) => {
     if (ruta.request().method() !== 'POST') return ruta.continue();
     await ruta.fetch({ maxRedirects: 0 });
     await ruta.abort();
   });
   await hacer();
   await expect(error(page)).toHaveText('No pudimos guardar el cambio. Probá de nuevo.');
-  await page.unroute('**/nuevo?*');
+  await page.unroute(donde);
 }
 
 async function alineados(page: Page, a: string, b: string) {
@@ -94,7 +94,7 @@ test('491 · Alta de cliente: errores en línea, vista previa, una sola ficha y 
   await cuit.fill('30712345671');
   await page.getByLabel('Contacto (opcional)').fill('Ana Ejemplo');
   await guardar.click();
-  await expect(error(page)).toHaveText('Ya existe un cliente con ese nombre en este libro.');
+  await expect(error(page)).toHaveText('Ya existe un cliente con ese nombre en este libro. Si está desactivado, reactivalo desde “Ver desactivados”.');
   await expect(nombre).toHaveValue(' COWORKING ejemplo ');
   await expect(cuit).toHaveValue('30-71234567-1');
   await expect(page.getByLabel('Contacto (opcional)')).toHaveValue('Ana Ejemplo');
@@ -137,6 +137,12 @@ test('491 · Alta de proveedor: solo egresos activos en pesos, con cuenta habitu
   expect(await plano(previa.locator('.terceros-cuenta'))).toBe('2.1.01.01 · ProveedoresSubcuenta nueva: Tostadero Ejemplo');
   await alineados(page, '#tercero-cuit', '#tercero-habitual');
   await habitual.selectOption(c['5.1.01']);
+  const elegida = page.getByText('Elegiste: Costo de mercadería vendida (5.1.01)', { exact: true });
+  await expect(elegida).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(elegida, 'A 390 px la cuenta elegida se lee entera.').toBeVisible();
+  expect(await elegida.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await revisarPantalla(page, '.terceros', 'estado-9-alta-proveedor', info);
   await guardar.click();
   await expect(page.getByRole('heading', { name: 'Tostadero Ejemplo', level: 1 })).toBeVisible();
@@ -218,10 +224,14 @@ test('491 · Desactivar y reactivar: solo en cero, con confirmación, y la lista
   await expect(page.getByRole('link', { name: 'Cargar el primer cliente' }), 'Con desactivados no se invita a cargar «el primero».').toHaveCount(0);
   await revisarPantalla(page, '.terceros', 'clientes-solo-desactivados', info);
   await page.locator('.terceros-vacio').getByRole('button', { name: 'Ver desactivados (1)' }).click();
-  await expect(page.getByRole('button', { name: 'Ver desactivados (1)' })).toHaveCount(1);
+  const ocultar = page.getByRole('button', { name: 'Ocultar desactivados (1)' });
+  await expect(ocultar).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Ver desactivados (1)' })).toHaveCount(0);
   const fila = page.getByRole('link', { name: /Academia Ejemplo/ });
   await expect(fila).toContainText('Desactivado');
   await revisarPantalla(page, '.terceros', 'clientes-solo-desactivados-abiertos', info);
+  await ocultar.click();
+  await expect(fila).toHaveCount(0);
 
   await page.goto(`/plan-de-cuentas?libro=${libro}`);
   await page.getByLabel('Ver desactivadas', { exact: true }).check();
@@ -298,10 +308,19 @@ test('491 · Cuenta general con saldo: avisa antes de guardar y el motor rechaza
   await expect(aviso.getByRole('link', { name: 'Ver la cuenta en el Libro mayor' })).toHaveAttribute('href', `/mayor?libro=${libro}&cuenta=${c['1.1.03.01']}`);
   await page.getByLabel('Nombre', { exact: true }).fill('Coworking Ejemplo');
   await page.getByRole('button', { name: 'Guardar cliente' }).click();
-  await expect(error(page)).toContainText('saldo');
+  await expect(error(page)).toHaveText('No se guardó. Primero hay que repartir por persona el saldo de la cuenta general (1.1.03.01). Todavía no se puede hacer desde la app.');
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Coworking Ejemplo');
   expect(await fichas(libro)).toHaveLength(0);
   await revisarPantalla(page, '.terceros', 'alta-cuenta-general-con-saldo', info);
+
+  await asiento('2026-11-03', 'Compras a cuenta inventadas', c['5.1.01'], c['2.1.01.01'], '5000,00');
+  await page.goto(`/proveedores/nuevo?libro=${libro}`);
+  await page.getByLabel('Nombre', { exact: true }).fill('Tostadero Ejemplo');
+  await page.getByRole('button', { name: 'Guardar proveedor' }).click();
+  await expect(error(page)).toHaveText('No se guardó. Primero hay que repartir por persona el saldo de la cuenta general (2.1.01.01). Todavía no se puede hacer desde la app.');
+  await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Tostadero Ejemplo');
+  expect(await fichas(libro)).toHaveLength(0);
+  await revisarPantalla(page, '.terceros', 'alta-proveedor-cuenta-general-con-saldo', info);
 });
 
 test('491 · Base sin actualizar: el alta avisa y las acciones no tapan otros errores', async ({ page }, info) => {
@@ -327,7 +346,7 @@ test('491 · Base sin actualizar: el alta avisa y las acciones no tapan otros er
     const falta = 'Todavía falta actualizar la base de datos para guardar este cambio.';
     await guardar.click();
     await expect(error(page)).toHaveText(falta);
-    for (const [codigo, mensaje] of [['22023', falta], ['53300', 'No pudimos guardar el cambio. Probá de nuevo.'], ['42501', 'No tenés permiso para esta operación.']]) {
+    for (const [codigo, mensaje] of [['22023', falta], ['FZ409', 'Falla inventada'], ['53300', 'No pudimos guardar el cambio. Probá de nuevo.'], ['42501', 'No tenés permiso para esta operación.']]) {
       await conPostgres((bd) => bd.unsafe(`create or replace function finperz_privado.crear_tercero(p_datos jsonb) returns jsonb language plpgsql as
         $$ begin raise sqlstate '${codigo}' using message = 'Falla inventada'; end $$;
         grant execute on function finperz_privado.crear_tercero(jsonb) to authenticated`));
@@ -341,4 +360,42 @@ test('491 · Base sin actualizar: el alta avisa y las acciones no tapan otros er
   }
   await guardar.click();
   await expect(page.getByRole('heading', { name: 'Coworking Ejemplo', level: 1 })).toBeVisible();
+});
+
+test('491 · Estado de la ficha: base sin actualizar y corte de red al desactivar y reactivar', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const { libro, alta } = await prepararNegocio(page);
+  const { id } = await alta('cliente', 'Academia Ejemplo');
+  const desactivar = page.getByRole('button', { name: 'Desactivar cliente' });
+  const confirmar = page.getByRole('button', { name: 'Sí, desactivar' });
+  const reactivar = page.getByRole('button', { name: 'Reactivar cliente' });
+  const activa = async () => (await fichas(libro))[0].activa;
+  await page.goto(`/clientes/${id}?libro=${libro}`);
+  await desactivar.click();
+  for (const [comando, boton, antes, despues] of [['desactivar_tercero', confirmar, true, reactivar], ['reactivar_tercero', reactivar, false, desactivar]] as const) {
+    await conPostgres((bd) => bd.unsafe(`alter function finperz_privado.${comando}(jsonb) rename to ${comando}_ausente`));
+    try {
+      await boton.click();
+      await expect(error(page), comando).toHaveText('Todavía falta actualizar la base de datos para guardar este cambio.');
+      await revisarPantalla(page, '.terceros', `estado-13-${comando.split('_')[0]}-sin-actualizar`, info);
+    } finally {
+      await conPostgres((bd) => bd.unsafe(`alter function finperz_privado.${comando}_ausente(jsonb) rename to ${comando}`));
+    }
+    expect(await activa()).toBe(antes);
+
+    // Sin red el pedido no llega: nada cambia y el botón sigue ahí.
+    await page.route(`**/clientes/${id}?*`, (ruta) => ruta.request().method() === 'POST' ? ruta.abort() : ruta.continue());
+    await boton.click();
+    await expect(error(page), comando).toHaveText('No pudimos guardar el cambio. Probá de nuevo.');
+    await page.unroute(`**/clientes/${id}?*`);
+    expect(await activa()).toBe(antes);
+
+    // El pedido llega y se pierde la respuesta: reintentar lo mismo termina bien.
+    await perderRespuesta(page, () => boton.click(), `**/clientes/${id}?*`);
+    expect(await activa()).toBe(!antes);
+    await boton.click();
+    await expect(despues, 'Reintentar lo mismo no da un falso rechazo.').toBeFocused();
+    await expect(error(page)).toHaveCount(0);
+    expect(await activa()).toBe(!antes);
+  }
 });

@@ -30,6 +30,9 @@
 .terceros-par { display: grid; grid-template: auto auto auto / repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
 .terceros-par .campo { grid-row: span 3; grid-template-rows: subgrid; }
 .terceros-par label { align-self: end; }
+/* En el teléfono el selector no llega a mostrar la cuenta entera: se lee completa debajo. */
+.terceros-alta select { text-overflow: ellipsis; }
+.terceros-elegida { display: none; }
 .terceros-previa { overflow-wrap: anywhere; }
 .terceros-previa .terceros-marca { margin: 0 6px 6px 0; }
 .terceros-cuenta { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); }
@@ -55,6 +58,7 @@ a.terceros-fila:hover { background: var(--piedra); }
   .terceros-inicio { padding: var(--space-4); }
   .terceros-alta, .terceros-par { grid-template: none / minmax(0, 1fr); }
   .terceros-par { gap: var(--space-4); }
+  .terceros-elegida { display: block; overflow-wrap: anywhere; }
   .terceros-par .campo { grid-row: auto; grid-template-rows: none; }
   .terceros-fila { grid-template-columns: minmax(0, 1fr) auto; }
   .terceros-fila.etiqueta { display: none; }

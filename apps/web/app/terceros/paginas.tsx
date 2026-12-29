@@ -64,7 +64,7 @@ export function PaginaAlta({ rol, searchParams }: { rol: Rol; searchParams: Busq
     // Lo que se puede comprar sin pagar: egresos activos, en pesos e imputables. El stock es activo y queda afuera.
     const habituales = cuentas.filter((c) => c.tipo === 'egreso' && c.moneda === 'ARS' && c.imputable && c.activa)
       .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }));
-    return <AltaDeTercero key={rol} rol={rol} libro={libro.libroId} general={lista.cuenta_general} cuentas={habituales} />;
+    return <AltaDeTercero key={`${rol}:${libro.libroId}`} rol={rol} libro={libro.libroId} general={lista.cuenta_general} cuentas={habituales} />;
   });
 }
 

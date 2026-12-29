@@ -25,6 +25,7 @@ export function AltaDeTercero({ rol, libro, general, cuentas }: {
   const formulario = useRef<HTMLFormElement>(null);
   const nombre = f.nombre.trim();
   const sinNombre = intento && !nombre;
+  const elegida = cuentas.find((c) => c.id === f.habitual);
 
   // Otro dato es otro pedido: la clave se repite solo si se reintenta lo mismo.
   const cambiar = (dato: Partial<typeof f>) => { setF((antes) => ({ ...antes, ...dato })); setError(''); setClave(crypto.randomUUID()); };
@@ -87,6 +88,7 @@ export function AltaDeTercero({ rol, libro, general, cuentas }: {
                   <option value="">Elegir después</option>
                   {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre} ({c.codigo})</option>)}
                 </select>
+                {elegida && <p className="ayuda terceros-elegida">Elegiste: {elegida.nombre} ({elegida.codigo})</p>}
               </div>
             )}
           </div>
