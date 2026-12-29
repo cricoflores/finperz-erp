@@ -338,6 +338,10 @@ test('Confirmación de Google: un código incorrecto no la gasta', async () => {
   await volverConfirmada(gala, deGala, deGoogle);
   expect(await confirmarReinicioAccion(pedido(gala, deGala, { codigo: gala.sesion.codigoIncorrecto() }))).toEqual(codigoMal);
   expect(tarro.has(COOKIE)).toBe(true);
+  // Con un código válido, la misma confirmación llega al motor. El corte evita reiniciar la empresa.
+  reinicio.mockRejectedValueOnce(new Error('corte inventado'));
+  expect(await confirmarReinicioAccion(pedido(gala, deGala))).toMatchObject({ incierto: true });
+  expect(reinicio).toHaveBeenCalledTimes(1);
 });
 
 test('Confirmación de Google: sirve para repetir tras un corte, y al terminar cierra la sesión pasajera', async () => {
