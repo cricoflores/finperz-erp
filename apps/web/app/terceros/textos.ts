@@ -9,6 +9,8 @@ export const textos = {
     ruta: '/clientes', plural: 'clientes', titulo: 'Clientes', singular: 'cliente', bajada: 'Lo que te deben tus clientes.', total: 'Te deben',
     ficha: 'Te debe', inicio: 'Lo que te deben', buscar: 'Nombre o contacto', dato: 'Contacto', aFavor: 'a favor de clientes', favorDe: 'del cliente',
     favorSaldo: 'A favor del cliente', deuda: 'con deuda', cero: 'No te debe nada.', vacio: 'Acá vas a ver cuánto te debe cada uno y desde cuándo.',
+    primero: 'Cuando cargues el primero, su cuenta corriente se crea sola en el plan. Vos solo ponés el nombre: el resto lo ordena finperz.',
+    ejemplo: 'Ej.: Coworking Ejemplo', previa: 'Cuando registres una venta a cuenta o un cobro,',
     contado: 'Las ventas cobradas en el momento no aparecen acá.', movimientos: 'Ventas a cuenta y cobros',
     calculo: 'El saldo se calcula solo: cada venta a cuenta suma y cada cobro resta.',
     suma: ['Venta a cuenta', 'Sube lo que te debe. Se registra cuando ocurre, una sola vez en Ventas.'],
@@ -20,6 +22,8 @@ export const textos = {
     ruta: '/proveedores', plural: 'proveedores', titulo: 'Proveedores', singular: 'proveedor', bajada: 'Lo que les debés a tus proveedores.', total: 'Les debés',
     ficha: 'Le debés', inicio: 'Lo que les debés', buscar: 'Nombre, CUIT o qué le comprás', dato: 'Qué le comprás', aFavor: 'a favor nuestro', favorDe: 'nuestro',
     favorSaldo: 'A favor nuestro', deuda: 'por pagar', cero: 'No le debés nada.', vacio: 'Acá vas a ver cuánto le debés a cada uno y desde cuándo.',
+    primero: 'Cargá el primero y su cuenta corriente se crea sola en el plan. Después, cada compra o pago se ordena en su ficha.',
+    ejemplo: 'Ej.: Tostadero Ejemplo', previa: 'Cuando registres una compra, un servicio facturado sin pagar o un pago,',
     contado: 'Las compras pagadas en el momento no aparecen acá.', movimientos: 'Compras, servicios y pagos',
     calculo: 'El saldo se calcula solo: cada compra o servicio sin pagar suma y cada pago resta.',
     suma: ['Compra o servicio sin pagar', 'Sube lo que le debés. Se registra cuando ocurre, una sola vez en Compras o en el gasto.'],
@@ -34,6 +38,8 @@ export const absoluto = (centavos: string) => formatearCentavos(centavos.replace
 export const fechaCorta = (fecha: string) => fecha.split('-').reverse().join('/');
 export const enlaceTercero = (rol: Rol, libro: string, id?: string) =>
   `${textos[rol].ruta}${id ? `/${id}` : ''}?libro=${encodeURIComponent(libro)}`;
+
+export const enlaceAlta = (rol: Rol, libro: string) => enlaceTercero(rol, libro, 'nuevo');
 
 /** Nunca un negativo suelto: el saldo a favor se dice en palabras. */
 export function saldoCorrido(rol: Rol, centavos: string, sentido: SentidoSaldoTercero): string {

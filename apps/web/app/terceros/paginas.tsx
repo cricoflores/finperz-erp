@@ -1,4 +1,4 @@
-import { consultarTercero, ErrorOperacion, esErrorObjetoFaltanteDb, listarTerceros, type ActorOperacion } from '@finperz/motor';
+import { consultarTercero, ErrorOperacion, esErrorObjetoFaltanteDb, listarCuentas, listarTerceros, type ActorOperacion } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -7,6 +7,7 @@ import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo, type LibroActivo } from '../libro-actual';
+import { AltaDeTercero } from './alta';
 import { FichaDeTercero } from './ficha';
 import { ListaDeTerceros } from './lista';
 import { enlaceTercero, textos, type Rol } from './textos';
@@ -47,7 +48,24 @@ async function conLibro(searchParams: Busqueda, contenido: (persona: ActorOperac
 
 export function PaginaLista({ rol, searchParams }: { rol: Rol; searchParams: Busqueda }) {
   return conLibro(searchParams, async (persona, libro) =>
-    <ListaDeTerceros key={rol} lista={await listarTerceros(persona, libro.libroId, rol)} negocio={libro.negocio} />);
+    <ListaDeTerceros key={rol} lista={await listarTerceros(persona, libro.libroId, rol)} negocio={libro.negocio} esDueno={libro.esDueno} />);
+}
+
+export function PaginaAlta({ rol, searchParams }: { rol: Rol; searchParams: Busqueda }) {
+  return conLibro(searchParams, async (persona, libro) => {
+    const { plural } = textos[rol];
+    if (!libro.esDueno) {
+      return <Aviso titulo="Solo lectura" texto={`Solo la persona dueña del negocio puede cargar ${plural}. Vos podés consultarlos.`}
+        ruta={enlaceTercero(rol, libro.libroId)} enlace={`Volver a ${plural}`} />;
+    }
+    const [lista, cuentas] = await Promise.all([
+      listarTerceros(persona, libro.libroId, rol), rol === 'proveedor' ? listarCuentas(persona, libro.libroId) : [],
+    ]);
+    // Lo que se puede comprar sin pagar: egresos activos, en pesos e imputables. El stock es activo y queda afuera.
+    const habituales = cuentas.filter((c) => c.tipo === 'egreso' && c.moneda === 'ARS' && c.imputable && c.activa)
+      .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }));
+    return <AltaDeTercero key={rol} rol={rol} libro={libro.libroId} general={lista.cuenta_general} cuentas={habituales} />;
+  });
 }
 
 export function PaginaFicha({ rol, params, searchParams }: { rol: Rol; params: Promise<{ id: string }>; searchParams: Busqueda }) {
@@ -62,6 +80,6 @@ export function PaginaFicha({ rol, params, searchParams }: { rol: Rol; params: P
         ruta={enlaceTercero(rol, libro.libroId)} enlace={`Volver a ${textos[rol].plural}`} />;
     }
     if (ficha.rol !== rol) redirect(enlaceTercero(ficha.rol, libro.libroId, id));
-    return <FichaDeTercero ficha={ficha} />;
+    return <FichaDeTercero ficha={ficha} esDueno={libro.esDueno} />;
   });
 }

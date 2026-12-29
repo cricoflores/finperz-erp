@@ -5,49 +5,57 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { formatearCuit } from '../empezar/cuit';
-import { absoluto, conteoActivos, desdeEnLista, enlaceTercero, sinRepartir, textos } from './textos';
+import { AvisoCuentaGeneral } from './aviso-general';
+import { absoluto, conteoActivos, desdeEnLista, enlaceAlta, enlaceTercero, textos } from './textos';
 
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function ListaDeTerceros({ lista, negocio }: { lista: ListaTerceros; negocio: string }) {
+export function ListaDeTerceros({ lista, negocio, esDueno }: { lista: ListaTerceros; negocio: string; esDueno: boolean }) {
   const { rol, libro_id: libro, personas, activos } = lista;
   const t = textos[rol];
   const otro = rol === 'cliente' ? 'proveedor' : 'cliente';
   const [busqueda, setBusqueda] = useState('');
   const [conInactivos, setConInactivos] = useState(false);
-  const general = sinRepartir(rol, lista.cuenta_general);
   const inactivos = personas.length - activos.total;
   const visibles = personas.filter((p) => p.activa || conInactivos);
   const buscado = normalizar(busqueda.trim());
   const filas = visibles.filter((p) => normalizar([
     p.nombre, p.contacto, p.cuenta_compra_habitual_nombre, p.cuit, p.cuit && formatearCuit(p.cuit),
   ].filter(Boolean).join(' ')).includes(buscado));
+  const verDesactivados = (
+    <button type="button" className="boton boton--secundario boton--chico" aria-pressed={conInactivos} onClick={() => setConInactivos(!conInactivos)}>
+      Ver desactivados ({inactivos})
+    </button>
+  );
   return (
     <div className="terceros">
-      <header>
-        <p className="etiqueta">/ {t.titulo} · {negocio} :</p>
-        <h1 className="titulo">{t.titulo}</h1>
-        <p className="ayuda">{t.bajada}</p>
+      <header className="terceros-cabecera">
+        <div>
+          <p className="etiqueta">/ {t.titulo} · {negocio} :</p>
+          <h1 className="titulo">{t.titulo}</h1>
+          <p className="ayuda">{t.bajada}</p>
+        </div>
+        {esDueno && <Link className="boton boton--tinta" href={enlaceAlta(rol, libro)}>Nuevo {t.singular}</Link>}
       </header>
       <nav className="terceros-lados" aria-label="Clientes y proveedores">
         {(['cliente', 'proveedor'] as const).map((lado) => (
           <Link key={lado} href={enlaceTercero(lado, libro)} aria-current={lado === rol ? 'page' : undefined}>{textos[lado].titulo}</Link>
         ))}
       </nav>
-      {general && (
-        <div className="aviso" role="note">
-          <p>
-            Hay {general.importe} en la cuenta general{general.contrario ? '' : ` de ${t.plural}`} (<code>{general.codigo}</code>) sin repartir por persona.{' '}
-            {general.contrario ? 'No' : 'Ese monto no'} suma en «{t.total}». Para cargar {t.plural}, primero hay que repartirlo entre ellos.
-          </p>
-          <Link className="enlace terceros-enlace" href={`/mayor?${new URLSearchParams({ libro, cuenta: general.id })}`}>Ver la cuenta en el Libro mayor</Link>
-        </div>
-      )}
+      <AvisoCuentaGeneral rol={rol} libro={libro} cuenta={lista.cuenta_general} />
       {activos.total === 0 ? (
         <section className="tarjeta terceros-vacio">
-          <h2>Todavía no hay {t.plural}.</h2>
-          <p className="ayuda">{t.vacio}</p>
-          <Link className="boton boton--secundario boton--chico" href={enlaceTercero(otro, libro)}>Ver {textos[otro].plural}</Link>
+          <h2>{inactivos > 0 ? `No hay ${t.plural} activos.` : `Todavía no hay ${t.plural}.`}</h2>
+          <p className="ayuda">
+            {inactivos > 0
+              ? `${inactivos === 1 ? `Hay 1 ${t.singular} desactivado` : `Hay ${inactivos} ${t.plural} desactivados`}, con su historia guardada.`
+              : esDueno ? t.primero : t.vacio}
+          </p>
+          <div className="terceros-botones">
+            {inactivos > 0 ? verDesactivados
+              : esDueno && <Link className="boton boton--tinta boton--chico" href={enlaceAlta(rol, libro)}>Cargar el primer {t.singular}</Link>}
+            <Link className="boton boton--secundario boton--chico" href={enlaceTercero(otro, libro)}>Ver {textos[otro].plural}</Link>
+          </div>
         </section>
       ) : (
         <section className="tarjeta terceros-resumen" aria-label="Resumen">
@@ -61,19 +69,13 @@ export function ListaDeTerceros({ lista, negocio }: { lista: ListaTerceros; nego
           </div>
         </section>
       )}
-      {(visibles.length > 0 || inactivos > 0) && (
+      {visibles.length > 0 && (
         <div className="terceros-herramientas">
-          {visibles.length > 0 && (
-            <div className="campo">
-              <label htmlFor="buscar-tercero">Buscar {t.singular}</label>
-              <input id="buscar-tercero" type="search" autoComplete="off" placeholder={t.buscar} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-            </div>
-          )}
-          {inactivos > 0 && (
-            <button type="button" className="boton boton--secundario boton--chico" aria-pressed={conInactivos} onClick={() => setConInactivos(!conInactivos)}>
-              Ver desactivados ({inactivos})
-            </button>
-          )}
+          <div className="campo">
+            <label htmlFor="buscar-tercero">Buscar {t.singular}</label>
+            <input id="buscar-tercero" type="search" autoComplete="off" placeholder={t.buscar} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          </div>
+          {activos.total > 0 && inactivos > 0 && verDesactivados}
         </div>
       )}
       {visibles.length > 0 && (

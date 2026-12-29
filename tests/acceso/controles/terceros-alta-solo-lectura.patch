@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/terceros/paginas.tsx b/apps/web/app/terceros/paginas.tsx
+--- a/apps/web/app/terceros/paginas.tsx
++++ b/apps/web/app/terceros/paginas.tsx
+@@ -54,7 +54,7 @@ export function PaginaLista({ rol, searchParams }: { rol: Rol; searchParams: Bus
+ export function PaginaAlta({ rol, searchParams }: { rol: Rol; searchParams: Busqueda }) {
+   return conLibro(searchParams, async (persona, libro) => {
+     const { plural } = textos[rol];
+-    if (!libro.esDueno) {
++    if (false) {
+       return <Aviso titulo="Solo lectura" texto={`Solo la persona dueña del negocio puede cargar ${plural}. Vos podés consultarlos.`}
+         ruta={enlaceTercero(rol, libro.libroId)} enlace={`Volver a ${plural}`} />;
+     }

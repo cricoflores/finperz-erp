@@ -179,4 +179,7 @@ probar_control terceros-degradacion-amplia '490 · Base sin actualizar' 'Un erro
 probar_control terceros-netea-favor '490 · Listas' 'El saldo a favor no se resta de «Te deben».'
 probar_control terceros-reparto-como-debe '490 · Cuenta general sin repartir' 'Después de un reparto la lista dice «Repartido», no «Debe desde».'
 probar_control terceros-signo-proveedor '490 · Fichas' 'En proveedores la compra suma y el pago resta.'
+probar_control terceros-alta-solo-lectura '491 · Profesional de solo lectura' 'Sin ser la persona dueña no hay formulario de alta.'
+probar_control terceros-selector-cuenta-inactiva '491 · Alta de proveedor' 'Una cuenta desactivada no se ofrece.'
+probar_control terceros-desactivar-con-saldo '491 · Desactivar y reactivar' 'Con saldo no se ofrece desactivar.'
 comprobar_arbol_limpio
