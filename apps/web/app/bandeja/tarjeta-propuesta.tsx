@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {
   BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type AlResolver, type Cuenta, type PersonaBandeja,
 } from './formulario';
-import { fechaNum, rutaDia } from './fudo-textos';
+import { fechaNum, rutaDia, textoFaltaRevisarPropina } from './fudo-textos';
 
 export type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
 
@@ -106,6 +106,9 @@ export function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeRes
   const origen = propuesta.formato === 'propuesta_ia' ? 'Asistente (MCP)'
     : propuesta.formato.startsWith('fudo_') ? 'Fudo' : propuesta.operacion_mp ? 'Mercado Pago' : 'Importación';
   const descripcion = propuesta.proveedor ?? (propuesta.comentario && propuesta.fudo_tipo === 'gasto' ? 'Gasto de Fudo' : propuesta.concepto);
+  const faltaRevisarPropina = propinaFrena && propinasActivadas && !propuesta.propina_fudo_revisada
+    && (propuesta.fudo_tipo === 'venta' || propuesta.fudo_tipo === 'anulacion');
+  const textoPropina = textoFaltaRevisarPropina(propuesta.fudo_propina_centavos);
   return (
     <article className="tarjeta bandeja-renglon" aria-labelledby={titulo}>
       <div className="bandeja-cabecera">
@@ -127,7 +130,7 @@ export function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeRes
             <strong>{propuesta.contrapartida_codigo} {propuesta.contrapartida_nombre}</strong>
             {' · Contra '}{propuesta.cuenta_origen_codigo} {propuesta.cuenta_origen_nombre}
           </>
-        ) : 'Sin cuenta propuesta'}
+        ) : faltaRevisarPropina ? textoPropina : 'Sin cuenta propuesta'}
       </p>
       {propuesta.estado === 'confirmada'
         ? <p className="ayuda">Confirmada</p>

@@ -25,10 +25,6 @@ export default async function Bienvenida() {
             Te hacemos unas preguntas cortas. Con eso dejamos listo tu libro, dibujamos por dónde entra tu plata y abrimos el
             primer mes. Te lleva menos de media hora y podés cambiar todo después.
           </p>
-          <p className="foto-nota">
-            Foto B&amp;N surrealista · placeholder. Encuadre horizontal, sujeto a la derecha y vacío a la izquierda para el título.
-            Falta una imagen propia o con licencia libre.
-          </p>
         </section>
         <ol className="momentos">
           {momentos.map((momento) => (

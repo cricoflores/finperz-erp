@@ -272,7 +272,7 @@ test('M4 (#245) · menú filtrado, grupos vacíos, persistencia, mismo menú par
   await expect(menu.getByRole('button', { name: 'Mis productos', exact: true })).toHaveCount(0);
   await expect(menu.getByRole('heading', { name: 'CONECTORES' })).toHaveCount(0);
   await expect(menu.getByText('Inteligencia artificial', { exact: true })).toHaveCount(0);
-  await expect(menu.getByText('Todavía sin conexiones automáticas · llega en R2', { exact: true })).toHaveCount(0);
+  await expect(menu.getByText('Todavía sin conexiones automáticas · próximamente', { exact: true })).toHaveCount(0);
 
   await page.reload();
   await expect(menu.getByRole('link', { name: /Personalizar menú/ })).toContainText('4 ocultos');

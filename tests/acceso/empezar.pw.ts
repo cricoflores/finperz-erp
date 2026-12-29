@@ -61,7 +61,9 @@ test('0 · Bienvenida: un usuario nuevo llega al recorrido, con un solo botón f
   await expect(page).toHaveURL('/empezar');
   await expect(page.getByRole('heading', { name: 'Armemos tu finperz.' })).toBeVisible();
   await expect(page.getByText(/menos de media hora/)).toBeVisible();
-  await expect(page.getByText(/Foto B&N surrealista · placeholder/)).toBeVisible();
+  await expect(page.getByText(/Foto B&N surrealista · placeholder/)).toHaveCount(0);
+  await expect(page.getByText(/PLACEHOLDER/)).toHaveCount(0);
+  await expect(page.locator('.foto-nota')).toHaveCount(0);
   await expect(page.locator('.boton--fuego')).toHaveCount(1);
   await page.screenshot({ path: informacion.outputPath('bienvenida-claro.png'), animations: 'disabled', fullPage: true });
 
@@ -70,12 +72,12 @@ test('0 · Bienvenida: un usuario nuevo llega al recorrido, con un solo botón f
   await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 15, 14)');
   await page.screenshot({ path: informacion.outputPath('bienvenida-oscuro.png'), animations: 'disabled', fullPage: true });
-  for (const selector of ['.bajada', '.foto-nota', '.momentos p', '.boton--fuego']) {
+  for (const selector of ['.bajada', '.momentos p', '.boton--fuego']) {
     const { texto, fondo } = await contrasteDe(page, selector);
     expect(contraste(texto, fondo), selector + ' en oscuro').toBeGreaterThanOrEqual(4.5);
   }
   await page.getByRole('button', { name: 'Cambiar a modo claro' }).click();
-  for (const selector of ['.bajada', '.foto-nota', '.momentos p', '.boton--fuego']) {
+  for (const selector of ['.bajada', '.momentos p', '.boton--fuego']) {
     const { texto, fondo } = await contrasteDe(page, selector);
     expect(contraste(texto, fondo), selector + ' en claro').toBeGreaterThanOrEqual(4.5);
   }

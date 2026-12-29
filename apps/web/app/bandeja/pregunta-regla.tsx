@@ -27,6 +27,7 @@ type Paso =
 const VISIBLES = 4;
 const Contexto = createContext<{
   preguntar: (ensenada: Ensenada) => void; aplicada: (GrupoAplicado & { cantidad: number }) | null; alFaltar: () => void; avisar: (contenido: ReactNode, alerta?: boolean) => void;
+  limpiarAviso: () => void;
 } | null>(null);
 export function usePreguntaRegla() {
   const contexto = useContext(Contexto);
@@ -57,6 +58,7 @@ export function PreguntaRegla({ children }: { children: ReactNode }) {
     setPaso(nueva.pendientes.vista.cantidad > 0 ? { tipo: 'pregunta', cambio: cambio !== null } : { tipo: 'sin_coincidencias', mensaje: cambio });
   };
   const avisar = (contenido: ReactNode, alerta = false) => { setAplicada(null); setPaso({ tipo: 'grupo', contenido, alerta }); };
+  const limpiarAviso = () => setPaso((actual) => (actual?.tipo === 'grupo' ? null : actual));
   const aplicar = async () => {
     if (!ensenada || enCurso.current) return;
     enCurso.current = true; setOcupado(true);
@@ -77,7 +79,7 @@ export function PreguntaRegla({ children }: { children: ReactNode }) {
   const falla = paso?.tipo === 'error' || paso?.tipo === 'sin_respuesta';
 
   return (
-    <Contexto value={{ preguntar: mostrar, aplicada, alFaltar: () => setSueltos(true), avisar }}>
+    <Contexto value={{ preguntar: mostrar, aplicada, alFaltar: () => setSueltos(true), avisar, limpiarAviso }}>
       <div ref={foco} tabIndex={-1} className="regla-pregunta" role={paso ? 'region' : undefined} aria-label={paso ? 'Regla y pendientes' : undefined}>
         {paso?.tipo === 'grupo' && <div className={`aviso${paso.alerta ? ' aviso--alerta' : ' confirmacion-ok'}`} role={paso.alerta ? 'alert' : 'status'}>{paso.contenido}</div>}
         {paso && ensenada && paso.tipo !== 'grupo' && !falla && !(pregunta && paso.cambio) && (

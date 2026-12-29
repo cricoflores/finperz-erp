@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  aceptaBancoDestino, previsualizarMapaCobro, type CaminoCobro, type CuentaPlanMapa,
+  aceptaBancoDestino, controlYaFunciona, previsualizarMapaCobro, type CaminoCobro, type CuentaPlanMapa,
   type CuentaUsoMixtoMapa,
 } from '@finperz/motor/mapa-cobro';
 import Link from 'next/link';
@@ -24,13 +24,13 @@ const FLECHA: [string, string][] = [
   ['Neto', 'acreditación'], ['Todos los movimientos', '¿negocio o personal?'],
 ];
 const etiquetaDeFlecha = (titulo: string) => FLECHA.find(([prefijo]) => titulo.startsWith(prefijo))?.[1] ?? 'control';
-const cuandoDeControl = (canal: string, indice: number, recorrido: 'R1' | 'R2') => {
+const cuandoDeControl = (canal: string, indice: number, funciona: boolean) => {
   const fuente = canal === 'efectivo' ? (indice === 0 ? 'caja' : 'bancos')
     : canal === 'mercado_pago' ? (indice < 2 ? 'billeteras' : 'bancos')
       : canal.startsWith('uso_mixto_') ? 'bancos y tarjetas'
         : ['pedidosya', 'rappi', 'uber_eats', 'mercado_pago_delivery'].includes(canal) ? 'liquidación a mano o CSV'
           : 'bancos';
-  return `Desde ${recorrido} · ${fuente}`;
+  return funciona ? fuente : `Próximamente · ${fuente}`;
 };
 function destinosIniciales(caminos: CaminoCobro[], bancos: string[]) {
   const inicial: Record<string, string> = {};
@@ -65,7 +65,7 @@ export function FormularioMapa({
   const numerados = caminos.map((camino) => ({ ...camino, filas: camino.nodos.map((nodo, indice) => ({
     nodo, flecha: camino.flechas[indice] ? {
       ...camino.flechas[indice], numero: ++numero,
-      cuando: cuandoDeControl(camino.canal, indice, camino.flechas[indice].recorrido),
+      cuando: cuandoDeControl(camino.canal, indice, controlYaFunciona(camino.flechas[indice])),
     } : null,
   })) }));
   const controles = numerados.flatMap((camino) => camino.filas.flatMap(({ flecha }) => (flecha ? [flecha] : [])));

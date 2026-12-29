@@ -24,7 +24,7 @@ import {
 } from './inicio';
 import { tableroDelMapa, type CaminoCobro } from './mapa-cobro';
 export {
-  aceptaBancoDestino, previsualizarMapaCobro, type CaminoCobro, type ControlCobro, type CuentaPlanMapa,
+  aceptaBancoDestino, controlYaFunciona, previsualizarMapaCobro, type CaminoCobro, type ControlCobro, type CuentaPlanMapa,
   type CuentaUsoMixtoMapa, type EstructuraMapaCobro, type NodoCobro,
 } from './mapa-cobro';
 import { datosGuardarMenuEmpresa, type RespuestaMenuEmpresa } from './menu';

@@ -1,10 +1,12 @@
 diff --git a/apps/web/app/tablero.ts b/apps/web/app/tablero.ts
 --- a/apps/web/app/tablero.ts
 +++ b/apps/web/app/tablero.ts
-@@ -82,5 +82,5 @@ export async function cargarTablero(
-     consultarInicioNegocio(persona, libroId, mesSolicitado ?? null),
+@@ -120,7 +120,7 @@
    ]);
+   const usaFudo = estructura.fuente_ventas === 'fudo';
    const pendientes: PendienteDelTablero[] = [];
 -  if (stock.modo === 'despues') {
 +  if (stock.modo === null) {
      const rutaStock = sujeto.id === cuestionario?.sujeto?.id ? '/empezar/stock' : `/empezar/stock?sujeto=${encodeURIComponent(sujeto.id)}`;
+     pendientes.push({
+       codigo: 'stock',

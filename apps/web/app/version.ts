@@ -17,6 +17,15 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     ],
   },
   {
+    version: '0.0.40',
+    fecha: '29/12/2026',
+    cambios: [
+      'En Inicio, antes del primer movimiento, ya podés importar desde Fudo o cargar desde una planilla; los pendientes se ven con un círculo en lugar de tilde.',
+      'En la Bandeja, el aviso de pendientes queda al día y las ventas con la propina sin revisar lo dicen en lugar de «Sin cuenta propuesta».',
+      'El mapa y el menú dejan ver las etiquetas en palabras claras.',
+    ],
+  },
+  {
     version: '0.0.39',
     fecha: '29/12/2026',
     cambios: [
@@ -28,14 +37,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '29/12/2026',
     cambios: [
       'Solo en el ambiente de pruebas: la persona dueña puede reiniciar la empresa desde Configuración, con todo o solo los movimientos. Antes de confirmar ves qué sale y qué cambia en «Mis finanzas».',
-    ],
-  },
-  {
-    version: '0.0.37',
-    fecha: '29/12/2026',
-    cambios: [
-      'Ya podés registrar lo que te paga un cliente, lo que le pagás a un proveedor y las compras o servicios que quedan sin pagar. Entrás en su cuenta y elegís el botón.',
-      'Antes de guardar ves cómo queda la cuenta. Si el importe es más que la deuda, te pide confirmarlo y queda como saldo a favor.',
     ],
   },
 ];
