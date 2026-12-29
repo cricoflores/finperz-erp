@@ -1,0 +1,11 @@
+--- a/apps/web/app/bandeja/acciones.ts
++++ b/apps/web/app/bandeja/acciones.ts
+@@ -471,7 +471,7 @@
+       const [bandeja, bandejaPagina] = await Promise.all([
+         consultarBandeja(persona, libro_id, 'pendiente'),
+         // La misma página que arma page.tsx: sin lo que va «Por regla».
+-        consultarBandeja(persona, libro_id, 'pendiente', { pagina, excluir_grupos_regla: true }),
++        consultarBandeja(persona, libro_id, 'pendiente', { pagina }),
+       ]);
+       const lote = bandeja.lotes_planilla?.find((l) => l.importacion_id === importacion_id);
+       if (lote?.huella === huella) {

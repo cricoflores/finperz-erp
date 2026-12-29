@@ -44,10 +44,14 @@ async function preparar(page: Page, gastos: Gasto[]) {
     formato, nombre_archivo: 'grupo-ejemplo.xlsx', contenido_base64: Buffer.from(archivo).toString('base64'),
   });
   await importar('fudo_gastos', await fudoGastosBandeja([gasto('E', 'Hielo del local', 25), ...gastos]));
+  const importarPlanilla = (lineas: string[]) => escribir(`${api}/importaciones/planilla`, {
+    nombre_archivo: 'lote-ejemplo.csv', contenido_base64: Buffer.from(['Día;Motivo;Importe;Cuenta', ...lineas].join('\n')).toString('base64'),
+    mapeo: { fecha: 0, motivo: 1, importe: 2, cuenta: 3 },
+  });
   const contar = (estado: string) => conPostgres(async (bd) => Number((await bd`
     select count(*) as n from public.propuestas where libro_id = ${libro} and estado = ${estado} and not descartada`)[0].n));
   await page.goto(`/bandeja?libro=${libro}&mes=2026-12`);
-  return { sujeto, libro, cuenta, importar, contar };
+  return { sujeto, libro, cuenta, importar, importarPlanilla, contar };
 }
 type Negocio = Awaited<ReturnType<typeof preparar>>;
 
@@ -67,15 +71,20 @@ const filas = (page: Page) => page.getByRole('table', { name: 'Movimientos del g
 const tilde = (page: Page, texto: string) => page.getByRole('checkbox', { name: new RegExp(`${texto},`) });
 const confirmar = (page: Page, nombre: string) => page.getByRole('button', { name: nombre, exact: true });
 
-/** 1280 y 390 px, claro y oscuro: sin desborde de costado y con tildes de 44 px. */
+const aparte = (page: Page) => page.getByRole('group', { name: 'Resolver aparte' });
+const resolver = (page: Page, texto: string) => page.getByRole('button', { name: new RegExp(`^Resolver aparte: ${texto},`) });
+const agregarSucursales = (libro: string) => conPostgres((bd) => bd`
+  insert into public.sucursales (libro_id, nombre, orden) values (${libro}, 'Centro', 1), (${libro}, 'Norte', 2)`);
+
+/** 1280 y 390 px, claro y oscuro: sin desborde de costado, y con tildes y «Resolver aparte» de 44 px. */
 async function capturar(page: Page, info: TestInfo, nombre: string) {
   for (const tema of ['light', 'dark']) {
     await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, tema);
     for (const ancho of [1280, 390]) {
       await page.setViewportSize({ width: ancho, height: 900 });
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), `${nombre} entra en ${ancho} px`).toBeLessThanOrEqual(ancho);
-      const chicos = await page.locator('.grupo-tilde').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length);
-      expect(chicos, 'Cada tilde se toca en 44 por 44.').toBe(0);
+      const chicos = await page.locator('.grupo-tilde, .grupo-resolver').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length);
+      expect(chicos, 'Cada tilde y cada «Resolver aparte» se tocan en 44 por 44.').toBe(0);
       await page.screenshot({ path: info.outputPath(`${nombre}-${ancho}-${tema}.png`), fullPage: true });
     }
   }
@@ -160,11 +169,11 @@ test('#484 · los que no se pueden confirmar van aparte y no frenan al resto', a
     from public.membresias where sujeto_id = ${n.sujeto} limit 1`);
   await page.reload();
   await page.getByRole('button', { name: 'Ver los 5' }).click();
-  const aparte = page.getByRole('region', { name: '1 no se puede confirmar todavía' });
-  await expect(aparte).toContainText('20/11/2026 · Hielo de noviembre');
-  await expect(aparte).toContainText('− $ 1.010,50');
-  await expect(aparte.locator('.grupo-motivo')).not.toBeEmpty();
-  await expect(aparte.getByRole('checkbox')).toHaveCount(0);
+  const frenados = page.getByRole('region', { name: '1 no se puede confirmar todavía' });
+  await expect(frenados).toContainText('20/11/2026 · Hielo de noviembre');
+  await expect(frenados).toContainText('− $ 1.010,50');
+  await expect(frenados.locator('.grupo-motivo')).not.toBeEmpty();
+  await expect(frenados.getByRole('checkbox')).toHaveCount(0);
   await expect(filas(page)).toHaveCount(4);
   await capturar(page, info, '4-frenados');
   await tilde(page, 'Bolsa de hielo 1').uncheck();
@@ -172,7 +181,7 @@ test('#484 · los que no se pueden confirmar van aparte y no frenan al resto', a
   await expect(aviso(page)).toContainText('De esta regla quedan 1 que destildaste y 1 que no se podía confirmar.');
 
   // Con dos sucursales activas, a un gasto le falta elegir la suya: no queda nada para marcar.
-  await conPostgres((bd) => bd`insert into public.sucursales (libro_id, nombre, orden) values (${n.libro}, 'Centro', 1), (${n.libro}, 'Norte', 2)`);
+  await agregarSucursales(n.libro);
   await page.reload();
   await page.getByRole('button', { name: 'Ver los 2' }).click();
   await expect(page.getByRole('region', { name: '2 no se pueden confirmar todavía' })).toContainText('Falta elegir la sucursal.');
@@ -324,4 +333,103 @@ test('#484 · ante un error, un corte o sin permiso no confirma de más', async 
   await expect(aviso(page)).toContainText('Se confirmaron 3 movimientos');
   expect(await n.contar('confirmada')).toBe(4);
   expect(await asientos()).toBe(habia + 3);
+});
+
+test('#484 · un frenado se resuelve aparte, con su tarjeta de siempre', async ({ page }, info) => {
+  const n = await preparar(page, hielos(3));
+  await ensenar(page, n);
+  await expect(filas(page)).toHaveCount(3);
+  // Quedan todos frenados mientras decide: el motivo está a la vista.
+  await agregarSucursales(n.libro);
+  await confirmar(page, 'Confirmar los 3').click();
+  await expect(grupo(page).getByRole('alert')).toContainText('Ahora no se puede confirmar ninguno: abajo está el motivo.');
+  await expect(page.getByRole('region', { name: '3 no se pueden confirmar todavía' })).toContainText('Falta elegir la sucursal.');
+  expect(await n.contar('confirmada')).toBe(1);
+
+  // Quien solo mira ve el motivo, sin la acción.
+  const antes = await conPostgres(async (bd) => {
+    const [m] = await bd`select rol, permisos from public.membresias where sujeto_id = ${n.sujeto}`;
+    await bd`update public.membresias set rol = 'lectura', permisos = array['ver'] where sujeto_id = ${n.sujeto}`;
+    return m as { rol: string; permisos: string[] };
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Ver los 3' }).click();
+  await expect(grupo(page)).toContainText('Falta elegir la sucursal.');
+  await expect(page.locator('.grupo-resolver'), 'Quien solo mira no ve «Resolver aparte».').toHaveCount(0);
+  await conPostgres((bd) => bd`update public.membresias set rol = ${antes.rol}, permisos = ${antes.permisos} where sujeto_id = ${n.sujeto}`);
+
+  // Con teclado: abrir lleva el foco a la tarjeta; cerrar lo deja en el botón.
+  await page.reload();
+  await page.getByRole('button', { name: 'Ver los 3' }).click();
+  const primero = resolver(page, 'Bolsa de hielo 1');
+  await primero.focus();
+  await page.keyboard.press('Enter');
+  await expect(aparte(page)).toBeFocused();
+  await expect(primero).toHaveAttribute('aria-expanded', 'true');
+  for (const nombre of ['Confirmar', 'Corregir', 'Asignar a una persona', 'Enseñar una regla']) {
+    await expect(aparte(page).getByRole('button', { name: nombre, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('article'), 'Una sola tarjeta por vez.').toHaveCount(1);
+  await capturar(page, info, '12-aparte-frenado');
+  await primero.focus();
+  await page.keyboard.press('Enter');
+  await expect(aparte(page)).toHaveCount(0);
+  await expect(primero).toBeFocused();
+
+  for (const [i, quedan] of [[1, 2], [2, 1]]) {
+    await resolver(page, `Bolsa de hielo ${i}`).click();
+    await aparte(page).getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await expect(grupo(page)).toContainText(quedan === 1 ? '1 no se puede confirmar todavía' : '2 no se pueden confirmar todavía');
+    await expect(resolver(page, `Bolsa de hielo ${i}`)).toHaveCount(0);
+    await expect(grupo(page).getByRole('group')).toBeFocused();
+    expect(await n.contar('confirmada')).toBe(1 + i);
+  }
+  await resolver(page, 'Bolsa de hielo 3').click();
+  await aparte(page).getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(aviso(page)).toContainText('Ese movimiento ya está resuelto. No queda ninguno en su grupo.');
+  await expect(aviso(page)).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Por regla' })).toHaveCount(0);
+  expect(await n.contar('pendiente')).toBe(0);
+});
+
+test('#484 · un destildado se corrige aparte y el resto se confirma bien', async ({ page }, info) => {
+  const n = await preparar(page, hielos(6));
+  await ensenar(page, n);
+  await expect(resolver(page, 'Bolsa de hielo 2'), 'Marcado, va con el grupo.').toHaveCount(0);
+  await tilde(page, 'Bolsa de hielo 2').uncheck();
+  await tilde(page, 'Bolsa de hielo 5').uncheck();
+  await resolver(page, 'Bolsa de hielo 2').click();
+  await expect(aparte(page)).toBeFocused();
+  // Volver a marcarlo cierra la tarjeta: no se resuelve por dos lados.
+  await tilde(page, 'Bolsa de hielo 2').check();
+  await expect(aparte(page)).toHaveCount(0);
+  await tilde(page, 'Bolsa de hielo 2').uncheck();
+  await resolver(page, 'Bolsa de hielo 2').click();
+  await aparte(page).getByRole('button', { name: 'Corregir', exact: true }).click();
+  await capturar(page, info, '13-aparte-destildado');
+  await aparte(page).getByRole('combobox').selectOption(n.cuenta('5.3.01').id);
+  await aparte(page).getByRole('button', { name: 'Guardar y confirmar' }).click();
+  await expect(filas(page), 'Sale del grupo.').toHaveCount(5);
+  await expect(tilde(page, 'Bolsa de hielo 2')).toHaveCount(0);
+  await expect(tilde(page, 'Bolsa de hielo 5'), 'El otro sigue destildado.').not.toBeChecked();
+  await expect(grupo(page)).toContainText('4 de 5 marcados');
+  await capturar(page, info, '14-aparte-resuelto');
+  await confirmar(page, 'Confirmar los 4').click();
+  await expect(aviso(page)).toContainText('Se confirmaron 4 movimientos');
+  await expect(aviso(page)).toContainText('De esta regla queda 1 que destildaste.');
+  expect(await conPostgres((bd) => bd`select c.codigo, count(*)::int as n from public.propuestas p join public.cuentas c on c.id = p.contrapartida_id
+    where p.libro_id = ${n.libro} and p.estado = 'confirmada' group by c.codigo order by c.codigo`)).toEqual([{ codigo: '5.1.01', n: 5 }, { codigo: '5.3.01', n: 1 }]);
+});
+
+test('#484 · un lote de planilla se confirma aunque un grupo tenga fechas anteriores', async ({ page }) => {
+  const n = await preparar(page, Array.from({ length: 40 }, (_, i) => gasto(`H${i + 1}`, `Bolsa de hielo ${i + 1}`, 1 + (i % 10))));
+  await ensenar(page, n);
+  await n.importarPlanilla(Array.from({ length: 12 }, (_, i) => `15/12/2026;Alquiler de ejemplo ${i + 1};-100,00;Efectivo en poder (caja)`));
+  await conPostgres((bd) => bd`update public.propuestas set contrapartida_id = ${n.cuenta('5.3.01').id}
+    where libro_id = ${n.libro} and estado = 'pendiente' and regla_id is null`);
+  await page.reload();
+  const lote = page.getByRole('region', { name: 'Lote importado' });
+  await lote.getByRole('button', { name: 'Confirmar los 12 con cuenta' }).click();
+  await expect.poll(() => n.contar('confirmada'), 'El lote mira la misma página que se ve.').toBe(13);
+  await expect(grupo(page)).toContainText('40 salidas');
 });

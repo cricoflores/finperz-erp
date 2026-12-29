@@ -16,9 +16,14 @@
 .grupo-aparte li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding-block: var(--space-2); border-block-start: 1px solid var(--line); font-size: .875rem; }
 .grupo-aparte .monto { white-space: nowrap; }
 .grupo-motivo { grid-column: 1 / -1; font-weight: 500; }
+.grupo-aparte .grupo-resolver { grid-column: 1 / -1; justify-self: start; }
+.grupo-texto .grupo-resolver { margin-inline-start: var(--space-2); }
+.grupo-tarjeta { grid-column: 1 / -1; min-inline-size: 0; padding-block: var(--space-2); }
+.grupo-tarjeta .tarjeta { font-size: 1rem; white-space: normal; }
 .grupo-tabla { inline-size: 100%; }
 .grupo-tabla td { padding-block: var(--space-1); }
 .grupo-tabla:not(.grupo-tabla--ver) :is(th, td):first-child { inline-size: 44px; padding: 0; }
+.grupo-tabla .grupo-fila-tarjeta td[colspan] { inline-size: auto; }
 .grupo-tabla .grupo-fecha, .grupo-tabla .monto { white-space: nowrap; }
 .grupo-tabla .grupo-texto { overflow-wrap: anywhere; }
 .grupo-nuevo { display: inline-block; margin-inline-start: var(--space-1); padding: 2px 6px; border: 1px solid currentColor; border-radius: var(--radius-pill); font: 500 11px/14px var(--font-mono); white-space: nowrap; }
@@ -39,8 +44,7 @@
 @media (max-width: 640px) {
   .grupo-cab { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-2); }
   .grupo-cifras { grid-template-columns: auto auto; justify-content: space-between; align-items: baseline; justify-items: start; }
-  .grupo-tabla, .grupo-tabla tbody { display: block; }
-  .grupo-tabla thead { display: block; }
+  .grupo-tabla, .grupo-tabla :is(thead, tbody) { display: block; }
   .grupo-tabla thead tr { display: flex; align-items: center; border-block-end: 1px solid var(--line); }
   .grupo-tabla th { border: 0; }
   .grupo-tabla th:nth-child(n + 3) { display: none; }
@@ -54,6 +58,9 @@
   .grupo-tabla tbody .grupo-fecha { grid-area: 2 / 2; }
   .grupo-tabla tbody .grupo-dinero { grid-area: 2 / 3; text-align: end; }
   .grupo-tabla tbody :is(.grupo-fecha, .grupo-dinero) { color: var(--ink-muted); font-size: .8125rem; }
+  .grupo-texto .grupo-resolver { display: block; margin: var(--space-1) 0; white-space: nowrap; }
+  .grupo-tabla tr[data-marcado="false"] .tabla-num { align-self: start; }
+  .grupo-tabla .grupo-fila-tarjeta, .grupo-fila-tarjeta td { display: block; }
   .grupo-tabla--ver thead { display: none; }
   .grupo-tabla--ver tbody tr { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 0; padding-block: var(--space-2); }
   .grupo-pie .boton { inline-size: 100%; }

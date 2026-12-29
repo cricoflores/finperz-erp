@@ -14,7 +14,7 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '28/12/2026',
     cambios: [
       'En la Bandeja, los pendientes que tomaron la cuenta de una regla se ven juntos y los confirmás en un solo paso.',
-      'Podés destildar los que no van: quedan pendientes. Los que todavía no se pueden confirmar aparecen aparte, con el motivo.',
+      'Podés destildar los que no van: quedan pendientes. Los que todavía no se pueden confirmar aparecen aparte, con el motivo. Unos y otros se resuelven con «Resolver aparte».',
     ],
   },
   {

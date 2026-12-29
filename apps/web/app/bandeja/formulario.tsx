@@ -17,16 +17,19 @@ export type PersonaBandeja = {
 };
 type CampoRegla = 'proveedor' | 'comentario';
 
-type FormularioProps = { libroId: string; propuestaId: string; fecha: string };
+/** Avisa que el movimiento quedó resuelto, y si además hay que preguntar por una regla. */
+export type AlResolver = (ensenada: boolean) => void;
+type FormularioProps = { libroId: string; propuestaId: string; fecha: string; alResolver?: AlResolver };
 
-export function FormularioRevision({ libroId, propuestaId, fecha, alEnsenar, children }: FormularioProps & {
+export function FormularioRevision({ libroId, propuestaId, fecha, alEnsenar, alResolver, children }: FormularioProps & {
   alEnsenar?: (campos: FormData, pendientes: PendientesDeRegla) => void; children: ReactNode;
 }) {
   const [error, accion, enviando] = useActionState(async (previo: string | null, campos: FormData) => {
     const r = await revisar(previo, campos);
-    if (r === null || typeof r === 'string') return r;
+    if (typeof r === 'string') return r;
     // El renglón confirmado desaparece de la lista: la pregunta vive más arriba.
-    alEnsenar?.(campos, r);
+    if (r) alEnsenar?.(campos, r);
+    alResolver?.(r !== null);
     return null;
   }, null);
   const [clave, setClave] = useState('');

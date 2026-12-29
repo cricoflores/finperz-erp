@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   centavosDesdeDecimal, confirmarGrupoRegla, consultarAlcanceDiasFudo, consultarBandeja, consultarFrenosFudo, consultarGrupoRegla, consultarPropinasFudo,
-  ejecutarComando, ErrorOperacion, guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos,
+  consultarPropuesta, ejecutarComando, ErrorOperacion, guardarYConfirmarLotePlanilla, listarCuentas, listarSucursales, listarTurnos,
   type AlcanceDiasFudo, type DetalleGrupoRegla, type FrenosFudo, type VistaPreviaRegla,
 } from '@finperz/motor';
 import { revalidatePath } from 'next/cache';
@@ -142,13 +142,24 @@ export type ResultadoGrupoRegla =
   /** No sabemos si llegó a confirmar: repetir con la misma clave no confirma dos veces. */
   | { tipo: 'sin_respuesta' };
 
-export async function cargarGrupoRegla(pedido: PedidoGrupoRegla): Promise<{ ok: true; detalle: DetalleGrupoRegla } | Fallo> {
+export async function cargarGrupoRegla(pedido: PedidoGrupoRegla): Promise<{ ok: true; detalle: DetalleGrupoRegla } | Fallo & { noExiste?: boolean }> {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
   const { libroId: libro_id, regla_id, contrapartida_id, sentido, pospuestos } = pedido;
   try {
     return { ok: true, detalle: await consultarGrupoRegla(persona, { libro_id, regla_id, contrapartida_id, sentido, pospuestos }) };
-  } catch (error) { return rechazoFudo(error, 'No pudimos leer el grupo. Cerralo y probá de nuevo.'); }
+  } catch (error) { return { ...rechazoFudo(error, 'No pudimos leer el grupo. Cerralo y probá de nuevo.'),
+    noExiste: error instanceof ErrorOperacion && error.codigo === 'no_encontrado' }; }
+}
+
+/** El movimiento que se resuelve aparte, con todo lo que muestra su tarjeta. Null si ya no está pendiente. */
+export async function cargarPropuestaGrupo(libroId: string, propuestaId: string) {
+  const persona = await leerPersona();
+  if (!persona) redirect('/entrar');
+  try {
+    const propuesta = await consultarPropuesta(persona, libroId, propuestaId);
+    return { ok: true as const, propuesta: propuesta?.estado === 'pendiente' ? propuesta : null };
+  } catch (error) { return rechazoFudo(error, 'No pudimos leer el movimiento. Probá de nuevo.'); }
 }
 
 export async function confirmarGrupoReglaAccion(pedido: PedidoGrupoRegla & { clave: string; huella: string; propuestas: string[] }): Promise<ResultadoGrupoRegla> {
@@ -156,7 +167,7 @@ export async function confirmarGrupoReglaAccion(pedido: PedidoGrupoRegla & { cla
   if (!persona) redirect('/entrar');
   const { clave, huella, propuestas, libroId: libro_id, regla_id, contrapartida_id, sentido, pospuestos } = pedido;
   const refrescar = () => { for (const ruta of ['/bandeja', '/', '/cierre', '/movimientos', '/mayor', '/resultado']) revalidatePath(ruta); };
-  // Los mismos pospuestos con los que se cargó la tanda: el motor la rearma y rechaza lo que no estaba a la vista.
+  // El motor rearma la tanda con estos pospuestos y rechaza lo que no entra. Solo ordenan: no prueban qué se vio ni amplían permisos.
   const grupo = { libro_id, regla_id, contrapartida_id, sentido, pospuestos };
   try {
     const { confirmadas, total_centavos } = await confirmarGrupoRegla(persona, clave, { ...grupo, huella_grupo: huella, propuestas_ids: propuestas });
@@ -459,7 +470,8 @@ export async function guardarYConfirmarLote(_: ResultadoLote | null, campos: For
     if (campos.get('alcance_confirmado') !== 'si') {
       const [bandeja, bandejaPagina] = await Promise.all([
         consultarBandeja(persona, libro_id, 'pendiente'),
-        consultarBandeja(persona, libro_id, 'pendiente', { pagina }),
+        // La misma página que arma page.tsx: sin lo que va «Por regla».
+        consultarBandeja(persona, libro_id, 'pendiente', { pagina, excluir_grupos_regla: true }),
       ]);
       const lote = bandeja.lotes_planilla?.find((l) => l.importacion_id === importacion_id);
       if (lote?.huella === huella) {

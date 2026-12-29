@@ -1,0 +1,11 @@
+--- a/apps/web/app/bandeja/grupos-regla.tsx
++++ b/apps/web/app/bandeja/grupos-regla.tsx
+@@ -217,7 +217,7 @@
+   const faltan = d.confirmables_total - visibles;
+   const ayuda = !van.length ? 'Marcá al menos uno.' : sin === 1 ? 'El que destildaste queda pendiente.'
+     : sin ? `Los ${sin} que destildaste quedan pendientes.` : 'Podés destildar los que no van.';
+-  const resolver = (id: string, texto: string) => puedeResolver && (
++  const resolver = (id: string, texto: string) => (
+     <button className="boton boton--secundario boton--chico grupo-resolver" type="button" disabled={ocupado} aria-expanded={aparte === id}
+       aria-label={`Resolver aparte: ${texto}`} onClick={() => onAparte(id)}>Resolver aparte</button>
+   );
