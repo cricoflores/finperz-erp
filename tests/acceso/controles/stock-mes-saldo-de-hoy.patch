@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/plan-de-cuentas/cuentas-compras.tsx b/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
+--- a/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
++++ b/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
+@@ -197,7 +197,7 @@
+         <Texto campo="monto" titulo="¿Cuánto valía, en pesos?" className="monto" inputMode="decimal" placeholder="0,00" valor={f.monto} error={err.monto}
+           onEscribir={(monto) => cambiar({ monto })}
+           ayuda={elegido
+-            ? `En ${general.nombre} había ${formatearCentavos(elegido.disponible_centavos)} al empezar ${desde}. El total no cambia.`
++            ? `En ${general.nombre} había ${formatearCentavos(general.saldo_centavos ?? '0')} al empezar ${desde}. El total no cambia.`
+             : `Hoy ${general.nombre} tiene ${formatearCentavos(general.saldo_centavos ?? '0')}. El total de tu stock no cambia.`} />
+       )}
+       {f.habia === 'sin-cargar' && (

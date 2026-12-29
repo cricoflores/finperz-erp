@@ -1,4 +1,4 @@
-import { consultarEstadoEfectivoOtrasMonedas, consultarPlanCuentas, ErrorOperacion, RENGLONES_RESULTADO } from '@finperz/motor';
+import { consultarEstadoEfectivoOtrasMonedas, consultarInicioStock, consultarPlanCuentas, ErrorOperacion, RENGLONES_RESULTADO } from '@finperz/motor';
 import { redirect } from 'next/navigation';
 
 import { leerPersona } from '../../auth/sesion';
@@ -17,12 +17,13 @@ export default async function PaginaPlanCuentas({ searchParams }: { searchParams
   const activo = await resolverLibroActivo(persona, libro ?? null);
   if (!activo) redirect('/');
 
-  const [plan, estadoEfectivo] = await Promise.all([
+  const [plan, estadoEfectivo, inicioStock] = await Promise.all([
     consultarPlanCuentas(persona, activo.libroId),
     consultarEstadoEfectivoOtrasMonedas(persona, activo.libroId).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'no_encontrado') return null;
       throw error;
     }),
+    activo.esDueno ? consultarInicioStock(persona, activo.libroId) : null,
   ]);
   const nombresRenglon = Object.fromEntries(RENGLONES_RESULTADO.map((r) => [r.codigo, r.nombre]));
   // Solo los campos que usa la pantalla; los de las acciones van únicamente para la persona dueña.
@@ -48,6 +49,7 @@ export default async function PaginaPlanCuentas({ searchParams }: { searchParams
           nombresRenglon={nombresRenglon}
           soloLectura={!activo.esDueno}
           mes={nombreMes(mesArgentinoActual()).split(' ')[0]}
+          inicioStock={inicioStock}
           monedaBase={activo.esDueno ? plan.moneda_base : undefined}
           estadoEfectivo={estadoEfectivo?.quedo_en_pesos
             ? { cuentaId: estadoEfectivo.cuenta_id, motivos: estadoEfectivo.motivos }

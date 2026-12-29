@@ -1,9 +1,10 @@
 'use client';
 
+import type { InicioStock } from '@finperz/motor';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { parsearImporteArgentino } from '../empezar/primer-dia/dinero';
-import { formatearCentavos } from '../formato-dinero';
+import { formatearCentavos, mesArgentinoActual, nombreMes } from '../formato-dinero';
 import { accionCuentaCompra, type CuentaCreada } from './acciones';
 import type { CuentaVistaPlan } from './vista-plan-cuentas';
 
@@ -19,18 +20,21 @@ export const TIPOS_GASTO: Record<string, TipoGasto> = {
 export const nombreTipoGasto = (tipo: string | null) => (tipo ? TIPOS_GASTO[tipo]?.nombre ?? tipo : 'Sin clasificar');
 
 export type ModoCompra = { tipo: 'crear' } | { tipo: 'clasificar' | 'pasar'; cuenta: CuentaVistaPlan };
-type Formulario = { tipo: string; nombre: string; stock: string; habia: string; monto: string };
+type Formulario = { tipo: string; nombre: string; stock: string; mes: string; habia: string; monto: string };
 type Errores = Partial<Record<keyof Formulario | 'general', string>>;
 
+const mayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 const sinPrefijo = (nombre: string) => nombre.replace(/\s+/g, ' ').replace(/^\s*(compras|stock)\s*-\s*/i, '').trim();
 
-function Opciones({ campo, titulo, opciones, valor, error, onElegir, ocultarTitulo }: {
+function Opciones({ campo, titulo, opciones, valor, error, nota, ayuda, onElegir, ocultarTitulo }: {
   campo: string; titulo: string; opciones: [valor: string, titulo: string, detalle: string][]; valor: string;
-  error?: string; onElegir: (valor: string) => void; ocultarTitulo?: boolean;
+  error?: string; nota?: string; ayuda?: string; onElegir: (valor: string) => void; ocultarTitulo?: boolean;
 }) {
+  const describe = [error && `compra-error-${campo}`, nota && `compra-nota-${campo}`, ayuda && `compra-ayuda-${campo}`].filter(Boolean).join(' ') || undefined;
   return (
-    <fieldset className="campo" data-error={error ? '' : undefined} aria-describedby={error ? `compra-error-${campo}` : undefined}>
+    <fieldset className="campo" data-error={error ? '' : undefined} aria-describedby={describe}>
       <legend className={ocultarTitulo ? 'solo-lectores' : undefined}>{titulo}</legend>
+      {nota && <p className="ayuda" id={`compra-nota-${campo}`}>{nota}</p>}
       <div className="opciones">
         {opciones.map(([v, nombre, detalle]) => (
           <label key={v} className="opcion">
@@ -39,6 +43,7 @@ function Opciones({ campo, titulo, opciones, valor, error, onElegir, ocultarTitu
           </label>
         ))}
       </div>
+      {ayuda && <p className="ayuda" id={`compra-ayuda-${campo}`}>{ayuda}</p>}
       {error && <p className="error" role="alert" id={`compra-error-${campo}`}>{error}</p>}
     </fieldset>
   );
@@ -64,13 +69,14 @@ function Tarjeta({ codigo, nombre, texto }: { codigo?: string; nombre: string; t
   return <li>{codigo && <span className="plan-codigo">{codigo}</span>}<strong>{nombre}</strong><span className="ayuda">{texto}</span></li>;
 }
 
-export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, mes, onCerrar, onListo }: {
+export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, mes, inicio, onCerrar, onListo }: {
   libroId: string; modo: ModoCompra; general: CuentaVistaPlan; rubroCostos: CuentaVistaPlan | null; yaEstan: { para: string; cuenta: CuentaVistaPlan }[]; mes: string;
+  inicio: InicioStock | null;
   onCerrar: () => void; onListo: (cuentas: CuentaCreada[]) => void;
 }) {
   const cuenta = modo.tipo === 'crear' ? null : modo.cuenta;
   const [paso, setPaso] = useState<'tipo' | 'datos' | 'resumen'>('tipo');
-  const [f, setF] = useState<Formulario>({ tipo: cuenta?.tipo_gasto ?? '', nombre: '', stock: '', habia: '', monto: '' });
+  const [f, setF] = useState<Formulario>({ tipo: cuenta?.tipo_gasto ?? '', nombre: '', stock: '', mes: inicio?.mes_propuesto ?? '', habia: '', monto: '' });
   const [err, setErr] = useState<Errores>({});
   const [clave, setClave] = useState(() => crypto.randomUUID());
   const [enviando, setEnviando] = useState(false);
@@ -90,6 +96,22 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
   const nombre = cuenta ? sinPrefijo(cuenta.nombre) : merc ? sinPrefijo(f.nombre) : f.nombre.replace(/\s+/g, ' ').trim();
   // Sin ningún número escrito (vacío o solo «$») falta el importe: no es cero.
   const inicial = f.habia === 'nada' ? 0n : /\d/.test(f.monto) ? parsearImporteArgentino(f.monto) : null;
+
+  // Desde qué mes se cuenta (#508). Sin la consulta en la base (inicio null) queda como antes: rige el mes en curso.
+  const meses = inicio?.meses ?? [];
+  const varios = meses.length > 1;
+  // Con más de un año abierto, el nombre del mes solo no alcanza para distinguirlo.
+  const corto = (m: string) => meses.length > 12 ? nombreMes(m) : nombreMes(m).split(' ')[0];
+  const elegido = meses.find((m) => m.mes === f.mes);
+  const anterior = meses[meses.findIndex((m) => m.mes === f.mes) - 1];
+  const desde = elegido ? corto(elegido.mes) : mes;
+  const alEmpezar = varios || (elegido && elegido.mes !== mesArgentinoActual()) ? desde : 'este mes';
+  const todoCerrado = inicio !== null && !elegido;
+  const sinContar = f.habia === 'mercaderias' ? elegido?.mes_anterior_sin_contar ?? null : null;
+  const frenado = todoCerrado || sinContar !== null || f.habia === 'sin-cargar';
+  const mesInicio = elegido ? { mes_inicio: elegido.mes } : {};
+  const comprasAntes = Object.entries((cuenta && inicio?.compras_por_cuenta[cuenta.id]) || {}).filter(([m]) => m < f.mes).sort(([a], [b]) => a < b ? -1 : 1);
+  const listar = (partes: string[]) => partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0];
 
   const erroresInicial = (): Errores => ({
     ...(f.habia ? {} : { habia: 'Elegí una opción.' }),
@@ -112,7 +134,7 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
     setErr(modo.tipo === 'crear' && texto.includes('con ese nombre') ? { nombre: texto } : { general: texto });
   }
   const crear = () => enviar('crear_cuenta_compra', {
-    nombre, tipo_gasto: f.tipo, ...(merc ? { lleva_stock: conStock } : {}), ...(conStock ? { stock_inicial: String(inicial) } : {}),
+    nombre, tipo_gasto: f.tipo, ...(merc ? { lleva_stock: conStock } : {}), ...(conStock ? { stock_inicial: String(inicial), ...mesInicio } : {}),
   });
 
   const pantalla = (volver: ReactNode, etiqueta: string, encabezado: string, bajada: string, cuerpo: ReactNode) => (
@@ -143,23 +165,45 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
     <Opciones campo="tipo" titulo={pregunta} ocultarTitulo valor={f.tipo} error={err.tipo} onElegir={(tipo) => cambiar({ tipo })}
       opciones={Object.entries(TIPOS_GASTO).map(([id, t]) => [id, t.nombre, t.detalle])} />
   );
-  const preguntaInicial = (
+  const preguntaMes = varios ? <>
+    <Opciones campo="mes" titulo="¿Desde qué mes contamos el stock?" valor={f.mes} ayuda="Los meses cerrados no se pueden elegir."
+      // Otro mes es otra pregunta: lo que había se responde de nuevo.
+      onElegir={(m) => cambiar({ mes: m, habia: '', monto: '' })}
+      opciones={meses.map(({ mes: m }, i) => [m, mayuscula(nombreMes(m)),
+        i === 0 ? 'Es el más viejo sin cerrar.' : m === mesArgentinoActual() ? 'Es el mes en curso.' : 'Sigue abierto.'])} />
+    {comprasAntes.length > 0 && (
+      <p className="aviso" role="status"><strong>Las compras de {listar(comprasAntes.map(([m]) => corto(m)))} quedan enteras como costo.</strong>{' '}
+        {mayuscula(listar(comprasAntes.map(([m, importe], i) => `en ${corto(m)} ${i ? '' : 'cargaste '}${formatearCentavos(importe)}`)))} de {nombre}.
+        {' '}Si querés descontar lo que quedó a fin de {corto(comprasAntes[0][0])}, elegí {corto(comprasAntes[0][0])}.</p>
+    )}
+  </> : elegido && <p>Contamos el stock desde {nombreMes(elegido.mes)}.</p>;
+  const preguntaInicial = todoCerrado ? (
+    <p className="aviso aviso--alerta" role="alert"><strong>No hay ningún mes abierto.</strong> Para empezar a llevar stock hace falta un mes sin cerrar.</p>
+  ) : (
     <div className="plan-compra-sub">
-      <Opciones campo="habia" titulo="¿Cuánto había al empezar este mes?" valor={f.habia} error={err.habia} onElegir={(habia) => cambiar({ habia })}
+      {preguntaMes}
+      {elegido?.tiene_conteo && <p className="aviso" role="status">Ya contaste el stock de {desde}. Si esto lo cambia, te vamos a pedir que lo revises.</p>}
+      <Opciones campo="habia" titulo={`¿Cuánto había al empezar ${alEmpezar}?`} valor={f.habia} error={err.habia} onElegir={(habia) => cambiar({ habia })}
+        nota={anterior && `Si te quedaba algo de las compras de ${corto(anterior.mes)}, elegí ${corto(anterior.mes)}: se descuenta cuando contás.`}
         opciones={[
           ['nada', 'No había nada', 'Arranca en cero.'],
           ['mercaderias', `Había, y está en ${general.nombre}`, 'Lo pasamos de ahí a la cuenta nueva.'],
           ['sin-cargar', 'Había, pero nunca se cargó', 'Por ahora se resuelve a mano.'],
         ]} />
-      {f.habia === 'mercaderias' && (
+      {sinContar && (
+        <p className="aviso aviso--alerta" role="alert"><strong>Para pasar stock desde {desde}, primero contá el stock de {corto(sinContar)}.</strong> O elegí {corto(sinContar)}.</p>
+      )}
+      {f.habia === 'mercaderias' && !sinContar && (
         <Texto campo="monto" titulo="¿Cuánto valía, en pesos?" className="monto" inputMode="decimal" placeholder="0,00" valor={f.monto} error={err.monto}
           onEscribir={(monto) => cambiar({ monto })}
-          ayuda={`Hoy ${general.nombre} tiene ${formatearCentavos(general.saldo_centavos ?? '0')}. El total de tu stock no cambia.`} />
+          ayuda={elegido
+            ? `En ${general.nombre} había ${formatearCentavos(elegido.disponible_centavos)} al empezar ${desde}. El total no cambia.`
+            : `Hoy ${general.nombre} tiene ${formatearCentavos(general.saldo_centavos ?? '0')}. El total de tu stock no cambia.`} />
       )}
       {f.habia === 'sin-cargar' && (
         <p className="aviso aviso--alerta" role="alert"><strong>Esto todavía no se puede hacer desde acá.</strong> Hablalo con quien lleva la contabilidad: primero hay que cargar lo que había. Después volvés y seguís.</p>
       )}
-      <p className="ayuda">Si este mes ya cargaste compras de {nombre || 'esto'} en otra cuenta, también hay que acomodarlas a mano.</p>
+      <p className="ayuda">Si {alEmpezar === 'este mes' ? alEmpezar : `desde ${desde}`} ya cargaste compras de {nombre || 'esto'} en otra cuenta, también hay que acomodarlas a mano.</p>
     </div>
   );
   const guarda = 'Guarda lo que quedó de un mes para el otro.';
@@ -177,8 +221,9 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
   }
   if (cuenta) {
     return pantalla(boton('Volver a la cuenta', onCerrar), `Plan de cuentas · ${cuenta.codigo}`, `Empezar a llevar stock de ${nombre}`,
-      `Desde ${mes}, lo que tenés guardado va en una cuenta aparte.`,
-      formulario(() => seguir(erroresInicial(), () => void enviar('llevar_stock_cuenta', { cuenta_id: cuenta.id, stock_inicial: String(inicial) })), 'Empezar a llevar stock', <>
+      varios ? 'Elegí el mes y decinos cuánto había. Después, a fin de cada mes te vamos a pedir cuánto quedó.'
+        : `Desde ${desde}, lo que tenés guardado va en una cuenta aparte.`,
+      formulario(() => seguir(erroresInicial(), () => void enviar('llevar_stock_cuenta', { cuenta_id: cuenta.id, stock_inicial: String(inicial), ...mesInicio })), 'Empezar a llevar stock', <>
         {preguntaInicial}
         <div className="plan-compra-resumen">
           <h2 className="plan-seccion-titulo">Cómo queda</h2>
@@ -187,8 +232,8 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
             <Tarjeta nombre={`Stock - ${nombre}`} texto={`Se crea ahora. ${guarda}`} />
           </ul>
         </div>
-        <p className="aviso" role="note"><strong>Los meses cerrados no se tocan.</strong> Las compras de {mes} que ya cargaste quedan donde están.</p>
-      </>, f.habia === 'sin-cargar'));
+        <p className="aviso" role="note"><strong>Los meses cerrados no se tocan.</strong> Las compras de los meses cerrados quedan donde están.</p>
+      </>, frenado));
   }
   if (paso === 'tipo') {
     return pantalla(boton('Volver al plan de cuentas', onCerrar), 'Cuenta nueva · Paso 1 de 3', '¿Qué estás pagando?', 'Elegí una opción. Así sabemos dónde crear la cuenta.',
@@ -218,7 +263,7 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
           ]} />
         )}
         {conStock && preguntaInicial}
-      </>, conStock && f.habia === 'sin-cargar'));
+      </>, conStock && frenado));
   }
   const corregir = () => setPaso('datos');
   return pantalla(boton('Volver a los datos', corregir), 'Cuenta nueva · Paso 3 de 3', 'Revisá antes de crear',
@@ -233,9 +278,9 @@ export function CuentasCompras({ libroId, modo, general, rubroCostos, yaEstan, m
         {conStock ? <>
           <li>Las compras de {nombre} se cargan siempre en la primera.</li>
           <li>{inicial
-            ? <>Pasamos <span className="monto">{formatearCentavos(inicial)}</span> de {general.nombre} a la cuenta de stock. Es lo que había al empezar {mes}: el Resultado no cambia.</>
+            ? <>Pasamos <span className="monto">{formatearCentavos(inicial)}</span> de {general.nombre} a la cuenta de stock. Es lo que había al empezar {desde}: el Resultado no cambia.</>
             : <>El stock arranca en <span className="monto">{formatearCentavos(0n)}</span>.</>}</li>
-          <li>A fin de mes te pedimos cuánto quedó y calculamos el costo.</li>
+          <li>{varios && elegido ? <>Contamos el stock <strong>desde {nombreMes(elegido.mes)}</strong>. A fin de cada mes</> : 'A fin de mes'} te pedimos cuánto quedó y calculamos el costo.</li>
         </> : merc ? <>
           <li>Toda la compra va al costo del mes de su fecha.</li>
           <li>Si más adelante querés contar lo que queda, lo cambiás desde la cuenta.</li>

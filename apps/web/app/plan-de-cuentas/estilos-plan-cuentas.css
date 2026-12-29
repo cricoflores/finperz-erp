@@ -101,6 +101,7 @@
 .plan-dialogo .aviso { margin: 0; }
 .plan-compra { gap: var(--space-6); }
 .plan-compra legend { margin-block-end: var(--space-3); padding: 0; font-size: 1.125rem; font-weight: 500; }
+.plan-compra legend + .ayuda { margin-block-end: var(--space-3); }
 .plan-compra .campo > label { font-size: 1rem; }
 .plan-compra .campo input[type="text"] { inline-size: 100%; max-inline-size: 26rem; }
 .plan-compra .campo input.monto { max-inline-size: 14rem; text-align: end; }
