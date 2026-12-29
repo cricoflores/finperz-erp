@@ -1,0 +1,11 @@
+--- a/apps/web/app/configuracion/reiniciar/page.tsx
++++ b/apps/web/app/configuracion/reiniciar/page.tsx
+@@ -40,7 +40,7 @@
+     <DisposicionLibro libroId={libroId} sujetoId={sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
+       <VistaDeSesion>
+         <VistaReiniciar
+-          key={libroId} previa={previa} conContrasena={conContrasena} modoInicial={vuelve ? modo : null} google={google}
++          key={libroId} previa={previa} conContrasena={conContrasena} modoInicial={modo} google={google}
+           empresa={{ libroId, sujetoId, negocio, otras: libros.length > 1, secundaria: libros.length > 1 && cuestionario.sujeto?.id !== sujetoId }}
+         />
+       </VistaDeSesion>

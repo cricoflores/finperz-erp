@@ -7,11 +7,14 @@ El dueño puede archivar su empresa y empezar de cero, de dos maneras:
 
 En los dos casos, **no se borra nada**: los asientos, las importaciones, las fichas de clientes y proveedores, los conteos de stock, los cierres y la auditoría quedan como estaban, pero la empresa deja de verse y de operarse en la app, la API y el asistente, para todas las personas.
 
-Por ahora existen la base, el motor y la parte de servidor de la app (#497). Todavía no tiene pantalla.
+Existen la base, el motor, la parte de servidor de la app y la pantalla (#497): Configuración › Reiniciar la empresa, solo para la persona dueña.
 
 ## Los dos interruptores
 
-Tienen que estar prendidos los dos. Si uno falta o está apagado, no se puede reiniciar.
+Tienen que estar prendidos los dos. Si uno falta o está apagado, no se puede reiniciar:
+
+- con el de la **app** apagado, la opción no aparece en el menú y su dirección no muestra nada;
+- con solo el de la **base** apagado, la persona dueña ve la opción, la portada avisa que no está habilitado y la base impide reiniciar.
 
 | Interruptor | Dónde vive | Quién lo cambia |
 | --- | --- | --- |
@@ -38,7 +41,7 @@ Si falta algo del paso 3, quien entra solo con Google no puede confirmar. Quien 
 | --- | --- | --- |
 | `permitir_reinicio_empresa` | `finperz_privado.configuracion_instalacion` (una sola fila) | **Apagado** (`false`) |
 
-Nace apagado en toda base donde se aplica la migración. No tiene pantalla: solo lo cambia el **operador** con la conexión de administración de la base. La app, la API, el MCP y el motor no lo pueden ver ni cambiar.
+Nace apagado en toda base donde se aplica la migración. No se cambia desde ninguna pantalla: solo lo cambia el **operador** con la conexión de administración de la base. La app, la API, el MCP y el motor no lo pueden ver ni cambiar.
 
 ```sql
 update finperz_privado.configuracion_instalacion set permitir_reinicio_empresa = true;  -- prender
@@ -64,7 +67,7 @@ La confirmación de Google dura 5 minutos y sirve solo para esa persona, esa emp
 
 Si se corta la conexión, repetir el mismo pedido devuelve el mismo resultado: no reinicia dos veces.
 
-Con Google, eso vale mientras dure la confirmación. Pasados los 5 minutos ya no se puede recuperar la respuesta: hay que mirar en el Inicio si la empresa salió. Si salió, el reinicio se hizo. Si sigue ahí, se puede empezar de nuevo.
+Con Google puede no alcanzar. Si el primer envío llegó a terminar, ya cerró esa confirmación y la respuesta no se recupera. Pasados los 5 minutos, tampoco. En los dos casos hay que mirar en el Inicio si la empresa salió. Si salió, el reinicio se hizo. Si sigue ahí, se puede empezar de nuevo.
 
 ## Qué hace
 

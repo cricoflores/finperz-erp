@@ -192,4 +192,10 @@ probar_control terceros-exceso-sin-casilla '492 · Cobro mayor que la deuda' 'Si
 probar_control terceros-fecha-frena-o-falta '492 · Fecha anterior a la deuda' 'El aviso por fecha no frena el guardado.'
 probar_control terceros-medio-acreditar '492 · Cobro parcial' 'Una cuenta a acreditar no se ofrece.'
 probar_control terceros-compra-preselecciona-inactiva '492 · Cuenta habitual desactivada' 'Una cuenta habitual desactivada no queda elegida.'
+probar_control reinicio-interruptor-prendido '497 · Apagado por defecto' 'Sin prender el interruptor, la opción no aparece en el menú.'
+probar_control reinicio-visible-no-dueno '497 · Quien no es dueño' 'Quien no es dueño no ve la opción en el menú.'
+probar_control reinicio-fudo-deja-seguir '497 · Sin los archivos de Fudo' 'Sin los archivos guardados no se pasa a confirmar.'
+probar_control reinicio-clave-nueva-en-reintento '497 · Solo los movimientos' 'Después de un corte se repite el mismo pedido.'
+probar_control reinicio-omite-por-completar '497 · Elegir y ver qué sale' 'Antes de confirmar se ve qué hay que completar después.'
+probar_control reinicio-direccion-saltea-pasos '497 · La dirección no saltea pasos' 'La dirección sola no saltea los pasos.'
 comprobar_arbol_limpio
