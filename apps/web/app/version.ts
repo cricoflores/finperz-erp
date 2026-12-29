@@ -15,7 +15,7 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     cambios: [
       'En Inicio, antes del primer movimiento, ya podés importar desde Fudo o cargar desde una planilla; los pendientes se ven con un círculo en lugar de tilde.',
       'En la Bandeja, el aviso de pendientes queda al día y las ventas con la propina sin revisar lo dicen en lugar de «Sin cuenta propuesta».',
-      'El mapa y el menú dejan ver las etiquetas en palabras claras, y al abrir el libro las columnas dicen «Lo que tenés» y «Lo que debés y tu capital».',
+      'El mapa y el menú dejan ver las etiquetas en palabras claras.',
     ],
   },
   {

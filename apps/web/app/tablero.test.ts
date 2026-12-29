@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   consultarApertura: vi.fn(),
+  consultarEstructura: vi.fn(),
   consultarMapaCobro: vi.fn(),
   consultarStockInicial: vi.fn(),
   consultarInicioNegocio: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@finperz/motor', () => ({
   consultarApertura: (...args: unknown[]) => mocks.consultarApertura(...args),
+  consultarEstructura: (...args: unknown[]) => mocks.consultarEstructura(...args),
   consultarMapaCobro: (...args: unknown[]) => mocks.consultarMapaCobro(...args),
   consultarStockInicial: (...args: unknown[]) => mocks.consultarStockInicial(...args),
   consultarInicioNegocio: (...args: unknown[]) => mocks.consultarInicioNegocio(...args),
@@ -45,6 +47,7 @@ const libroVisible = (sujetoId: string, libroId: string, esDueno: boolean) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.consultarApertura.mockResolvedValue({ abierto: true, fecha_arranque: '2026-09-01' } as never);
+  mocks.consultarEstructura.mockResolvedValue({ fuente_ventas: 'venta_manual' } as never);
   mocks.consultarMapaCobro.mockResolvedValue({ cantidad_controles: 1 } as never);
   mocks.consultarStockInicial.mockResolvedValue({ modo: 'total' } as never);
   mocks.consultarInicioNegocio.mockResolvedValue({ tiene_actividad: false } as never);
@@ -87,13 +90,20 @@ test('persona dueña conserva el recordatorio específico con enlace (#429)', as
 });
 
 test('tablero vacío: enlace de importación según Fudo y permiso para confirmar (#506)', async () => {
-  mocks.consultarMapaCobro.mockResolvedValue({ cantidad_controles: 1, caminos: [{ flechas: [{ fuentes: ['fudo', 'conteo_caja'] }] }] } as never);
+  mocks.consultarEstructura.mockResolvedValue({ fuente_ventas: 'fudo' } as never);
   const tableroFudo = await cargarTablero(persona, 'sujeto-b', null, null);
   expect(tableroFudo.puedeImportar).toBe(true);
   expect(tableroFudo.usaFudo).toBe(true);
-  mocks.consultarMapaCobro.mockResolvedValue({ cantidad_controles: 1, caminos: [{ flechas: [{ fuentes: ['venta_manual', 'conteo_caja'] }] }] } as never);
+  mocks.consultarEstructura.mockResolvedValue({ fuente_ventas: 'venta_manual' } as never);
   const tableroPlanilla = await cargarTablero(persona, 'sujeto-b', null, null);
   expect(tableroPlanilla.usaFudo).toBe(false);
+  // Solo delivery con Fudo: el mapa no nombra a Fudo, pero la estructura sí.
+  mocks.consultarEstructura.mockResolvedValue({ fuente_ventas: 'fudo' } as never);
+  mocks.consultarMapaCobro.mockResolvedValue({
+    cantidad_controles: 3, caminos: [{ flechas: [{ fuentes: ['ventas_libro', 'reporte_pedidosya'] }] }],
+  } as never);
+  const soloDelivery = await cargarTablero(persona, 'sujeto-b', null, null);
+  expect(soloDelivery.usaFudo).toBe(true);
   mocks.consultarPermiso.mockRejectedValue(new ErrorOperacion('prohibido', 'No tenés ese permiso.'));
   const sinPermiso = await cargarTablero(persona, 'sujeto-b', null, null);
   expect(sinPermiso.puedeImportar).toBe(false);

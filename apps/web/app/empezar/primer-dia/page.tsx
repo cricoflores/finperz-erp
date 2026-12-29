@@ -146,8 +146,8 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
                   <thead>
                     <tr>
                       <th>Cuenta</th>
-                      <th className="tabla-num">Lo que tenés</th>
-                      <th className="tabla-num">Lo que debés y tu capital</th>
+                      <th className="tabla-num">Debe</th>
+                      <th className="tabla-num">Haber</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -165,10 +165,10 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
                             </div>
                           )}
                         </td>
-                        <td className="tabla-num monto" data-etiqueta="Lo que tenés">
+                        <td className="tabla-num monto" data-etiqueta="Debe">
                           {linea.debe_centavos ? formatearCentavos(linea.debe_centavos) : ''}
                         </td>
-                        <td className="tabla-num monto" data-etiqueta="Lo que debés y tu capital">
+                        <td className="tabla-num monto" data-etiqueta="Haber">
                           {linea.haber_centavos ? formatearCentavos(linea.haber_centavos) : ''}
                         </td>
                       </tr>

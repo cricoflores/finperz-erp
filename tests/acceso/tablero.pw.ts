@@ -22,13 +22,14 @@ const fiscal = {
   actividad: 'venta_de_bienes', regimen_iibb: 'simplificado_cordoba',
 };
 
-const estructura = (puntoVenta = 'fudo') => ({
+const estructura = (puntoVenta = 'fudo', soloDelivery = false) => ({
   locales: { cantidad: 1, detalle: [] }, punto_venta: puntoVenta, quiere_probar_punto_venta: false,
-  bancos: ['Banco Norte'], billeteras: ['Mercado Pago'], tarjetas: [], cobros: ['efectivo', 'mercado_pago_qr'],
-  ecommerce: [], delivery: [],
+  bancos: ['Banco Norte'], billeteras: ['Mercado Pago'], tarjetas: [],
+  cobros: soloDelivery ? [] : ['efectivo', 'mercado_pago_qr'],
+  ecommerce: [], delivery: soloDelivery ? ['pedidosya'] : [],
 });
 
-async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: boolean; profesional?: string; puntoVenta?: string }) {
+async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: boolean; profesional?: string; puntoVenta?: string; soloDelivery?: boolean }) {
   await completarIngreso(page);
   await operar(page, 'responder_vos', {
     nombre: 'Ana', profesionales: opciones.profesional ? [{ correo: opciones.profesional, aprobar_cierre: false }] : [],
@@ -38,7 +39,7 @@ async function negocioAbierto(page: Page, opciones: { fiscal: boolean; stock: bo
     lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana',
     datos_fiscales: opciones.fiscal ? 'ahora' : 'despues', ...(opciones.fiscal ? { fiscal } : {}),
   });
-  await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura: estructura(opciones.puntoVenta) });
+  await operar(page, 'guardar_estructura', { sujeto_id: negocio.sujeto_id, estructura: estructura(opciones.puntoVenta, opciones.soloDelivery) });
   await operar(page, 'guardar_mapa_cobro', { libro_id: negocio.libro_id });
   await operar(page, 'guardar_stock_inicial', opciones.stock
     ? { libro_id: negocio.libro_id, modo: 'total', total_centavos: '120000000' }
@@ -106,6 +107,19 @@ test('3b · Sin Fudo, el botón de Inicio es Cargar desde una planilla y llega a
   await planilla.click();
   await expect(page).toHaveURL(`/importar/planilla?libro=${negocio.libro_id}`);
   await expect(page.getByRole('heading', { name: 'Importá muchos movimientos de una vez.' })).toBeVisible();
+});
+
+test('3c · Solo delivery con Fudo: el botón de Inicio es Importar desde Fudo', async ({ page }) => {
+  const negocio = await negocioAbierto(page, { fiscal: true, stock: true, soloDelivery: true });
+  await abrir(page, negocio.libro_id);
+  await page.goto('/');
+  const importar = page.getByRole('link', { name: 'Importar desde Fudo' });
+  await expect(importar, 'Aunque el mapa de solo delivery no nombre a Fudo, la estructura sí lo elige.')
+    .toHaveAttribute('href', `/importar/fudo?libro=${negocio.libro_id}`);
+  await expect(page.getByRole('link', { name: 'Cargar desde una planilla' })).toHaveCount(0);
+  await importar.click();
+  await expect(page).toHaveURL(`/importar/fudo?libro=${negocio.libro_id}`);
+  await expect(page.getByRole('heading', { name: /^Paso 1 · / })).toBeVisible();
 });
 
 test('4 · Con stock y datos fiscales para después, los pendientes aparecen con su enlace', async ({ page }, informacion) => {

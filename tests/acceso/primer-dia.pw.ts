@@ -131,7 +131,7 @@ test('149-1 · Punta a punta: cuestionario, CUIT con guiones en resumen, paso 7 
   await expect(page.getByRole('region', { name: 'Asiento de apertura' })).toContainText('$ 180.000,00');
   await expect(page.getByRole('region', { name: 'Asiento de apertura' })).toContainText('3.1.01');
   await expect(page.getByRole('region', { name: 'Asiento de apertura' }).getByRole('columnheader')).toHaveText([
-    'Cuenta', 'Lo que tenés', 'Lo que debés y tu capital',
+    'Cuenta', 'Debe', 'Haber',
   ]);
   await page.screenshot({ path: informacion.outputPath('primer-dia-confirmado.png'), animations: 'disabled', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

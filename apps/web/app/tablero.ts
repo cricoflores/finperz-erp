@@ -1,5 +1,5 @@
 import {
-  consultarApertura, consultarInicioNegocio, consultarMapaCobro, consultarPermiso, consultarStockInicial, consultarSujeto, ErrorOperacion, listarSujetos,
+  consultarApertura, consultarEstructura, consultarInicioNegocio, consultarMapaCobro, consultarPermiso, consultarStockInicial, consultarSujeto, ErrorOperacion, listarSujetos,
   type ActorOperacion, type InicioNegocio,
 } from '@finperz/motor';
 import type { Cuestionario } from './empezar/cuestionario';
@@ -112,12 +112,13 @@ export async function cargarTablero(
     };
   };
   const fechaDeArranque = apertura.fecha_arranque!;
-  const [mapa, stock, inicio] = await Promise.all([
-    consultarMapaCobro(persona, libroId) as Promise<{ cantidad_controles: number; caminos?: { flechas?: { fuentes?: string[] }[] }[] }>,
+  const [mapa, stock, inicio, estructura] = await Promise.all([
+    consultarMapaCobro(persona, libroId) as Promise<{ cantidad_controles: number }>,
     consultarStockInicial(persona, libroId) as Promise<{ modo: 'detalle' | 'total' | 'despues' | null }>,
     consultarInicioNegocio(persona, libroId, mesSolicitado ?? null),
+    consultarEstructura(persona, sujetoId) as Promise<{ fuente_ventas: 'fudo' | 'venta_manual' | null }>,
   ]);
-  const usaFudo = (mapa.caminos ?? []).some((camino) => (camino.flechas ?? []).some((flecha) => (flecha.fuentes ?? []).includes('fudo')));
+  const usaFudo = estructura.fuente_ventas === 'fudo';
   const pendientes: PendienteDelTablero[] = [];
   if (stock.modo === 'despues') {
     const rutaStock = sujeto.id === cuestionario?.sujeto?.id ? '/empezar/stock' : `/empezar/stock?sujeto=${encodeURIComponent(sujeto.id)}`;

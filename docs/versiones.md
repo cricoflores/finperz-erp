@@ -21,7 +21,6 @@ Ajustes de textos y restos de maqueta en Inicio, Bandeja, mapa y menú (ficha #5
 - Las etiquetas internas de recorrido salen de la pantalla: los controles que ya funcionan muestran su fuente y los demás dicen «Próximamente».
 - Las conexiones automáticas del menú dicen «próximamente».
 - Se corrigió el doble signo en «es un control de tu cierre: finperz compara».
-- Al abrir el libro, las columnas «Debe» y «Haber» pasan a «Lo que tenés» y «Lo que debés y tu capital».
 
 ## 0.0.39 — 29/12/2026
 
