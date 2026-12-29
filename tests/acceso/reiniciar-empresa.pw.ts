@@ -189,7 +189,13 @@ async function hastaConfirmar(page: Page, negocio: Negocio, modo: 'Todo' | 'Solo
   await abrir(page, negocio);
   await boton(page, 'Elegir qué reiniciar').click();
   await page.getByRole('radio', { name: modo }).check();
+  // Ese paso vuelve a pedir las cantidades y los motivos. Hay que esperarlos: lo que la prueba cambie después no tiene que entrar ahí.
+  const actualizada = page.waitForResponse((r) => {
+    const { rsc, 'next-router-prefetch': previa } = r.request().headers();
+    return Boolean(rsc) && !previa && new URL(r.url()).pathname === '/configuracion/reiniciar';
+  });
   await boton(page, 'Ver qué sale').click();
+  await (await actualizada).finished();
   await page.getByRole('radio', { name: 'Sí, los tengo' }).check();
   await boton(page, 'Seguir').click();
   await expect(titulo(page, 'Confirmá que sos vos')).toBeFocused();

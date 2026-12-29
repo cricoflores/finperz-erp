@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.36';
+export const VERSION_ACTUAL = '0.0.38';
 
 export type VersionConCambios = {
   version: string;
