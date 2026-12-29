@@ -41,7 +41,7 @@
       { tipo: "item", etiqueta: "Libro diario", icono: "movimientos", nota: "El libro diario se ve en la app real." },
       { tipo: "item", etiqueta: "Libro mayor", icono: "mayor", nota: "El libro mayor se ve en la app real." },
       { tipo: "item", etiqueta: "Resultado", icono: "resultado", nota: "El resultado se ve en la app real." },
-      { tipo: "item", clave: "cierre", etiqueta: "Cierre del mes", icono: "cierre", vista: "12" }
+      { tipo: "item", clave: "cierre", etiqueta: "Cierre del mes", icono: "cierre", vista: "13" }
     ] },
     { id: "importadores", titulo: "Importadores", descripcion: "Subir un archivo a mano", nodos: [
       { tipo: "grupo", id: "puntos-venta", etiqueta: "Puntos de venta", icono: "importar", hijos: [
@@ -125,14 +125,14 @@
       accion: "Registrar pago", cosa: "pago", Cosa: "Pago", otra: "Compra o servicio sin pagar",
       movs: "Compras, servicios y pagos", importe: "Importe que le pagás", medio: "¿De dónde salió el pago?",
       queda: "Queda por pagar", regla: "Baja la deuda. No se cuenta otra vez como gasto.",
-      enFudo: "Cargá el pago en Fudo como salida de caja.", cargado: "salida", baja: "lo que le debés"
+      enFudo: "Cargá el pago en Fudo como salida de caja.", cargado: "salida", yaEsta: "Si ya lo confirmaste como gasto, no lo cargues de nuevo en Fudo.", baja: "lo que le debés"
     },
     clientes: {
       plural: "Clientes", min: "clientes", etiqueta: "Cliente", saldo: "Te debe", saldoMin: "Te debe",
       accion: "Registrar cobro", cosa: "cobro", Cosa: "Cobro", otra: "Venta a cuenta",
       movs: "Ventas a cuenta y cobros", importe: "Importe que te paga", medio: "¿Dónde entró el cobro?",
       queda: "Queda por cobrar", regla: "Baja la deuda. No se cuenta otra vez como venta.",
-      enFudo: "Cargá el cobro en Fudo como entrada de caja.", cargado: "entrada", baja: "lo que te debe"
+      enFudo: "Cargá el cobro en Fudo como entrada de caja.", cargado: "entrada", yaEsta: "Si ya lo confirmaste como venta, no lo cargues de nuevo en Fudo.", baja: "lo que te debe"
     }
   };
   var MEDIOS = [
@@ -233,22 +233,31 @@
       detalle: "Vino de Fudo · " + p.texto
     });
   }
+  // Lo que sale baja lo que debés y lo que entra baja lo que te deben; al revés, sube.
   function asignar(p, lado, id) {
+    var ent = entidad(lado, id), importe = lado === "proveedores" ? p.importe : -p.importe;
     p.resuelto = lado + ":" + id;
-    return anotarEnFicha(lado, id, p.fecha, "Caja local · vino de Fudo", p.importe);
+    ent.mov.push({ fecha: p.fecha, tipo: importe < 0 ? TEXTOS[lado].Cosa : "Devolución", detalle: "Caja local · vino de Fudo", importe: importe });
+    ent.mov.sort(porFecha);
+    return ent;
   }
   function anotarSocio(b) {
-    var prov = b.tipo === "proveedor";
-    var destino = prov ? entidad("proveedores", b.destino).nombre : gasto(b.destino).nombre;
+    var prov = b.tipo === "proveedor", efectivo = b.tipo === "efectivo";
+    var destino = efectivo ? "Caja administración" : prov ? entidad("proveedores", b.destino).nombre : gasto(b.destino).nombre;
     S.varios.push({
       fecha: b.fecha, importe: b.importe, icono: "persona",
-      titulo: b.quien + " pagó con su plata", detalle: destino + (b.detalle ? " · " + b.detalle : "")
+      titulo: b.quien + (efectivo ? " puso efectivo" : " pagó con su plata"), detalle: destino + (b.detalle ? " · " + b.detalle : "")
     });
     if (prov) anotarEnFicha("proveedores", b.destino, b.fecha, "Lo pagó " + b.quien + " con su plata", b.importe);
+    if (efectivo) S.admin.push({ fecha: b.fecha, texto: "Efectivo que puso " + b.quien, importe: b.importe });
   }
   function gasto(id) { return GASTOS.filter(function (g) { return g.id === id; })[0]; }
-  function borradorSocio() {
-    return { quien: "Ana Ejemplo", tipo: "gasto", destino: "mantenimiento", importe: 5200000, fecha: "24/11/2026", detalle: "Reparación de la máquina de café" };
+  // Ejemplo de cada forma de poner plata. «cuenta» es la cuenta propia de quien puso la plata.
+  function borradorSocio(tipo) {
+    var b = { quien: "Ana Ejemplo", tipo: tipo || "gasto", destino: "mantenimiento", importe: 5200000, fecha: "24/11/2026", detalle: "Reparación de la máquina de café", cuenta: "" };
+    if (tipo === "efectivo") { b.importe = 5000000; b.detalle = ""; b.cuenta = "efectivo"; }
+    if (tipo === "proveedor") { b.destino = "lacteos"; b.importe = 3000000; b.detalle = ""; }
+    return b;
   }
 
   // Cada estado del recorrido arranca siempre igual. Con los botones, lo anotado se conserva.
@@ -256,7 +265,7 @@
     var n = Number(id);
     DATOS = datosIniciales();
     S = {
-      ficha: { lado: "proveedores", id: "distribuidora" }, exito: "", buscado: null, abierto: "", borrador: null, pase: "p3",
+      ficha: { lado: "proveedores", id: "distribuidora" }, exito: "", filtro: false, abierto: "", borrador: null, cargaOtro: false, pase: "p3",
       pend: pendientesIniciales(),
       admin: [
         { fecha: "05/11/2026", texto: "Vino de la caja local", importe: 10000000 },
@@ -271,17 +280,18 @@
       anotarEnFicha("proveedores", "distribuidora", "26/11/2026", "Caja administración", 4500000);
       S.admin.push({ fecha: "26/11/2026", texto: "Pago a Distribuidora Sur", importe: -4500000 });
     }
-    if (n === 5) { S.buscado = { lado: "proveedores", id: "distribuidora" }; S.abierto = "p2"; }
+    if (n === 5) { S.filtro = true; S.abierto = "p2"; }
     if (n >= 6) asignar(pendiente("p2"), "proveedores", "distribuidora");
     if (n === 7) { S.varios = []; S.admin = []; }
-    if (n === 9) S.borrador = borradorSocio();
-    if (n >= 11) {
+    if (n === 9) S.borrador = borradorSocio("efectivo");
+    if (n === 10) { S.borrador = borradorSocio("proveedor"); S.cargaOtro = true; }
+    if (n >= 12) {
       asignar(pendiente("p1"), "clientes", "coworking");
       anotarPase(pendiente("p3"));
       anotarPase(pendiente("p4"));
     }
-    if (n >= 12) anotarSocio(borradorSocio());
-    if (n === 13) {
+    if (n >= 13) anotarSocio(borradorSocio());
+    if (n === 14) {
       anotarEnFicha("proveedores", "lacteos", "27/11/2026", "Caja administración", 3000000);
       S.admin.push({ fecha: "27/11/2026", texto: "Pago a Lácteos Inventados", importe: -3000000 });
     }
@@ -317,7 +327,7 @@
     if (vistaActual === "1") return "inicio";
     if (["2", "3", "4"].indexOf(vistaActual) !== -1) return S.ficha.lado;
     if (vistaActual === "5") return "bandeja";
-    if (vistaActual === "12" || vistaActual === "13") return "cierre";
+    if (vistaActual === "13" || vistaActual === "14") return "cierre";
     return "varios";
   }
   function itemHtml(nodo, sub) {
@@ -407,13 +417,63 @@
     return html;
   }
 
-  // ---------- Inicio ----------
-  function llenarInicio() {
-    ["clientes", "proveedores"].forEach(function (lado) {
-      var conSaldo = DATOS[lado].filter(function (e) { return saldoDe(e) > 0; });
-      document.querySelector('[data-dato="total-' + lado + '"]').textContent = fmt(conSaldo.reduce(function (s, e) { return s + saldoDe(e); }, 0));
-      document.querySelector('[data-dato="meta-' + lado + '"]').textContent = DATOS[lado].length + " " + lado + " · " + conSaldo.length + " con saldo";
+  // ---------- 1 · Inicio (copia de apps/web/app/inicio, sin cambios) ----------
+  var VENTAS_DIA = [412, 268, 301, 295, 322, 418, 497, 455, 274, 310, 306, 338, 441, 521, 468, 281, 297, 318, 329, 436, 508, 472, 263, 305, 333, 347, 452, 534, 486, 276].map(function (v) { return v * 100000; });
+  var TOTAL_VENTAS = VENTAS_DIA.reduce(function (a, v) { return a + v; }, 0);
+  function pct(parte, total) { return (Math.round(parte * 1000 / total) / 10).toFixed(1).replace(".", ",") + " %"; }
+  // Reparte el total: el último se lleva el resto, así la suma da exacta.
+  function repartir(partes) {
+    var resto = TOTAL_VENTAS;
+    return partes.map(function (p, i) {
+      var v = i === partes.length - 1 ? resto : Math.round(TOTAL_VENTAS * p[1] / 100000) * 1000;
+      resto -= v;
+      return { nombre: p[0], importe: v, rango: p[2], tickets: p[3] };
     });
+  }
+  function bloqueInicio(clase, cuerpo) { return '<section class="tarjeta inicio-bloque ' + clase + '">' + cuerpo + "</section>"; }
+  function cabBloque(titulo, dato) { return '<div class="inicio-cab-bloque"><h3>' + titulo + '</h3><span class="label">/ ' + (dato || "noviembre 2026") + " :</span></div>"; }
+  function kpi(etiqueta, valor, comparaciones, chico) {
+    return '<p class="label">/ ' + etiqueta + ' :</p><p class="inicio-kpi' + (chico ? " inicio-kpi--chico" : "") + '">' + valor + '</p><div class="inicio-compara">' + comparaciones.map(function (c) { return "<span>" + c + "</span>"; }).join("") + "</div>";
+  }
+  function listaReparto(titulo, items) {
+    return cabBloque(titulo) + '<div class="inicio-barra-reparto" aria-hidden="true">' + items.map(function (it, i) { return '<span class="inicio-tono--' + (i + 1) + '" style="flex-grow:' + Math.round(it.importe * 1000 / TOTAL_VENTAS) + '"></span>'; }).join("") + '</div><ul class="inicio-lista">' +
+      items.map(function (it, i) { return '<li><span><i class="inicio-tono--' + (i + 1) + '" aria-hidden="true"></i>' + it.nombre + "</span><span>" + pct(it.importe, TOTAL_VENTAS) + "</span><span>" + fmt(it.importe) + "</span></li>"; }).join("") + "</ul>";
+  }
+  function barras(valores, ancho, anchoBarra, clases, promedio) {
+    var maximo = Math.max.apply(null, valores), paso = ancho / valores.length;
+    return '<svg class="inicio-svg" viewBox="0 0 ' + ancho + ' 156" aria-hidden="true"><line x1="0" x2="' + ancho + '" y1="148" y2="148" class="inicio-svg-base"/>' + valores.map(function (v, i) {
+      var h = v / maximo * 128;
+      return '<rect x="' + (i * paso + (paso - anchoBarra) / 2).toFixed(1) + '" y="' + (148 - h).toFixed(1) + '" width="' + anchoBarra + '" height="' + h.toFixed(1) + '" rx="2" class="inicio-barra' + (v === maximo ? " " + clases : "") + '"/>';
+    }).join("") + (promedio ? '<line x1="0" x2="' + ancho + '" y1="' + (148 - promedio / maximo * 128).toFixed(1) + '" y2="' + (148 - promedio / maximo * 128).toFixed(1) + '" class="inicio-svg-promedio"/>' : "") + "</svg>";
+  }
+  function renderInicio() {
+    var tickets = 1284, promedio = Math.round(TOTAL_VENTAS / 30), mejor = Math.max.apply(null, VENTAS_DIA), resultado = 218430000, quedan = pendientes().length;
+    var franjas = repartir([["Mañana", 34, "6 a 12", 461], ["Mediodía", 21, "12 a 16", 249], ["Tarde", 36, "16 a 20", 448], ["Noche", 9, "20 a 6", 126]]);
+    var fuerte = franjas.reduce(function (a, f) { return f.importe > a.importe ? f : a; });
+    el("vista-1").innerHTML = '<div class="inicio-modular"><header class="inicio-encabezado"><div><p class="migaja">/ Inicio · Café Ejemplo :</p><h2 class="pantalla-titulo">Cómo viene noviembre 2026</h2></div><div class="inicio-controles">' + selectorMes("Ver") +
+      boton("Personalizar inicio", 'data-nota="Personalizar inicio ya existe y no cambia."', "btn-sec btn-chico") + "</div></header>" +
+      '<section class="terceros-inicio"><div><p class="label">/ Clientes y proveedores :</p><h3>Las cuentas del día, en un solo lugar.</h3></div>' +
+      [["clientes", "Clientes · Lo que te deben"], ["proveedores", "Proveedores · Lo que les debés"]].map(function (l) {
+        var conSaldo = DATOS[l[0]].filter(function (e) { return saldoDe(e) > 0; });
+        return '<article class="tarjeta"><h4>' + l[1] + '</h4><p class="terceros-total">' + fmt(suma(conSaldo.map(function (e) { return { importe: saldoDe(e) }; }))) + '</p><p class="ayuda">Saldo actual, no el del mes elegido.</p><p class="ayuda">' + DATOS[l[0]].length + " " + l[0] + " activos</p>" + boton("Ver " + l[0], 'data-ir="lista-' + l[0] + '"', "btn-sec btn-chico") + "</article>";
+      }).join("") + "</section>" +
+      '<div class="inicio-grid">' +
+      bloqueInicio("inicio-bloque--tinta", kpi("Ventas de noviembre 2026", fmt(TOTAL_VENTAS), ["Contra octubre 2026 <strong>+6,4 %</strong>", "Sin propinas"])) +
+      bloqueInicio("", kpi("Resultado del mes", "+\u00a0" + fmt(resultado), ["Margen sobre ingresos netos <strong>" + pct(resultado, TOTAL_VENTAS) + "</strong>", "Provisorio (" + quedan + " pendientes)"])) +
+      bloqueInicio("", kpi("Propinas del mes", fmt(31840000), ["Repartidas <strong>" + fmt(31840000) + "</strong>", "No suman a ventas"], true)) +
+      bloqueInicio("", kpi("Ticket promedio", fmt(TOTAL_VENTAS / tickets), ["1.284 tickets", "Contra octubre 2026 <strong>+2,1 %</strong>"], true)) +
+      bloqueInicio("inicio-bloque--ancho", cabBloque("Ventas por día") + barras(VENTAS_DIA, 600, 13.6, "inicio-barra--fuego", promedio) +
+        '<div class="inicio-eje-dias" aria-hidden="true"><span>1</span><span>10</span><span>20</span><span>30</span></div><p class="ayuda">Promedio diario: <strong>' + fmt(promedio) + "</strong> (línea punteada). Mejor día: <strong>" + (VENTAS_DIA.indexOf(mejor) + 1) + " de noviembre 2026</strong> con <strong>" + fmt(mejor) + "</strong>.</p>") +
+      bloqueInicio("", listaReparto("Ventas por canal", repartir([["Salón", 78], ["Delivery", 22]]))) +
+      bloqueInicio("", listaReparto("Ventas por medio de pago", repartir([["Mercado Pago", 46], ["Efectivo", 31], ["Tarjeta de débito", 23]]))) +
+      bloqueInicio("", cabBloque("Ventas por franja horaria") + barras(franjas.map(function (f) { return f.importe; }), 480, 62, "inicio-barra--ink") + '<div class="inicio-franja-rotulos">' +
+        franjas.map(function (f) { return "<div><strong>" + f.nombre + "</strong><span>" + f.rango + "</span><span>" + pct(f.importe, TOTAL_VENTAS) + "</span></div>"; }).join("") + '</div><p class="ayuda">Franja más fuerte: <strong>' + fuerte.nombre.toLowerCase() + "</strong> (" + fuerte.rango + ") con <strong>" + fmt(fuerte.importe) + "</strong> en " + fuerte.tickets + " tickets.</p>") +
+      bloqueInicio("", cabBloque("Cierre de noviembre 2026", "Abierto") + '<ul class="inicio-cierre-lista">' + [[quedan, "Propuestas pendientes"], [0, "Medios sin asignar"], [quedan ? 1 : 0, "Controles pendientes"], [0, "Stock por contar"]].map(function (c) { return "<li><strong>" + c[0] + "</strong><span>" + c[1] + "</span></li>"; }).join("") +
+        '</ul><div class="acciones-resultado">' + boton("Ver stock de fin de mes", 'data-nota="El stock de fin de mes ya existe y no cambia."', "btn-sec btn-chico") + boton("Ir a la bandeja", 'data-ir="5"', "btn-sec btn-chico") + boton("Ver resultado", 'data-nota="El resultado se ve en la app real."', "btn-sec btn-chico") + boton("Ver cierre", 'data-ir="13"', "btn-sec btn-chico") + "</div>") +
+      "</div></div>";
+  }
+  function selectorMes(texto) {
+    return '<div class="inicio-mes-form"><span class="inicio-mes-label">Mes</span><span class="cp-mes-valor">' + icono("calendario") + "Noviembre 2026</span>" + boton(texto, 'data-nota="La maqueta muestra siempre noviembre de 2026."', "btn-sec btn-chico") + "</div>";
   }
 
   // ---------- 2 · Lista y ficha (misma pantalla para cliente y proveedor) ----------
@@ -463,15 +523,10 @@
       '<div class="acciones-resultado cp-mov-acciones"><button class="btn btn-ink" type="submit" id="mov-guardar">' + T.accion + "</button>" + boton("Cancelar", 'data-ir="2"', "btn-sec") + "</div></div>" +
       '<div class="cl-bloque" id="mov-fudo"></div></form><aside class="cl-lado" id="mov-queda" aria-live="polite"></aside></div>';
 
-    var buscado = pendientes().filter(function (p) { return p.nombra === ent.id; })[0];
     el("mov-fudo").innerHTML =
-      '<div class="aviso">' + icono("importar") + "<div><h3>La caja local se mueve desde Fudo</h3><p>" + T.enFudo + " Cuando llega a finperz, se lo asignás a " + esc(ent.nombre) +
-      " en la Bandeja y baja " + T.baja + ". Acá no se escribe el importe: así la caja local siempre coincide con Fudo.</p></div></div>" +
-      (buscado
-        ? '<div class="cl-hallado"><p class="label">/ Ya está en la Bandeja :</p><div class="cl-hallado-linea"><strong>' + esc(buscado.texto) + '</strong><span class="cl-num">' + fmt(buscado.importe) +
-          '</span></div><p class="ayuda">Fudo · ' + buscado.fecha + " · Efectivo</p></div>"
-        : '<p class="ayuda">En la Bandeja no hay ningún movimiento de Fudo que nombre a ' + esc(ent.nombre) + ". Si lo acabás de cargar, volvé a importar Fudo.</p>") +
-      '<div class="acciones-resultado cp-mov-acciones">' + boton(buscado ? "Asignarlo en la Bandeja" : "Buscarlo en la Bandeja", "data-a-bandeja") + boton("Cancelar", 'data-ir="2"', "btn-sec") + "</div>";
+      '<div class="aviso">' + icono("importar") + "<div><h3>La caja local se mueve desde Fudo</h3><p>" + T.enFudo + " Cuando llega a finperz, en la Bandeja elegís la cuenta de " + esc(ent.nombre) +
+      " y baja " + T.baja + ". Acá no se escribe el importe: así la caja local siempre coincide con Fudo.</p></div></div>" +
+      '<p class="ayuda">' + T.yaEsta + '</p><div class="acciones-resultado cp-mov-acciones">' + boton("Ir a la Bandeja", "data-a-bandeja") + boton("Cancelar", 'data-ir="2"', "btn-sec") + "</div>";
 
     function leer() { return { importe: parsearImporte(el("mov-importe").value), fecha: el("mov-fecha").value.trim(), medio: elegido("medio") }; }
     function extraAdmin(d) { return { fecha: d.fecha, importe: esCli ? d.importe : -d.importe }; }
@@ -480,11 +535,10 @@
       el("mov-amano").hidden = local;
       el("mov-fudo").hidden = !local;
       el("mov-error").textContent = "";
-      var importe = local ? (buscado ? Math.abs(buscado.importe) : 0) : d.importe;
-      var queda = saldo - importe;
-      var html = '<section class="tarjeta cp-mov-resumen"><p class="label">/ Cómo queda la cuenta :</p><h3>' + esc(ent.nombre) + '</h3><dl class="cp-res-lista">' +
-        renglon("Saldo actual", fmt(saldo)) + renglon(local && buscado ? "Si le asignás ese " + T.cosa : "Este " + T.cosa, local && !buscado ? "Está en Fudo" : fmt(-importe)) +
-        renglon(queda < 0 ? "Queda a favor" : T.queda, fmt(Math.abs(queda)), "cp-res-total") + '</dl><p class="ayuda">' + T.regla + "</p></section>";
+      var queda = saldo - d.importe;
+      var html = '<section class="tarjeta cp-mov-resumen"><p class="label">/ Cómo queda la cuenta :</p><h3>' + esc(ent.nombre) + '</h3><dl class="cp-res-lista">' + (local
+        ? renglon(T.saldo + " hoy", fmt(saldo), "cp-res-total") + '</dl><p class="ayuda">Baja cuando le asignes el movimiento en la Bandeja.</p>'
+        : renglon("Saldo actual", fmt(saldo)) + renglon("Este " + T.cosa, fmt(-d.importe)) + renglon(queda < 0 ? "Queda a favor" : T.queda, fmt(Math.abs(queda)), "cp-res-total") + '</dl><p class="ayuda">' + T.regla + "</p>") + "</section>";
       if (d.medio === "admin") {
         var antes = suma(S.admin), x = extraAdmin(d);
         html += '<section class="tarjeta cp-mov-resumen"><p class="label">/ Cómo queda la caja :</p><h3>Caja administración</h3><dl class="cp-res-lista">' +
@@ -527,66 +581,39 @@
     return (lado === "clientes" ? "La deuda de " : "La deuda con ") + ent.nombre + " baja a " + fmt(s) + ". " + (lado === "clientes" ? "No se crea una venta nueva." : "No se crea un gasto nuevo.");
   }
 
-  // ---------- 5 · Bandeja ----------
-  function opcionesCuenta(p) {
-    var sale = p.importe < 0, lado = sale ? "proveedores" : "clientes", b = S.buscado;
-    function grupo(nombre, lista) { return '<optgroup label="' + nombre + '">' + lista.join("") + "</optgroup>"; }
-    function op(valor, texto, sel) { return '<option value="' + valor + '"' + (sel ? " selected" : "") + ">" + esc(texto) + "</option>"; }
-    return op("", "Elegí una cuenta") +
-      grupo(sale ? "Proveedores" : "Clientes", DATOS[lado].map(function (e) { return op(lado + ":" + e.id, e.cod + " " + e.nombre, b && b.lado === lado && b.id === e.id); })) +
-      grupo("Cajas", [op("pase", ADMIN)]) +
-      (sale ? grupo("Gastos", GASTOS.map(function (g) { return op("gasto:" + g.id, g.cod + " " + g.nombre); })) : "");
-  }
-  function efectoCuenta(p, valor) {
-    if (!valor) return "";
-    var partes = valor.split(":");
-    if (valor === "pase") return '<p class="ayuda">La caja administración pasa de ' + fmt(suma(S.admin)) + " a " + fmt(suma(S.admin) - p.importe) + ".</p>" + avisoAdmin({ fecha: p.fecha, importe: -p.importe });
-    if (partes[0] === "gasto") return '<p class="ayuda">Suma ' + fmt(Math.abs(p.importe)) + " a los gastos de noviembre.</p>";
-    var ent = entidad(partes[0], partes[1]), T = TEXTOS[partes[0]], s = saldoDe(ent), q = s - Math.abs(p.importe);
-    return '<dl class="cp-res-lista">' + renglon(T.saldo + " a " + ent.nombre, fmt(s)).replace("Te debe a ", "Te debe ") + renglon("Este " + T.cosa, fmt(-Math.abs(p.importe))) +
-      renglon(q < 0 ? "Queda a favor" : T.queda, fmt(Math.abs(q)), "cp-res-total") + "</dl>" +
-      (q < 0 ? aviso("malo", "Es más que la deuda", "Sobran " + fmt(-q) + ". Revisá que sea esta persona.") : "");
+  // ---------- 5 · Bandeja (la de hoy; solo se agrega llegar con el filtro de caja local) ----------
+  function opcionesCuenta() {
+    var cuentas = DATOS.clientes.map(function (e) { return ["clientes:" + e.id, e.cod + " " + e.nombre]; })
+      .concat(DATOS.proveedores.map(function (e) { return ["proveedores:" + e.id, e.cod + " " + e.nombre]; }), GASTOS.map(function (g) { return ["gasto:" + g.id, g.cod + " " + g.nombre]; }), [["pase", ADMIN]]);
+    cuentas.sort(function (a, b) { return a[1] < b[1] ? -1 : 1; });
+    return '<option value="">Elegí una cuenta</option>' + cuentas.map(function (c) { return '<option value="' + c[0] + '">' + esc(c[1]) + "</option>"; }).join("");
   }
   function renderBandeja() {
-    var lista = pendientes(), b = S.buscado, quien = b && entidad(b.lado, b.id);
-    if (b) {
-      lista = lista.filter(function (p) { return (p.importe < 0) === (b.lado === "proveedores"); });
-      lista.sort(function (x, y) { return (y.nombra === b.id) - (x.nombra === b.id) || porFecha(x, y); });
-    }
-    var T = b && TEXTOS[b.lado];
-    el("vista-5").innerHTML = (b ? volver("Volver a la ficha de " + quien.nombre, "2") : "") + cabecera("Bandeja · Café Ejemplo", "Bandeja", "") + exito() +
-      '<div class="cp-tabs"><span class="cp-tab" aria-current="page">Para revisar (' + pendientes().length + ')</span><button class="cp-tab" type="button" data-nota="Los ya resueltos se ven en la app real.">Ya resueltos</button></div>' +
-      (b ? '<div class="aviso cl-filtro">' + icono("buscar") + "<div><h3>Buscás un " + T.cosa + (b.lado === "clientes" ? " de " : " a ") + esc(quien.nombre) + "</h3><p>Te mostramos las " + T.cargado + "s de caja que vinieron de Fudo. " +
-        '<button class="enlace-boton" type="button" data-ver-todo>Ver toda la Bandeja</button></p></div></div>' : "") +
-      (lista.length ? "" : '<section class="tarjeta"><h3>No hay nada para revisar</h3><p class="ayuda">' + (b ? "Si el " + T.cosa + " falta, cargalo en Fudo y volvé a importarlo." : "Todo lo que vino de Fudo ya tiene su cuenta.") + "</p></section>") +
+    var lista = pendientes();
+    el("vista-5").innerHTML = (S.filtro && S.ficha.id ? volver("Volver a la ficha de " + entidad(S.ficha.lado, S.ficha.id).nombre, "2") : "") + cabecera("Bandeja · Café Ejemplo", "Bandeja", "") + exito() +
+      '<div class="cp-tabs"><span class="cp-tab" aria-current="page">Para revisar (' + lista.length + ')</span><button class="cp-tab" type="button" data-nota="Los ya resueltos se ven en la app real.">Ya resueltos</button></div>' +
+      (S.filtro ? '<p class="cl-filtro">Pendientes de la caja local <button class="enlace-boton" type="button" data-ver-todo>Ver toda la Bandeja</button></p>' : "") +
+      (lista.length ? "" : '<section class="tarjeta"><p class="ayuda">No queda nada para revisar.</p></section>') +
       lista.map(function (p) {
         var abierto = S.abierto === p.id;
         return '<article class="tarjeta cl-propuesta"><div class="cl-propuesta-cab"><div><p class="fecha-mono">' + p.fecha + ' · Fudo · Movimientos de caja</p><h3>' + esc(p.texto) +
-          '</h3></div><p class="cl-num">' + (p.importe > 0 ? "+\u00a0" : "") + fmt(p.importe) + '</p></div><p class="ayuda">Medio de pago · Efectivo · Caja local<br>Sin cuenta propuesta</p>' +
-          (b && p.nombra === b.id ? '<p><span class="etiqueta etiqueta-ok">Nombra a ' + esc(quien.nombre) + "</span></p>" : "") +
-          (abierto
-            ? '<div class="cl-corregir"><div class="cp-campo"><label for="cuenta-' + p.id + '">Cuenta</label><select id="cuenta-' + p.id + '" data-cuenta="' + p.id + '">' + opcionesCuenta(p) + '</select></div><div data-efecto aria-live="polite">' +
-              efectoCuenta(p, b ? b.lado + ":" + b.id : "") + '</div><p class="cp-error" role="alert"></p><div class="acciones-resultado">' + boton("Guardar y confirmar", 'data-guardar="' + p.id + '"') + boton("Cancelar", 'data-corregir=""', "btn-sec") + "</div></div>"
-            : '<div class="acciones-resultado">' + boton("Corregir", 'data-corregir="' + p.id + '"', "btn-sec btn-chico") +
-              (p.importe < 0 ? boton("Asignar a una persona", 'data-nota="Ya existe para retiros de socios y no cambia. Para un proveedor se usa «Corregir»."', "btn-sec btn-chico") : "") +
-              boton("Enseñar una regla", 'data-nota="Las reglas ya existen y no cambian."', "btn-sec btn-chico") + "</div>") + "</article>";
+          '</h3></div><p class="cl-num">' + (p.importe > 0 ? "+\u00a0" : "") + fmt(p.importe) + '</p></div><p class="ayuda">Medio de pago · Efectivo<br>Sin cuenta propuesta</p>' +
+          '<div class="acciones-resultado"><button class="btn btn-sec btn-chico" type="button" aria-expanded="' + abierto + '" data-corregir="' + p.id + '">Corregir</button>' +
+          (p.importe < 0 ? boton("Asignar a una persona", 'data-nota="Ya existe para retiros de socios y no cambia. Para un proveedor se usa «Corregir»."', "btn-sec btn-chico") : "") +
+          boton("Enseñar una regla", 'data-nota="Las reglas ya existen y no cambian."', "btn-sec btn-chico") + "</div>" +
+          (abierto ? '<div class="cl-corregir"><div class="cp-campo"><label for="cuenta-' + p.id + '">Cuenta</label><select id="cuenta-' + p.id + '">' + opcionesCuenta() + '</select></div><p class="cp-error" role="alert"></p><div class="acciones-resultado">' + boton("Guardar y confirmar", 'data-guardar="' + p.id + '"') + "</div></div>" : "") + "</article>";
       }).join("");
   }
   function guardarCuenta(id) {
-    var p = pendiente(id), sel = el("cuenta-" + id), valor = sel.value;
+    var p = pendiente(id), sel = el("cuenta-" + id), valor = sel.value, partes = valor.split(":"), detalle;
     if (!valor) { sel.closest(".cl-corregir").querySelector(".cp-error").textContent = "Elegí una cuenta."; sel.focus(); return; }
-    var partes = valor.split(":");
     S.abierto = "";
-    if (partes[0] === "proveedores" || partes[0] === "clientes") {
-      var ent = asignar(p, partes[0], partes[1]), T = TEXTOS[partes[0]];
-      S.exito = aviso("ok", T.Cosa + " asignado a " + ent.nombre, fmt(Math.abs(p.importe)) + (partes[0] === "clientes" ? " en" : " desde") + " la caja local. " + textoQueda(partes[0], ent));
-      S.ficha = { lado: partes[0], id: partes[1] };
-      S.buscado = null;
-      mostrarEstado("2", true);
-      return;
-    }
-    if (valor === "pase") anotarPase(p); else p.resuelto = valor;
-    S.exito = aviso("ok", "Movimiento confirmado", valor === "pase" ? "Quedó como un pase entre cajas. Lo ves en Movimientos financieros varios." : fmt(Math.abs(p.importe)) + " en " + gasto(partes[1]).nombre + ".");
+    if (DATOS[partes[0]]) {
+      var ent = asignar(p, partes[0], partes[1]), queda = saldoDe(ent);
+      detalle = fmt(Math.abs(p.importe)) + " en la cuenta de " + ent.nombre + ". " + (queda < 0 ? "Queda a favor " + fmt(-queda) + "." : TEXTOS[partes[0]].saldo + " " + fmt(queda) + ".");
+    } else if (valor === "pase") { anotarPase(p); detalle = "Quedó como un pase entre cajas. Lo ves en Movimientos financieros varios."; }
+    else { p.resuelto = valor; detalle = fmt(Math.abs(p.importe)) + " en " + gasto(partes[1]).nombre + "."; }
+    S.exito = aviso("ok", "Movimiento confirmado", detalle);
     renderBandeja();
     window.scrollTo(0, 0);
   }
@@ -595,8 +622,8 @@
   function renderVarios(n) {
     var lista = S.varios.slice().sort(porFecha).reverse();
     var acciones = '<div class="cl-acciones">' +
-      [["8", "persona", "Un socio pagó con su plata", "Un gasto o un proveedor que no salió de ninguna caja."],
-        ["10", "flecha", "Pasar plata entre la caja local y la caja administración", "Elegís el movimiento que ya cargaste en Fudo."]].map(function (a) {
+      [["8", "persona", "Un socio puso plata", "Pagó un gasto, pagó a un proveedor o puso efectivo en la caja administración."],
+        ["11", "flecha", "Pasar plata entre la caja local y la caja administración", "Elegís el movimiento que ya cargaste en Fudo."]].map(function (a) {
         return '<button class="cl-accion" type="button" data-ir="' + a[0] + '"><span class="cp-opcion-ico">' + icono(a[1]) + "</span><span><strong>" + a[2] + "</strong><small>" + a[3] + "</small></span>" + icono("flecha") + "</button>";
       }).join("") + "</div>";
     el("vista-" + n).innerHTML = cabecera("Finanzas · Café Ejemplo", "Movimientos financieros varios", "La plata que se mueve sin ser una venta ni una compra.") + exito() + acciones +
@@ -607,70 +634,104 @@
               '</span></span></td><td class="num" data-etiqueta="Importe">' + fmt(m.importe) + "</td></tr>";
           }).join("") + "</tbody></table></section>" +
           '<section class="tarjeta cl-caja-linea"><div><p class="label">/ Caja administración :</p><p class="ayuda">Lo que debería haber al 30/11/2026, según lo anotado.</p></div><p class="cl-num cl-num-grande">' + fmt(suma(S.admin)) + "</p></section>"
-        : '<section class="tarjeta cl-vacia"><p class="label">/ Lo anotado en noviembre :</p><h3>Todavía no anotaste nada</h3><p class="ayuda">Cuando un socio pague algo o pases plata de una caja a la otra, lo vas a ver acá.</p></section>');
+        : '<section class="tarjeta cl-vacia"><p class="label">/ Lo anotado en noviembre :</p><h3>Todavía no anotaste nada</h3><p class="ayuda">Cuando un socio ponga plata o pases plata de una caja a la otra, lo vas a ver acá.</p></section>');
   }
 
-  // ---------- 8 y 9 · Un socio pagó con su plata ----------
-  function renderSocio() {
-    var b = S.borrador || borradorSocio();
-    el("vista-8").innerHTML = volver("Volver a movimientos varios", "6") + cabecera("Movimientos financieros varios · Socios", "Un socio pagó con su plata", "No sale de ninguna caja del negocio.") +
-      '<form class="tarjeta cp-mov-form cl-angosto" id="form-socio" novalidate><div class="cp-campo"><label for="socio-quien">¿Quién puso la plata?</label><select id="socio-quien"><option>Ana Ejemplo</option></select><p class="ayuda">Titular de Café Ejemplo</p></div>' +
-      '<fieldset class="cp-medios cl-dos"><legend>¿Qué pagó?</legend>' + opcion("socio-tipo", "gasto", "Un gasto", "Se anota como gasto de noviembre", "", b.tipo === "gasto") +
-      opcion("socio-tipo", "proveedor", "Una deuda con un proveedor", "Baja lo que le debés", "", b.tipo === "proveedor") + "</fieldset>" +
-      '<div class="cp-campo"><label for="socio-destino" id="socio-destino-lbl"></label><select id="socio-destino"></select></div>' +
-      '<div class="cp-form-fila">' + campoImporte("socio-importe", "Importe", b.importe) + campo("socio-fecha", "Fecha", b.fecha, ' inputmode="numeric"') + "</div>" + campo("socio-detalle", "Detalle (opcional)", b.detalle) +
-      '<p class="ayuda">Si ese pago también está en Fudo, no lo cargues acá: resolvelo en la Bandeja para no contarlo dos veces.</p>' +
-      '<p class="cp-error" id="socio-error" role="alert"></p><div class="acciones-resultado cp-mov-acciones"><button class="btn btn-ink" type="submit">Ver el resumen</button>' + boton("Cancelar", 'data-ir="6"', "btn-sec") + "</div></form>";
+  // ---------- 8, 9 y 10 · Un socio puso plata ----------
+  // Cuentas propias de Ana en pesos: efectivo, bancos y billeteras. Ni dólares ni tarjeta.
+  var CUENTAS_ANA = [["efectivo", "Efectivo"], ["banco", "Banco Sur, caja de ahorro en pesos"], ["billetera", "Mercado Pago personal"]];
+  function renderSocio(n) {
+    var b = S.borrador || borradorSocio(), otro = S.cargaOtro;
+    ["8", "9", "10"].forEach(function (v) { el("vista-" + v).innerHTML = ""; });
+    el("vista-" + n).innerHTML = volver("Volver a movimientos varios", "6") + cabecera("Movimientos financieros varios · Socios", "Un socio puso plata", otro ? "Entraste como profesional de Café Ejemplo." : "") +
+      '<div class="cp-mov-grid"><form class="tarjeta cp-mov-form" id="form-socio" novalidate><div class="cp-campo"><label for="socio-quien">¿Quién puso la plata?</label><select id="socio-quien"><option>Ana Ejemplo</option></select><p class="ayuda">Titular de Café Ejemplo</p></div>' +
+      '<fieldset class="cp-medios"><legend>¿Qué hizo?</legend>' + opcion("socio-tipo", "gasto", "Pagó un gasto", "Se suma a los gastos del mes", "", b.tipo === "gasto") +
+      opcion("socio-tipo", "proveedor", "Pagó a un proveedor", "Baja lo que le debés", "", b.tipo === "proveedor") +
+      opcion("socio-tipo", "efectivo", "Puso efectivo en la caja administración", "Sube lo que hay en esa caja", "", b.tipo === "efectivo") + "</fieldset>" +
+      '<div class="cp-campo" id="socio-destino-campo"><label for="socio-destino" id="socio-destino-lbl"></label><select id="socio-destino"></select></div>' +
+      '<div class="cp-form-fila">' + campoImporte("socio-importe", "Importe", b.importe) + campo("socio-fecha", "Fecha", b.fecha, ' inputmode="numeric"') + "</div>" +
+      (otro ? "" : '<div class="cp-campo"><label for="socio-cuenta">¿De qué cuenta salió?</label><select id="socio-cuenta" required aria-describedby="socio-cuenta-ayuda"><option value="">Elegí una cuenta</option>' +
+        CUENTAS_ANA.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === b.cuenta ? " selected" : "") + ">" + c[1] + "</option>"; }).join("") + '</select><p class="ayuda" id="socio-cuenta-ayuda">Tu efectivo, tus bancos y tus billeteras en pesos, de «Mis finanzas».</p></div>') +
+      campo("socio-detalle", "Detalle (opcional)", b.detalle) + '<p class="ayuda" id="socio-fudo"></p>' +
+      '<p class="cp-error" id="socio-error" role="alert"></p><div class="acciones-resultado cp-mov-acciones"><button class="btn btn-ink" type="submit">Anotar</button>' + boton("Cancelar", 'data-ir="6"', "btn-sec") + '</div></form><aside class="cl-lado" id="socio-queda" aria-live="polite"></aside></div>';
+    function leer() {
+      return { quien: el("socio-quien").value, tipo: elegido("socio-tipo"), destino: el("socio-destino").value, importe: parsearImporte(el("socio-importe").value), fecha: el("socio-fecha").value.trim(), detalle: el("socio-detalle").value.trim(), cuenta: otro ? "" : el("socio-cuenta").value };
+    }
     function destinos() {
-      var prov = elegido("socio-tipo") === "proveedor";
+      var tipo = elegido("socio-tipo"), prov = tipo === "proveedor";
+      el("socio-destino-campo").hidden = tipo === "efectivo";
       el("socio-destino-lbl").textContent = prov ? "Proveedor" : "Tipo de gasto";
       el("socio-destino").innerHTML = (prov ? DATOS.proveedores.filter(function (e) { return saldoDe(e) > 0; }).map(function (e) { return [e.id, e.nombre + " · le debés " + fmt(saldoDe(e))]; })
         : GASTOS.map(function (g) { return [g.id, g.nombre]; })).map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === b.destino ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("");
+      el("socio-fudo").textContent = tipo === "efectivo" ? "Si la plata entró a la caja local, cargala en Fudo." : "Si ese pago también está en Fudo, no lo cargues acá: resolvelo en la Bandeja para no contarlo dos veces.";
+      actualizar();
+    }
+    function actualizar() {
+      var d = leer(), nombre = d.quien.split(" ")[0], debe, filas, frase, extra = "";
+      el("socio-error").textContent = "";
+      if (d.tipo === "efectivo") {
+        var hay = suma(S.admin);
+        debe = ADMIN;
+        filas = renglon("Caja administración ahora", fmt(hay)) + renglon("Pone " + nombre, "+ " + fmt(d.importe)) + renglon("Debería quedar", fmt(hay + d.importe), "cp-res-total");
+        frase = "No cuenta como venta.";
+      } else if (d.tipo === "proveedor") {
+        var ent = entidad("proveedores", d.destino), saldo = saldoDe(ent), queda = saldo - d.importe;
+        debe = ent.cod + " " + ent.nombre;
+        filas = renglon("Le debés a " + ent.nombre, fmt(saldo)) + renglon("Pagó " + nombre, fmt(-d.importe)) + renglon(queda < 0 ? "Queda a favor" : "Queda por pagar", fmt(Math.abs(queda)), "cp-res-total");
+        frase = "Ninguna caja cambia y no se cuenta otra vez como gasto.";
+        if (queda < 0) extra = aviso("malo", "Es más que la deuda", "Sobran " + fmt(-queda) + ". Quedan a favor en la cuenta de " + ent.nombre + ".");
+      } else {
+        var g = gasto(d.destino);
+        debe = g.cod + " " + g.nombre;
+        filas = renglon(g.nombre, "+ " + fmt(d.importe), "cp-res-total");
+        frase = "Ninguna caja cambia y no cuenta como venta.";
+      }
+      var cuenta = CUENTAS_ANA.filter(function (c) { return c[0] === d.cuenta; })[0];
+      el("socio-queda").innerHTML = '<section class="tarjeta cp-mov-resumen cl-despues"><p class="label">/ Se anota en el negocio :</p><h3>Café Ejemplo</h3><dl class="cp-res-lista">' + filas + '</dl>' + extra + '<p class="ayuda">' + frase + " Queda como plata que " + esc(nombre) + " puso en el negocio: el negocio no se la debe.</p>" +
+        asiento(debe, "3.1.01 Capital (aporte de " + d.quien + ")") + (otro ? '<p class="ayuda">' + pendienteDe(nombre) + "</p>" : "") + "</section>" +
+        (otro ? "" : '<section class="tarjeta cp-mov-resumen cl-despues"><p class="label">/ Se anota en «Mis finanzas» :</p><h3>' + esc(d.quien) + '</h3><dl class="cp-res-lista">' +
+          renglon(cuenta ? cuenta[1] : "La cuenta que elijas", fmt(-d.importe)) + renglon("Inversión en Café Ejemplo", "+ " + fmt(d.importe)) + '</dl><p class="ayuda">Los dos lados se anotan juntos.' + (d.tipo === "efectivo" ? "" : " Si ya lo habías cargado como gasto personal, primero revertí ese gasto para no contarlo dos veces.") + "</p>" +
+          asiento("Inversión en el negocio", cuenta ? cuenta[1] : "la cuenta que elijas") + "</section>");
     }
     destinos();
-    todos('input[name="socio-tipo"]').forEach(function (r) { r.addEventListener("change", destinos); });
+    todos('input[name="socio-tipo"]').forEach(function (r) { r.addEventListener("input", destinos); });
+    el("form-socio").addEventListener("input", actualizar);
     el("form-socio").addEventListener("submit", function (ev) {
       ev.preventDefault();
-      var nuevo = { quien: el("socio-quien").value, tipo: elegido("socio-tipo"), destino: el("socio-destino").value, importe: parsearImporte(el("socio-importe").value), fecha: el("socio-fecha").value.trim(), detalle: el("socio-detalle").value.trim() };
-      if (nuevo.importe <= 0) { el("socio-error").textContent = "Poné un importe mayor que cero."; el("socio-importe").focus(); return; }
-      if (!fechaValida(nuevo.fecha)) { el("socio-error").textContent = "Poné una fecha de noviembre de 2026, por ejemplo 24/11/2026."; el("socio-fecha").focus(); return; }
-      S.borrador = nuevo;
-      mostrarEstado("9", true);
+      var d = leer();
+      function falta(texto, id) { el("socio-error").textContent = texto; el(id).focus(); }
+      if (d.importe <= 0) return falta("Poné un importe mayor que cero.", "socio-importe");
+      if (!fechaValida(d.fecha)) return falta("Poné una fecha de noviembre de 2026, por ejemplo 24/11/2026.", "socio-fecha");
+      if (!otro && !d.cuenta) return falta("Elegí de qué cuenta salió la plata.", "socio-cuenta");
+      anotarSocio(d);
+      S.borrador = null;
+      S.exito = aviso("ok", fmt(d.importe) + " que puso " + d.quien, otro ? "Quedó anotado en el negocio. " + pendienteDe(d.quien.split(" ")[0])
+        : "Quedó anotado en el negocio y en «Mis finanzas»." + (d.tipo === "efectivo" ? " En la caja administración deberían quedar " + fmt(suma(S.admin)) + "." : ""));
+      mostrarEstado("6", true);
     });
   }
-  function renderResumen() {
-    var b = S.borrador;
-    if (!b) { b = S.borrador = borradorSocio(); }
-    var prov = b.tipo === "proveedor", ent = prov && entidad("proveedores", b.destino), g = !prov && gasto(b.destino);
-    var queda = prov && saldoDe(ent) - b.importe;
-    el("vista-9").innerHTML = volver("Volver a cambiar los datos", "8") + cabecera("Movimientos financieros varios · Socios", "Revisá antes de confirmar", "") +
-      '<div class="cp-mov-grid"><section class="tarjeta cp-mov-form"><dl class="cp-res-lista cl-datos">' + renglon("Puso la plata", b.quien) + renglon("Pagó", prov ? "Deuda con " + ent.nombre : g.nombre) +
-      (b.detalle ? renglon("Detalle", b.detalle) : "") + renglon("Fecha", b.fecha) + renglon("Importe", fmt(b.importe), "cp-res-total") + "</dl>" +
-      '<h3>Qué cambia</h3><ul class="cl-cambios"><li>' + icono("check") + "<span>" + (prov
-        ? (queda < 0 ? "La cuenta de " + esc(ent.nombre) + " queda con " + fmt(-queda) + " a favor: el pago es más que la deuda." : "Lo que le debés a " + esc(ent.nombre) + " baja de " + fmt(saldoDe(ent)) + " a " + fmt(queda) + ".")
-        : "Se suman " + fmt(b.importe) + " a los gastos de noviembre.") + "</span></li><li>" + icono("check") + "<span>Queda como plata que " + esc(b.quien) + " puso en el negocio. El negocio no se la debe.</span></li><li>" + icono("check") +
-      "<span>Ninguna caja cambia. No cuenta como venta.</span></li><li>" + icono("check") + "<span>En Mis finanzas de " + esc(b.quien) + " queda anotado que puso esa plata en Café Ejemplo.</span></li></ul>" +
-      asiento(prov ? ent.cod + " " + ent.nombre : g.cod + " " + g.nombre, "3.1.01 Capital (aporte de " + b.quien + ")") +
-      '<div class="acciones-resultado cp-mov-acciones">' + boton("Confirmar", "data-confirmar-socio") + boton("Cambiar los datos", 'data-ir="8"', "btn-sec") + "</div></section>" +
-      '<aside class="tarjeta cp-mov-resumen cl-despues"><p class="label">/ Si fuera una sociedad :</p><h3>La sociedad se la debe al socio</h3><p class="ayuda">Café Ejemplo es unipersonal: el negocio y Ana son la misma persona. En una sociedad, el pago queda anotado en la cuenta de ese socio como plata que la sociedad le debe. No cambia cuánto tiene cada socio de la empresa.</p></aside></div>';
-  }
+  // No dice si la persona lleva o no «Mis finanzas».
+  function pendienteDe(nombre) { return "Si " + nombre + " lleva «Mis finanzas», le queda pendiente elegir de qué cuenta salió."; }
 
-  // ---------- 10 y 11 · Pasar plata entre las cajas ----------
+  // ---------- 11 y 12 · Pasar plata entre las cajas ----------
+  // Lo que nombra a un cliente o proveedor es un cobro o un pago: no se ofrece como pase.
   function renderPase(n) {
-    var lista = pendientes();
+    var lista = pendientes().filter(function (p) { return !p.nombra; }), otros = pendientes().length > lista.length;
+    var deOtros = otros ? '<p class="ayuda">Los que nombran a un cliente o proveedor se resuelven en la Bandeja.</p>' : "";
+    el("vista-" + (n === "11" ? "12" : "11")).innerHTML = "";
     var cab = volver("Volver a movimientos varios", "6") + cabecera("Movimientos financieros varios · Cajas", "Pasar plata entre las cajas", "Elegí el movimiento de Fudo con el que pasaste la plata.");
     if (!lista.length) {
       el("vista-" + n).innerHTML = volver("Volver a movimientos varios", "6") + cabecera("Movimientos financieros varios · Cajas", "Pasar plata entre las cajas", "") +
-        '<section class="tarjeta cl-vacia"><p class="label">/ De Fudo, sin resolver :</p><h3>No hay movimientos para elegir</h3><p class="ayuda">El pase se carga primero en Fudo, porque ahí se mueve la caja local:</p><ul class="cl-lista"><li>Si sacaste plata de la caja local, cargá una salida.</li><li>Si pusiste plata en la caja local, cargá una entrada.</li></ul><p class="ayuda">Después volvé a importar Fudo y elegilo acá.</p><div class="acciones-resultado">' +
+        '<section class="tarjeta cl-vacia"><p class="label">/ De Fudo, sin resolver :</p><h3>No hay movimientos para elegir</h3><p class="ayuda">El pase se carga primero en Fudo, porque ahí se mueve la caja local:</p><ul class="cl-lista"><li>Si sacaste plata de la caja local, cargá una salida.</li><li>Si pusiste plata en la caja local, cargá una entrada.</li></ul><p class="ayuda">Después volvé a importar Fudo y elegilo acá.</p>' + deOtros + '<div class="acciones-resultado">' +
         boton("Importar Fudo", 'data-nota="Abre Importadores → Puntos de venta → Fudo, que ya existe."') + boton("Volver", 'data-ir="6"', "btn-sec") + "</div></section>";
       return;
     }
     if (!lista.some(function (p) { return p.id === S.pase; })) S.pase = lista[0].id;
     el("vista-" + n).innerHTML = cab +
-      '<div class="cp-mov-grid"><section class="tarjeta cp-mov-form"><fieldset class="cp-medios"><legend>Movimientos de Fudo sin resolver</legend>' + lista.map(function (p) {
+      '<div class="cp-mov-grid"><section class="tarjeta cp-mov-form"><fieldset class="cp-medios"><legend>Movimientos de Fudo sin resolver</legend><p class="ayuda">Son movimientos de la caja de Fudo. Elegí solo el que fue un pase entre cajas.</p>' + lista.map(function (p) {
         return '<label class="cp-opcion cl-pase"><input type="radio" name="pase" value="' + p.id + '"' + (p.id === S.pase ? " checked" : "") + '><span class="cp-opcion-txt"><strong>' + esc(p.texto) + "</strong><small>" + p.fecha + " · " +
           (p.importe < 0 ? "Salió de la caja local" : "Entró a la caja local") + '</small></span><span class="cl-num">' + (p.importe > 0 ? "+\u00a0" : "") + fmt(p.importe) + "</span></label>";
-      }).join("") + '</fieldset><div id="pase-aviso" aria-live="polite"></div><div class="acciones-resultado cp-mov-acciones">' + boton("Anotar el pase", "data-confirmar-pase") + boton("Cancelar", 'data-ir="6"', "btn-sec") + '</div></section><aside class="cl-lado" id="pase-queda" aria-live="polite"></aside></div>';
+      }).join("") + '</fieldset>' + deOtros + '<div id="pase-aviso" aria-live="polite"></div><div class="acciones-resultado cp-mov-acciones">' + boton("Anotar el pase", "data-confirmar-pase") + boton("Cancelar", 'data-ir="6"', "btn-sec") + '</div></section><aside class="cl-lado" id="pase-queda" aria-live="polite"></aside></div>';
     function actualizar() {
       S.pase = elegido("pase");
       var p = pendiente(S.pase), antes = suma(S.admin), sale = p.importe < 0;
@@ -683,38 +744,35 @@
     actualizar();
   }
 
-  // ---------- 12 y 13 · Cierre del mes ----------
+  // ---------- 13 y 14 · Cierre del mes (la pantalla de hoy más la tarjeta y el control de la caja administración) ----------
   function renderCierre(n) {
-    var bajo = diaMasBajo(), falta = bajo.saldo < 0, quedan = pendientes().length, listo = !falta && !quedan, corrido = 0;
-    function control(ok, titulo, detalle) {
-      return '<li><span class="cl-control-ico' + (ok ? "" : " es-malo") + '">' + icono(ok ? "check" : "alerta") + "</span><span><strong>" + esc(titulo) + "</strong><small>" + esc(detalle) + '</small></span><span class="etiqueta ' + (ok ? "etiqueta-ok" : "etiqueta-malo") + '">' + (ok ? "Completo" : "Revisar") + "</span></li>";
-    }
-    function dato(t, v, d, malo) { return '<div class="cl-dato' + (malo ? " es-malo" : "") + '"><p class="cl-dato-t">' + t + '</p><p class="cl-dato-n">' + v + "</p>" + (d ? '<p class="ayuda">' + d + "</p>" : "") + "</div>"; }
-    el("vista-" + n).innerHTML = cabecera("Cierre del mes · Café Ejemplo", "Cierre de noviembre 2026", "") + exito() +
-      (falta ? '<section class="aviso aviso-malo cl-frena">' + icono("alerta") + "<div><h3>La caja administración quedó en " + fmt(bajo.saldo) + " el " + corta(bajo.fecha) + "</h3><p>De una caja no puede salir más plata de la que tiene. Falta anotar algo o hay un dato mal cargado. No se resuelve con un motivo.</p>" +
-        '<h4>¿Qué pasó?</h4><div class="cl-salidas">' +
-        [["Falta anotar un pase de la caja local", "Lo elegís entre los movimientos de Fudo.", 'data-ir="10"'],
-          ["Lo pagó un socio con su plata", "Corregí el pago del " + corta(bajo.fecha) + " en el Libro diario y anotalo como pago de un socio.", 'data-ir="8"'],
-          ["La fecha, el importe o la caja está mal", "Corregí el movimiento en el Libro diario y cargalo bien.", 'data-nota="Abre el pago en el Libro diario, con «Corregir con reversa», que ya existe."'],
-          ["La caja ya tenía plata al empezar", "Cargá el saldo inicial de la caja administración.", 'data-nota="Abre Configuración → Inicio del libro. No está dibujado en esta maqueta."']].map(function (o) {
-          return '<button class="cl-accion" type="button" ' + o[2] + "><span><strong>" + o[0] + "</strong><small>" + o[1] + "</small></span>" + icono("flecha") + "</button>";
-        }).join("") + "</div></div></section>" : "") +
-      '<section class="tarjeta cl-caja"><h3>Caja local</h3><div class="cl-datos-grid">' + dato("Caja del libro", "$ 412.300,00") + dato("Caja según Fudo o arqueo", "$ 412.300,00") + dato("Diferencia", "$ 0,00") + "</div></section>" +
-      '<section class="tarjeta cl-caja"><h3>Caja administración</h3><div class="cl-datos-grid cl-datos-dos">' + dato("Debería haber al 30/11", fmt(suma(S.admin)), "Según lo anotado. No hace falta contarla para cerrar.") +
-      dato("El día con menos plata", fmt(bajo.saldo), "Al terminar el " + corta(bajo.fecha) + ".", falta) + "</div>" +
-      '<details class="cp-asientos"' + (falta ? " open" : "") + '><summary>Ver los movimientos del mes</summary><table class="tabla cp-tabla"><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col" class="num">Importe</th><th scope="col" class="num">Quedaba</th></tr></thead><tbody>' +
+    var bajo = diaMasBajo() || { saldo: 0, fecha: "30/11/2026" }, falta = bajo.saldo < 0, quedan = pendientes().length, listo = !falta && !quedan, corrido = 0;
+    function control(titulo, estado, detalle) { return '<li class="tarjeta"><strong>' + titulo + "</strong><span>" + estado + "</span>" + (detalle || "") + "</li>"; }
+    function saldo(t, v) { return '<div class="tarjeta"><span>' + t + "</span><strong>" + v + "</strong></div>"; }
+    var movimientos = S.admin.length ? '<details><summary>Ver los movimientos del mes</summary><table class="tabla cp-tabla"><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col" class="num">Importe</th><th scope="col" class="num">Quedaba</th></tr></thead><tbody>' +
       S.admin.slice().sort(porFecha).map(function (m) {
         corrido += m.importe;
         return "<tr" + (corrido < 0 ? ' class="cl-fila-mala"' : "") + '><td class="fecha" data-etiqueta="Fecha">' + m.fecha + '</td><td data-etiqueta="Movimiento">' + esc(m.texto) + '</td><td class="num" data-etiqueta="Importe">' + (m.importe > 0 ? "+ " : "") + fmt(m.importe) + '</td><td class="num" data-etiqueta="Quedaba">' + fmt(corrido) + "</td></tr>";
-      }).join("") + "</tbody></table></details></section>" +
-      '<section class="cl-tinta"><h3>' + (listo ? "Listo para aprobar" : "Todavía no cierra") + '</h3><ul class="cl-controles">' +
-      control(true, "Caja del libro contra Fudo, día por día", "Es la caja local. Coincide todos los días.") +
-      control(!falta, "Caja administración sin días en negativo", falta ? "Quedó en " + fmt(bajo.saldo) + " el " + corta(bajo.fecha) + "." : "Todos los días alcanzó la plata.") +
-      control(true, "Ventas del libro contra Fudo, sin propinas", "Coinciden.") +
-      control(!quedan, "Bandeja de revisión vacía", quedan ? (quedan === 1 ? "Queda 1 movimiento" : "Quedan " + quedan + " movimientos") + " por resolver." : "No queda nada por resolver.") +
-      control(true, "Arqueos con motivo", "No quedan diferencias sin explicar.") + control(true, "Stock de fin de mes contado", "Contado el 30/11.") +
-      '</ul><div class="acciones-resultado"><button class="btn cl-fuego" type="button"' + (listo ? ' data-nota="Sigue como hoy: pide el código del autenticador, aprueba y bloquea el mes."' : " disabled") + ">Cerrar noviembre</button>" +
-      (quedan ? boton("Ir a la Bandeja", 'data-ir="5"', "cl-tinta-sec") : "") + "</div></section>";
+      }).join("") + "</tbody></table></details>" : "";
+    var salidas = "<p><b>El " + corta(bajo.fecha) + " quedó en " + fmt(bajo.saldo) + ".</b> De una caja no puede salir más plata de la que tiene. No se puede cerrar igual explicando un motivo: primero hay que corregir el saldo.</p>" +
+      '<ul class="cl-caminos"><li><span>Si falta anotar plata que vino de la caja local:</span>' + boton("Pasar plata entre cajas", 'data-ir="11"', "btn-sec btn-chico") +
+      "</li><li><span>Si un socio puso plata en esta caja:</span>" + boton("Un socio puso efectivo", "data-socio-efectivo", "btn-sec btn-chico") +
+      "</li><li><span>Si un pago tiene mal la caja, la fecha o el importe, corregilo con una reversa de la misma fecha del pago:</span>" + boton("Libro diario", 'data-nota="Abre el pago en el Libro diario, con «Corregir con reversa», que ya existe."', "btn-sec btn-chico") +
+      '</li></ul><p class="ayuda">Si la caja ya tenía plata al empezar, ese saldo inicial se carga a mano en el Libro diario.</p>';
+    el("vista-" + n).innerHTML = cabecera("Cierre del mes · Café Ejemplo", "Cierre de noviembre 2026", "", selectorMes("Ver mes")) + exito() +
+      '<p class="cl-enlace"><button class="enlace-boton" type="button" data-nota="El stock de fin de mes ya existe y no cambia.">Stock de fin de mes</button></p>' +
+      '<div class="cierre-saldos">' + saldo("Caja del libro", "$\u00a0412.300,00") + saldo("Caja según Fudo o arqueo", "$\u00a0412.300,00") + saldo("Diferencia", "$\u00a00,00") + saldo("Caja administración al 30/11", fmt(suma(S.admin))) + "</div>" +
+      '<section class="cl-tinta"><h3>' + (listo ? "Listo para aprobar" : "Todavía no cierra") + '</h3><div class="acciones-resultado"><button class="btn cl-fuego" type="button" data-nota="Corre los controles de nuevo, como hoy.">Cerrar noviembre</button></div></section>' +
+      '<ul class="cierre-controles">' +
+      control("Caja del libro contra Fudo, día por día", "Completo") +
+      control("Caja administración sin días en negativo", falta ? "Revisar" : "Completo", (falta ? salidas : S.admin.length ? "<p>El día con menos plata fue el " + corta(bajo.fecha) + ", con " + fmt(bajo.saldo) + ". No hace falta contarla para cerrar.</p>" : "<p>Sin movimientos en el mes.</p>") + movimientos) +
+      control("Ventas del libro contra Fudo, sin propinas", "Completo", "<p>Libro: " + fmt(TOTAL_VENTAS) + " · Fudo: " + fmt(TOTAL_VENTAS) + "</p>") +
+      control("Bandeja de revisión vacía", quedan ? "Esperando" : "Completo", quedan ? "<p>" + quedan + " propuestas y 0 costos pendientes. " + '<button class="enlace-boton" type="button" data-ir="5">Ir a la bandeja</button></p>' : "") +
+      control("Arqueos con motivo", "Completo") +
+      control("Stock de fin de mes contado", "Completo", '<p><button class="enlace-boton" type="button" data-nota="El stock de fin de mes ya existe y no cambia. Es un aviso: nunca frena el cierre.">Ver el conteo de stock</button></p>') + "</ul>" +
+      (listo ? '<section class="tarjeta cl-aprobar"><h3>Aprobá y bloqueá noviembre</h3><div class="cp-campo"><label for="codigo-cierre">Código del autenticador</label><input id="codigo-cierre" type="text" inputmode="numeric" maxlength="6" autocomplete="off"></div>' + boton("Aprobar y bloquear noviembre", 'data-nota="Sigue como hoy: pide el código del autenticador, aprueba y bloquea el mes."') + "</section>"
+        : '<section class="aviso"><div><strong>Lo que falta</strong><ul class="cl-lista">' + (falta ? "<li>Caja administración sin días en negativo</li>" : "") + (quedan ? "<li>Bandeja de revisión vacía</li>" : "") + "</ul></div></section>");
+    el("vista-" + (n === "13" ? "14" : "13")).innerHTML = "";
   }
 
   function cerrarMenu() {
@@ -736,7 +794,7 @@
     id = String(id || "1");
     var lista = /^lista-(clientes|proveedores)$/.exec(id);
     if (lista) { S.ficha = { lado: lista[1], id: null }; id = "2"; }
-    if (!/^([1-9]|1[0-3])$/.test(id)) id = "1";
+    if (!/^([1-9]|1[0-4])$/.test(id)) id = "1";
     if (!conservar) preparar(id);
     vistaActual = id;
     todos(".vista").forEach(function (v) { v.hidden = v.getAttribute("data-vista") !== id; });
@@ -746,15 +804,15 @@
         b.parentNode.scrollLeft = b.offsetLeft - 90;
       } else b.removeAttribute("aria-current");
     });
-    if (id === "1") llenarInicio();
+    if (id === "1") renderInicio();
     if (id === "2") renderFicha();
     if (id === "3" || id === "4") renderMov(id, id === "3" ? "admin" : "local");
     if (id === "5") renderBandeja();
     if (id === "6" || id === "7") renderVarios(id);
-    if (id === "8") renderSocio();
-    if (id === "9") renderResumen();
-    if (id === "10" || id === "11") renderPase(id);
-    if (id === "12" || id === "13") renderCierre(id);
+    if (id === "8" || id === "9" || id === "10") renderSocio(id);
+    if (id === "11" || id === "12") renderPase(id);
+    if (id === "13" || id === "14") renderCierre(id);
+    el("nota-sociedad").hidden = ["8", "9", "10"].indexOf(id) === -1;
     renderMenu();
     cerrarMenu();
     cerrarSelector();
@@ -799,24 +857,22 @@
         S.ficha.id = b.getAttribute("data-abrir");
         mostrarEstado("2", true);
       } else if (cerca("[data-a-bandeja]")) {
-        S.buscado = { lado: S.ficha.lado, id: S.ficha.id };
-        var hallado = pendientes().filter(function (p) { return p.nombra === S.ficha.id; })[0];
-        S.abierto = hallado ? hallado.id : "";
+        S.filtro = true; S.abierto = "";
         mostrarEstado("5", true);
       } else if (cerca("[data-ver-todo]")) {
-        S.buscado = null; S.abierto = "";
+        S.filtro = false; S.abierto = "";
         renderBandeja();
       } else if ((b = cerca("[data-corregir]"))) {
-        S.abierto = b.getAttribute("data-corregir");
+        var cual = b.getAttribute("data-corregir");
+        S.abierto = S.abierto === cual ? "" : cual;
         renderBandeja();
-        if (S.abierto) el("cuenta-" + S.abierto).focus();
+        (S.abierto ? el("cuenta-" + cual) : document.querySelector('[data-corregir="' + cual + '"]')).focus();
       } else if ((b = cerca("[data-guardar]"))) {
         guardarCuenta(b.getAttribute("data-guardar"));
-      } else if (cerca("[data-confirmar-socio]")) {
-        anotarSocio(S.borrador);
-        S.exito = aviso("ok", "Pago de " + S.borrador.quien + " anotado", fmt(S.borrador.importe) + ". Ninguna caja cambió.");
-        S.borrador = null;
-        mostrarEstado("6", true);
+      } else if (cerca("[data-socio-efectivo]")) {
+        S.borrador = borradorSocio("efectivo");
+        S.borrador.fecha = diaMasBajo().fecha;
+        mostrarEstado("9", true);
       } else if (cerca("[data-confirmar-pase]")) {
         anotarPase(pendiente(S.pase));
         S.exito = aviso("ok", "Pase anotado", "En la caja administración deberían quedar " + fmt(suma(S.admin)) + ".");
@@ -828,18 +884,11 @@
       } else if ((b = cerca("[data-ir]"))) {
         evento.preventDefault();
         var destino = b.getAttribute("data-ir"), enRecorrido = !!b.closest(".recorrido-maqueta");
-        // El menú abre la Bandeja completa; desde la ficha se abre buscando a esa persona.
-        if (!enRecorrido && destino === "5") { S.buscado = null; S.abierto = ""; }
-        if (!enRecorrido && destino === "8" && vistaActual !== "9") S.borrador = null;
+        // El menú abre la Bandeja completa; desde la ficha se abre filtrada a la caja local.
+        if (!enRecorrido && destino === "5") { S.filtro = false; S.abierto = ""; }
+        if (!enRecorrido && destino === "8") S.borrador = null;
         mostrarEstado(destino, !enRecorrido);
       }
-    });
-    document.addEventListener("change", function (evento) {
-      var sel = evento.target;
-      if (!(sel instanceof HTMLSelectElement) || !sel.hasAttribute("data-cuenta")) return;
-      var caja = sel.closest(".cl-corregir");
-      caja.querySelector("[data-efecto]").innerHTML = efectoCuenta(pendiente(sel.getAttribute("data-cuenta")), sel.value);
-      caja.querySelector(".cp-error").textContent = "";
     });
     document.addEventListener("keydown", function (evento) {
       if (evento.key === "Escape") { cerrarMenu(); cerrarSelector(); }

@@ -131,12 +131,13 @@
   <button type="button" data-ir="5">5 · Bandeja: asignar el pago</button>
   <button type="button" data-ir="6">6 · Movimientos financieros varios</button>
   <button type="button" data-ir="7">7 · Todavía sin nada anotado</button>
-  <button type="button" data-ir="8">8 · Un socio pagó con su plata</button>
-  <button type="button" data-ir="9">9 · Resumen antes de confirmar</button>
-  <button type="button" data-ir="10">10 · Pasar plata entre cajas</button>
-  <button type="button" data-ir="11">11 · Sin movimientos para pasar</button>
-  <button type="button" data-ir="12">12 · Cierre: todo en orden</button>
-  <button type="button" data-ir="13">13 · Cierre: no se puede cerrar</button>
+  <button type="button" data-ir="8">8 · Un socio pagó un gasto</button>
+  <button type="button" data-ir="9">9 · Un socio puso efectivo</button>
+  <button type="button" data-ir="10">10 · Lo carga otra persona</button>
+  <button type="button" data-ir="11">11 · Pasar plata entre cajas</button>
+  <button type="button" data-ir="12">12 · Sin movimientos para pasar</button>
+  <button type="button" data-ir="13">13 · Cierre: todo en orden</button>
+  <button type="button" data-ir="14">14 · Cierre: no se puede cerrar</button>
 </nav>
 
 <main class="pagina" id="contenido">
@@ -190,63 +191,10 @@
 
     <div class="panel-principal">
 
-      <!-- ===== 1 · Inicio con las dos entradas ===== -->
+      <!-- ===== 1 · Inicio ===== -->
       <section class="vista" data-vista="1" aria-labelledby="t-1">
-        <span class="sr" id="t-1">Inicio de Café Ejemplo</span>
-        <div class="inicio-modular">
-          <header class="inicio-encabezado">
-            <div>
-              <p class="migaja">/ Inicio · Café Ejemplo :</p>
-              <p class="pantalla-titulo">Cómo viene noviembre 2026</p>
-            </div>
-            <div class="inicio-controles">
-              <div class="inicio-mes-form">
-                <span class="inicio-mes-label">Mes</span>
-                <span class="cp-mes-valor">
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-calendario"/></svg>
-                  Noviembre 2026
-                </span>
-                <button class="btn btn-sec btn-chico" type="button" data-nota="La maqueta muestra siempre noviembre de 2026.">Ver</button>
-              </div>
-            </div>
-          </header>
-
-          <section class="cp-inicio-entradas" aria-labelledby="cp-t-entradas">
-            <div class="cp-inicio-intro">
-              <p class="label">/ Clientes y proveedores :</p>
-              <h3 id="cp-t-entradas">Las cuentas del día, en un solo lugar.</h3>
-              <p>Cada cliente y cada proveedor tiene su cuenta corriente, creada sola al dar de alta la ficha. No hace falta armarla en el plan. Elegí por dónde empezar.</p>
-            </div>
-            <div class="cp-entradas-grid">
-              <article class="cp-entrada">
-                <div class="cp-entrada-cab">
-                  <span class="cp-entrada-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-clientes"/></svg></span>
-                  <span class="label">/ Clientes :</span>
-                </div>
-                <h3>Lo que te deben</h3>
-                <p class="cp-entrada-num" data-dato="total-clientes">$ 0,00</p>
-                <p class="cp-entrada-meta" data-dato="meta-clientes"></p>
-                <button class="btn btn-sec cp-entrada-btn" type="button" data-ir="lista-clientes">
-                  <span>Ver clientes</span>
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flecha"/></svg>
-                </button>
-              </article>
-              <article class="cp-entrada">
-                <div class="cp-entrada-cab">
-                  <span class="cp-entrada-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><use href="#i-proveedores"/></svg></span>
-                  <span class="label">/ Proveedores :</span>
-                </div>
-                <h3>Lo que les debés</h3>
-                <p class="cp-entrada-num" data-dato="total-proveedores">$ 0,00</p>
-                <p class="cp-entrada-meta" data-dato="meta-proveedores"></p>
-                <button class="btn btn-sec cp-entrada-btn" type="button" data-ir="lista-proveedores">
-                  <span>Ver proveedores</span>
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flecha"/></svg>
-                </button>
-              </article>
-            </div>
-          </section>
-        </div>
+        <span class="sr" id="t-1">Inicio</span>
+        <div class="cp-pantalla" id="vista-1"></div>
       </section>
 
       <!-- ===== 2 · Ficha del proveedor ===== -->
@@ -285,44 +233,53 @@
         <div class="cp-pantalla" id="vista-7"></div>
       </section>
 
-      <!-- ===== 8 · Un socio pagó con su plata ===== -->
+      <!-- ===== 8 · Un socio pagó un gasto ===== -->
       <section class="vista" data-vista="8" hidden aria-labelledby="t-8">
-        <span class="sr" id="t-8">Un socio pagó con su plata</span>
+        <span class="sr" id="t-8">Un socio pagó un gasto</span>
         <div class="cp-pantalla" id="vista-8"></div>
       </section>
 
-      <!-- ===== 9 · Resumen antes de confirmar ===== -->
+      <!-- ===== 9 · Un socio puso efectivo ===== -->
       <section class="vista" data-vista="9" hidden aria-labelledby="t-9">
-        <span class="sr" id="t-9">Resumen antes de confirmar</span>
+        <span class="sr" id="t-9">Un socio puso efectivo</span>
         <div class="cp-pantalla" id="vista-9"></div>
       </section>
 
-      <!-- ===== 10 · Pasar plata entre cajas ===== -->
+      <!-- ===== 10 · Lo carga otra persona ===== -->
       <section class="vista" data-vista="10" hidden aria-labelledby="t-10">
-        <span class="sr" id="t-10">Pasar plata entre cajas</span>
+        <span class="sr" id="t-10">Lo carga otra persona</span>
         <div class="cp-pantalla" id="vista-10"></div>
       </section>
 
-      <!-- ===== 11 · Sin movimientos para pasar ===== -->
+      <!-- ===== 11 · Pasar plata entre cajas ===== -->
       <section class="vista" data-vista="11" hidden aria-labelledby="t-11">
-        <span class="sr" id="t-11">Sin movimientos para pasar</span>
+        <span class="sr" id="t-11">Pasar plata entre cajas</span>
         <div class="cp-pantalla" id="vista-11"></div>
       </section>
 
-      <!-- ===== 12 · Cierre: todo en orden ===== -->
+      <!-- ===== 12 · Sin movimientos para pasar ===== -->
       <section class="vista" data-vista="12" hidden aria-labelledby="t-12">
-        <span class="sr" id="t-12">Cierre: todo en orden</span>
+        <span class="sr" id="t-12">Sin movimientos para pasar</span>
         <div class="cp-pantalla" id="vista-12"></div>
       </section>
 
-      <!-- ===== 13 · Cierre: no se puede cerrar ===== -->
+      <!-- ===== 13 · Cierre: todo en orden ===== -->
       <section class="vista" data-vista="13" hidden aria-labelledby="t-13">
-        <span class="sr" id="t-13">Cierre: no se puede cerrar</span>
+        <span class="sr" id="t-13">Cierre: todo en orden</span>
         <div class="cp-pantalla" id="vista-13"></div>
+      </section>
+
+      <!-- ===== 14 · Cierre: no se puede cerrar ===== -->
+      <section class="vista" data-vista="14" hidden aria-labelledby="t-14">
+        <span class="sr" id="t-14">Cierre: no se puede cerrar</span>
+        <div class="cp-pantalla" id="vista-14"></div>
       </section>
 
     </div>
   </div>
+  <aside class="cl-nota-fija" id="nota-sociedad" aria-label="Pregunta para Cristian" hidden>
+    <p><strong>Nota de la maqueta, no va en la app.</strong> Café Ejemplo es unipersonal. En una sociedad, lo que pone un socio queda como plata que la sociedad le debe. Pregunta para Cristian, sin decidir: para la primera versión, ¿alcanza con anotar solo el lado del negocio en las sociedades y sumar «Mis finanzas» después?</p>
+  </aside>
 </main>
 
 <p class="nota-maqueta" id="nota-maqueta" role="status" aria-live="polite"></p>
