@@ -52,6 +52,8 @@ test.each([
     'huella: debe tener 64 caracteres hexadecimales'],
   ['corregir_propuesta', { propuesta_id: id }, 'contrapartida_id: es obligatorio'],
   ['aplicar_regla_pendientes', { libro_id: id, regla_id: id, huella_pendientes: 'x' }, 'huella_pendientes: debe tener 64 caracteres hexadecimales'],
+  ['confirmar_grupo_regla', { libro_id: id, regla_id: id, contrapartida_id: id, sentido: 'salida', huella_grupo: 'a'.repeat(64), propuestas_ids: [id, id] },
+    'propuestas_ids: no puede repetir movimientos'],
   ['confirmar_propuestas', { libro_id: id, propuestas: ['x'] }, 'propuestas[0]: debe ser un UUID válido'],
   ['cambiar_llave_ia', { libro_id: id, modo: 'abierta' }, 'modo: debe ser «modo_aprobacion» o «reglas_aprobadas»'],
 ] satisfies readonly [Parameters<typeof ejecutarComando>[1], object, string][])(

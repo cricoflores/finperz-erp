@@ -87,12 +87,33 @@ function contiene(carpeta: string, archivo: string) {
   return ruta !== '..' && !ruta.startsWith(`..${sep}`) && !isAbsolute(ruta);
 }
 
+// El filtro por texto tolera separadores y escapes de TypeScript: es más amplio que la regla,
+// así que nunca deja afuera un identificador o literal que el árbol sintáctico reconocería.
+const atomoDeEscape = String.raw`(?:\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|\\[0-7]{1,3}|\\\r?\n|\\[\s\S])`;
+const separadorPosible = `(?:${atomoDeEscape}|[_\\-])*`;
+const posibleLlaveMaestra = new RegExp(
+  /supabase|servicerolekey|sbsecret/.source.split('|').map((palabra) => {
+    return palabra.split('').map((letra) => `(?:${letra}|${atomoDeEscape})${separadorPosible}`).join('');
+  }).join('|'),
+  'iu',
+);
+
+function podriaUsarLlaveMaestra(texto: string) {
+  return posibleLlaveMaestra.test(texto);
+}
+
+function estaEnAppsOPackages(raiz: string, ruta: string) {
+  return ['apps', 'packages'].some((grupo) => contiene(join(raiz, grupo), ruta));
+}
+
 function detectarInfracciones(raiz: string) {
   const espacios = espaciosDeTrabajo(raiz);
   const infracciones: string[] = [];
-  const fuentes = ts.sys.readDirectory(raiz, extensionesCodigo, archivosGenerados).map((ruta) => {
-    const archivo = ts.createSourceFile(ruta, readFileSync(ruta, 'utf8'), ts.ScriptTarget.Latest);
-    return { ruta, ...referencias(archivo) };
+  const fuentes = ts.sys.readDirectory(raiz, extensionesCodigo, archivosGenerados).flatMap((ruta) => {
+    const texto = readFileSync(ruta, 'utf8');
+    if (!estaEnAppsOPackages(raiz, ruta) && !podriaUsarLlaveMaestra(texto)) return [];
+    const archivo = ts.createSourceFile(ruta, texto, ts.ScriptTarget.Latest);
+    return [{ ruta, ...referencias(archivo) }];
   });
   const operaciones = join(raiz, 'ops');
   for (const fuente of fuentes) {
@@ -122,6 +143,14 @@ function detectarInfracciones(raiz: string) {
         throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
       },
     })?.options;
+    const cacheResolucion = new Map<string, string | undefined>();
+    const resolver = (nombre: string, ruta: string) => {
+      const clave = `${dirname(ruta)}\0${nombre}`;
+      if (!cacheResolucion.has(clave)) {
+        cacheResolucion.set(clave, ts.resolveModuleName(nombre, ruta, opciones ?? {}, ts.sys).resolvedModule?.resolvedFileName);
+      }
+      return cacheResolucion.get(clave);
+    };
 
     for (const tipo of tiposDeDependencia) {
       for (const [nombre, version] of Object.entries(origen.manifiesto[tipo] ?? {})) {
@@ -136,7 +165,7 @@ function detectarInfracciones(raiz: string) {
       const rutaRelativa = relative(raiz, ruta);
       const moduloCanje = join(raiz, 'packages', 'motor', 'src', 'mcp.ts');
       const importaCanje = nombres.some((nombre) => nombre === '@finperz/motor/mcp' ||
-        ts.resolveModuleName(nombre, ruta, opciones ?? {}, ts.sys).resolvedModule?.resolvedFileName === moduloCanje);
+        resolver(nombre, ruta) === moduloCanje);
       if ((usaCanje || importaCanje) && !puertasDeCanje.has(rutaRelativa)) {
         infracciones.push(`${rutaRelativa} → el canje de credenciales es exclusivo del adaptador MCP`);
       }
@@ -144,7 +173,7 @@ function detectarInfracciones(raiz: string) {
         if (esWeb && driversDeBase.has(nombre.split('/')[0])) {
           infracciones.push(`${relative(raiz, ruta)} → driver de base (${nombre})`);
         }
-        const archivoResuelto = ts.resolveModuleName(nombre, ruta, opciones ?? {}, ts.sys).resolvedModule?.resolvedFileName;
+        const archivoResuelto = resolver(nombre, ruta);
         const destino = prohibidos.find(({ carpeta, manifiesto }) => (
           nombre === manifiesto.name || nombre.startsWith(`${manifiesto.name}/`) ||
           (archivoResuelto && contiene(carpeta, archivoResuelto)) ||
@@ -281,11 +310,19 @@ describe('detector de dependencias en un repositorio de prueba', () => {
     escribirArchivo(raizTemporal, 'scripts/acceso.sh', 'printf "%s" "$SUPABASE_SERVICE_ROLE_KEY"');
     escribirArchivo(raizTemporal, 'ops/respaldo.ts', acceso);
     escribirArchivo(raizTemporal, 'ops/respaldo.sh', 'printf "%s" "$SUPABASE_SERVICE_ROLE_KEY"');
+    escribirArchivo(raizTemporal, 'scripts/partida.ts', "export const llave = 'SERVICE_ROLE_KEY';");
+    escribirArchivo(raizTemporal, 'scripts/escapada.ts', "export const llave = 'SERVICE_ROLE_\\u004bEY';");
+    escribirArchivo(raizTemporal, 'scripts/identificador.ts', 'export const serviceRole\\u004bey = 1;');
+    escribirArchivo(raizTemporal, 'scripts/kelvin.ts', "export const llave = 'SERVICE_ROLE_\u212AEY';");
 
     expect(detectarInfracciones(raizTemporal).sort()).toEqual([
       `${join('apps', 'otra', 'ops', 'acceso.ts')} → llave maestra de Supabase`,
       `${join('packages', 'motor', 'acceso.ts')} → llave maestra de Supabase`,
       `${join('scripts', 'acceso.sh')} → llave maestra de Supabase`,
+      `${join('scripts', 'escapada.ts')} → llave maestra de Supabase`,
+      `${join('scripts', 'identificador.ts')} → llave maestra de Supabase`,
+      `${join('scripts', 'kelvin.ts')} → llave maestra de Supabase`,
+      `${join('scripts', 'partida.ts')} → llave maestra de Supabase`,
     ].sort());
   });
 });
