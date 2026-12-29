@@ -17,16 +17,19 @@ export type PersonaBandeja = {
 };
 type CampoRegla = 'proveedor' | 'comentario';
 
-type FormularioProps = { libroId: string; propuestaId: string; fecha: string };
+/** Avisa que el movimiento quedó resuelto, y si además hay que preguntar por una regla. */
+export type AlResolver = (ensenada: boolean) => void;
+type FormularioProps = { libroId: string; propuestaId: string; fecha: string; alResolver?: AlResolver };
 
-export function FormularioRevision({ libroId, propuestaId, fecha, alEnsenar, children }: FormularioProps & {
+export function FormularioRevision({ libroId, propuestaId, fecha, alEnsenar, alResolver, children }: FormularioProps & {
   alEnsenar?: (campos: FormData, pendientes: PendientesDeRegla) => void; children: ReactNode;
 }) {
   const [error, accion, enviando] = useActionState(async (previo: string | null, campos: FormData) => {
     const r = await revisar(previo, campos);
-    if (r === null || typeof r === 'string') return r;
+    if (typeof r === 'string') return r;
     // El renglón confirmado desaparece de la lista: la pregunta vive más arriba.
-    alEnsenar?.(campos, r);
+    if (r) alEnsenar?.(campos, r);
+    alResolver?.(r !== null);
     return null;
   }, null);
   const [clave, setClave] = useState('');
@@ -76,7 +79,7 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, senti
   const [campo, setCampo] = useState<CampoRegla>(comentario ? 'comentario' : 'proveedor');
   const [personaClave, setPersonaClave] = useState('');
   const [clasificacion, setClasificacion] = useState('');
-  const preguntar = usePreguntaRegla();
+  const { preguntar } = usePreguntaRegla();
   const id = useId();
   const personaElegida = personas.find((p) => p.clave === personaClave) ?? null;
   const admitePersona = sentido === 'salida' && personas.length > 0;
@@ -155,7 +158,7 @@ export function RevisionDeCuenta({ cuentas, cuenta, proveedor, comentario, senti
           <FormularioRevision {...formulario} alEnsenar={(campos, pendientes) => {
             const destino = cuentas.find((c) => c.id === campos.get('cuenta'));
             preguntar({
-              libroId: formulario.libroId, pendientes, movimiento: (comentario || proveedor) ?? '',
+              libroId: formulario.libroId, pendientes, contrapartidaId: String(campos.get('cuenta')), movimiento: (comentario || proveedor) ?? '',
               campo: campos.get('campo') as CampoRegla, texto: String(campos.get('texto')).trim(), sentido: sentido ?? 'salida',
               cuenta: destino ? `${destino.codigo} ${destino.nombre}` : 'la cuenta de la regla',
             });

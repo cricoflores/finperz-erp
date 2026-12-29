@@ -1,0 +1,12 @@
+--- a/apps/web/app/bandeja/acciones.ts
++++ b/apps/web/app/bandeja/acciones.ts
+@@ -175,8 +175,7 @@
+     if (detalle?.huella_grupo === huella) return { tipo: 'error', mensaje: conocido?.message ?? null, detalle };
+     if (!conocido) return { tipo: 'sin_respuesta' };
+     if (detalle === undefined) return { tipo: 'error', mensaje: conocido.message };
+-    refrescar();
+-    return { tipo: 'cambio', detalle };
++    return { tipo: 'error', mensaje: conocido.message };
+   }
+ }
+ 

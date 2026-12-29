@@ -2599,6 +2599,20 @@ export function listarPropuestas(usuario: ActorOperacion, id: string, estado: st
   });
 }
 
+/** Un solo movimiento, con la misma forma que en la lista. Null si ya no está. */
+export function consultarPropuesta(usuario: ActorOperacion, libro: string, propuesta: string) {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const propuestaId = validar(identificador, propuesta, 'propuesta_id');
+  return comoUsuario(usuario, async (tx) => {
+    const visible = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!visible) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows } = await sql<FilaPropuestaBase>`
+      ${seleccionPropuestas(false)}
+      where p.libro_id = ${libroId}::uuid and p.id = ${propuestaId}::uuid and not p.descartada`.execute(tx);
+    return mapearPropuestas(rows)[0] ?? null;
+  });
+}
+
 export type LotePlanillaBandeja = {
   importacion_id: string; nombre_archivo: string; importado_en: string;
   total: number; con_cuenta: number; sin_asignar: number; huella: string;

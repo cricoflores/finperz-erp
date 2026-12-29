@@ -1,6 +1,6 @@
 import {
   consultarBandeja, consultarDesvioMp, consultarFrenosFudo, consultarPermiso, consultarPropinasFudoQueFrenan, consultarVentasDiaFudo, ErrorOperacion,
-  listarCuentas, listarMediosPago, listarPersonasParaSalida, listarPropuestas, listarSucursales, listarTurnos,
+  listarCuentas, listarGruposRegla, listarMediosPago, listarPersonasParaSalida, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -15,23 +15,13 @@ import { enArgentino } from '../tablero';
 import { elegirMes, resumenBandejaFudo, type ResumenBandejaFudo } from './acciones';
 import { BandejaFudo } from './bandeja-fudo';
 import { EstadoFudo } from './fudo-acciones';
-import {
-  BotonRevision, CostoConsumo, ElegirCliente, FormularioRevision, RevisionDeCuenta, type Cuenta, type PersonaBandeja,
-} from './formulario';
-import { rutaDia } from './fudo-textos';
+import { GruposRegla } from './grupos-regla';
 import { PreguntaRegla } from './pregunta-regla';
 import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
+import { importe, TarjetaPropuesta, type Propuesta } from './tarjeta-propuesta';
 import { VistaDia, VistaFrenado, VistaPropinas } from './ventas-fudo';
 
-type Propuesta = Awaited<ReturnType<typeof listarPropuestas>>[number];
 type Aviso = Awaited<ReturnType<typeof consultarDesvioMp>>['avisos'][number];
-
-const moneda = new Intl.NumberFormat('es-AR');
-function importe(centavos: string, sentido: Propuesta['sentido']) {
-  const valor = BigInt(centavos);
-  const signo = sentido === 'salida' ? '−' : '+';
-  return `${signo} $ ${moneda.format(valor / 100n)},${(valor % 100n).toString().padStart(2, '0')}`;
-}
 
 function mesArgentino() {
   return new Intl.DateTimeFormat('sv-SE', {
@@ -44,128 +34,6 @@ function fechaHoraArgentina(valor: string) {
     timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(new Date(valor)).replace(/,\s*/, ' a las ');
-}
-
-function AccionesPropuesta({ propuesta, libro, cuentas, personas, propinaFrena, propinasActivadas = true }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; propinaFrena: boolean; propinasActivadas?: boolean;
-}) {
-  const formulario = { libroId: libro, propuestaId: propuesta.id, fecha: propuesta.fecha };
-  if (propuesta.aviso_bandeja) {
-    return (
-      <FormularioRevision {...formulario}>
-        <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>
-        <BotonRevision accion="descartar_anulacion_consumo_interno">Descartar la anulación</BotonRevision>
-      </FormularioRevision>
-    );
-  }
-  if (propuesta.botones_bandeja) {
-    return (
-      <FormularioRevision {...formulario}>
-        <div className="bandeja-botones">
-          {[...propuesta.botones_bandeja].reverse().map(({ accion, etiqueta }) =>
-            <BotonRevision key={accion} accion={accion} secundario={accion === 'no_fue_venta'}>{etiqueta}</BotonRevision>)}
-        </div>
-      </FormularioRevision>
-    );
-  }
-  if (propuesta.medio_pago_estado === 'pendiente' || (propuesta.fudo_tipo === 'venta' && !propuesta.medio_pago_id)) {
-    return (
-      <div>
-        <p className="aviso">Falta asignar el medio de pago.</p>
-        <Link className="enlace" href={`/configuracion/fudo?libro=${encodeURIComponent(libro)}`}>Ir a Configuración de Fudo</Link>
-      </div>
-    );
-  }
-  if (propuesta.fudo_tipo === 'propina_mp') {
-    return (
-      <FormularioRevision {...formulario}>
-        <div className="bandeja-botones">
-          <BotonRevision accion="confirmar">Confirmar propina</BotonRevision>
-          <BotonRevision accion="descartar_propina_mp" secundario>No es propina</BotonRevision>
-        </div>
-      </FormularioRevision>
-    );
-  }
-  if (propuesta.fudo_tipo === 'consumo_interno') {
-    return (
-      <FormularioRevision {...formulario}>
-        {propuesta.costo_centavos && BigInt(propuesta.costo_centavos) > 0n ? (
-          <BotonRevision accion="confirmar">Confirmar</BotonRevision>
-        ) : (
-          <>
-            <CostoConsumo />
-            <BotonRevision accion="costo">Guardar el costo</BotonRevision>
-          </>
-        )}
-      </FormularioRevision>
-    );
-  }
-  if (propuesta.fudo_tipo === 'venta' || propuesta.fudo_tipo === 'anulacion') {
-    // El día se confirma solo desde su vista, que antes muestra qué queda aparte y pide el sí si hay un desvío.
-    const verDia = <Link className="boton boton--secundario" href={rutaDia(libro, propuesta.fecha)}>Ver el día</Link>;
-    return (
-      <FormularioRevision {...formulario}>
-        {propuesta.medio_pago_tipo_destino === 'cuenta_corriente_clientes' && !propuesta.cliente_cuenta_id ? (
-          <>
-            <ElegirCliente cuentas={cuentas.filter((c) => c.tipo_cuenta === 'cc_clientes')} />
-            <BotonRevision accion="cliente">Asignar cuenta del cliente</BotonRevision>
-          </>
-        ) : BigInt(propuesta.fudo_propina_centavos ?? '0') > 0n && !propuesta.propina_fudo_revisada && propinasActivadas ? (
-          propinaFrena ? <BotonRevision accion="revisar_propina">Confirmar que la propina se toma de Mercado Pago</BotonRevision> : (
-            <>
-              <p className="ayuda">Propina informada: no frena el día ni entra en el asiento.</p>
-              {verDia}
-            </>
-          )
-        ) : verDia}
-      </FormularioRevision>
-    );
-  }
-  const admiteRegla = propuesta.fudo_tipo === 'gasto' || propuesta.fudo_tipo === 'movimiento_caja';
-  return (
-    <RevisionDeCuenta {...formulario} cuentas={cuentas} cuenta={propuesta.contrapartida_id}
-      sentido={propuesta.sentido} personas={personas}
-      proveedor={admiteRegla ? propuesta.proveedor : null} comentario={admiteRegla ? propuesta.comentario : null} />
-  );
-}
-
-function TarjetaPropuesta({ propuesta, libro, cuentas, personas, puedeResolver, propinaFrena = false, propinasActivadas = true }: {
-  propuesta: Propuesta; libro: string; cuentas: Cuenta[]; personas: PersonaBandeja[]; puedeResolver: boolean; propinaFrena?: boolean; propinasActivadas?: boolean;
-}) {
-  const titulo = `propuesta-${propuesta.id}`;
-  const origen = propuesta.formato === 'propuesta_ia' ? 'Asistente (MCP)'
-    : propuesta.formato.startsWith('fudo_') ? 'Fudo' : propuesta.operacion_mp ? 'Mercado Pago' : 'Importación';
-  const descripcion = propuesta.proveedor ?? (propuesta.comentario && propuesta.fudo_tipo === 'gasto' ? 'Gasto de Fudo' : propuesta.concepto);
-  return (
-    <article className="tarjeta bandeja-renglon" aria-labelledby={titulo}>
-      <div className="bandeja-cabecera">
-        <div>
-          <p className="etiqueta">{enArgentino(propuesta.fecha)} · {origen}{propuesta.hoja && ` · ${propuesta.hoja}`}</p>
-          <h2 id={titulo}>{propuesta.titulo_bandeja ?? descripcion}</h2>
-        </div>
-        <span className={`monto${propuesta.sentido === 'salida' ? ' bandeja-egreso' : ''}`}>
-          {importe(propuesta.importe_centavos, propuesta.sentido)}
-        </span>
-      </div>
-      {propuesta.titulo_bandeja && <p>{propuesta.concepto}</p>}
-      {propuesta.comentario && !descripcion.includes(propuesta.comentario) && <p className="ayuda">Comentario · {propuesta.comentario}</p>}
-      {propuesta.medio_pago_nombre && <p className="ayuda">Medio de pago · {propuesta.medio_pago_nombre}</p>}
-      {propuesta.persona_nombre && <p className="ayuda">Persona · {propuesta.persona_nombre}</p>}
-      <p className="bandeja-cuenta">
-        {propuesta.contrapartida_codigo ? (
-          <>
-            <strong>{propuesta.contrapartida_codigo} {propuesta.contrapartida_nombre}</strong>
-            {' · Contra '}{propuesta.cuenta_origen_codigo} {propuesta.cuenta_origen_nombre}
-          </>
-        ) : 'Sin cuenta propuesta'}
-      </p>
-      {propuesta.estado === 'confirmada'
-        ? <p className="ayuda">Confirmada</p>
-        : puedeResolver
-          ? <AccionesPropuesta propuesta={propuesta} libro={libro} cuentas={cuentas} personas={personas} propinaFrena={propinaFrena} propinasActivadas={propinasActivadas} />
-          : propuesta.aviso_bandeja && <p className="aviso" role="note">{propuesta.aviso_bandeja}</p>}
-    </article>
-  );
 }
 
 function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: string; mes: string }) {
@@ -207,8 +75,9 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const fecha = vista === 'dia' && typeof diaPedido === 'string' && esFecha(diaPedido) ? diaPedido : null;
   const vistaFudo = fecha ? 'dia' : vista === 'frenado' || vista === 'propinas' ? vista : null;
   // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
-  const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos] = await Promise.all([
-    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente', { pagina }),
+  const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos, grupos] = await Promise.all([
+    consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente',
+      { pagina, ...(!resueltos && { excluir_grupos_regla: true }) }),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -216,6 +85,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
     listarSucursales(persona, activo.libroId), listarTurnos(persona, activo.libroId),
+    resueltos || vistaFudo ? [] : listarGruposRegla(persona, activo.libroId),
   ]);
   const mes = fecha ? fecha.slice(0, 7) : typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
@@ -304,6 +174,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             sucursales={sucursales} turnos={turnos} />
         );
       })}
+      {grupos.length > 0 && (tarjetas.length > 0 || filas.length === 0) && <h2 className="seccion-titulo">De a uno</h2>}
       {paginacion.total_paginas > 1 && <RangoVisible {...paginacion} />}
       <div className="bandeja-listado">
         {tarjetas.map((propuesta) =>
@@ -311,7 +182,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)}
             propinasActivadas={activo.propinasActivadas} />)}
         {filas.length === 0 && (
-          <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : 'No queda nada para revisar.'}</p>
+          <p className="tarjeta">{resueltos ? 'Todavía no hay propuestas confirmadas.' : grupos.length ? 'No queda nada para revisar de a uno.' : 'No queda nada para revisar.'}</p>
         )}
       </div>
       <Paginacion {...paginacion} enlace={(n) => (n > 1 ? `${rutaVista}&pagina=${n}` : rutaVista)} />
@@ -347,7 +218,8 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
           <EstadoFudo key={`${activo.libroId}:${mes}`}>
             {resumenFudo && vistaFudo ? await verFudo(resumenFudo) : resumenFudo ? (
               <BandejaFudo key={`${activo.libroId}:${mes}`} libroId={activo.libroId} mes={mes} nombreMes={nombreMes(mes)}
-                resumenInicial={resumenFudo} puedeResolver={puedeResolver} propinasActivadas={activo.propinasActivadas}>{resto}</BandejaFudo>
+                resumenInicial={resumenFudo} puedeResolver={puedeResolver} propinasActivadas={activo.propinasActivadas}
+                grupos={<GruposRegla libroId={activo.libroId} grupos={grupos} puedeResolver={puedeResolver} cuentas={cuentas} personas={personasSalida} />}>{resto}</BandejaFudo>
             ) : resto}
           </EstadoFudo>
         </PreguntaRegla>

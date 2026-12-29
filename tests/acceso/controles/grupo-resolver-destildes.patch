@@ -1,0 +1,11 @@
+--- a/apps/web/app/bandeja/grupos-regla.tsx
++++ b/apps/web/app/bandeja/grupos-regla.tsx
+@@ -96,7 +96,7 @@
+     enCurso.current = false; setOcupado(false);
+     if (actual !== secuencia.current) return;
+     if (r.ok) {
+-      setDestildados((antes) => new Set([...antes].filter((otro) => otro !== id)));
++      setDestildados(new Set());
+       setNuevos(new Set()); setAlerta(null); mostrar(r.detalle);
+       focoGrupo.current?.focus();
+     } else if (r.noExiste) {
