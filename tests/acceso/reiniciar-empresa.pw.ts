@@ -47,7 +47,11 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await interruptor(false);
-  if (servidor?.pid) process.kill(-servidor.pid);
+  try {
+    if (servidor?.pid) process.kill(-servidor.pid);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; // Ya había terminado.
+  }
 });
 
 /** Para armar un estado de partida que la app no deja hacer a mano. */
@@ -189,6 +193,23 @@ async function hastaConfirmar(page: Page, negocio: Negocio, modo: 'Todo' | 'Solo
   await page.getByRole('radio', { name: 'Sí, los tengo' }).check();
   await boton(page, 'Seguir').click();
   await expect(titulo(page, 'Confirmá que sos vos')).toBeFocused();
+}
+
+/** Deja la confirmación que firma la vuelta de Google. Con otro secreto, no vale. */
+async function firmarVuelta(page: Page, { usuario, cafe }: Mundo, token: string, { modo = 'todo', secreto = SECRETO } = {}) {
+  const contenido = Buffer.from(JSON.stringify({ usuario, sujeto: cafe.sujeto, modo, vence: Date.now() + 300_000, token })).toString('base64url');
+  await page.context().addCookies([{
+    name: 'finperz-reinicio-google', value: `${contenido}.${createHmac('sha256', secreto).update(contenido).digest('base64url')}`,
+    url: prendida, httpOnly: true, sameSite: 'Lax',
+  }]);
+}
+
+/** La dirección no salteó nada: está en la portada y al seguir no hay ninguna opción elegida. */
+async function desdeElPrincipio(page: Page) {
+  await expect(titulo(page, OPCION), 'La dirección sola no saltea los pasos.').toBeVisible();
+  await boton(page, 'Elegir qué reiniciar').click();
+  await expect(titulo(page, '¿Qué querés reiniciar?')).toBeFocused();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
 }
 
 async function completar(page: Page, { contrasena, generador }: { contrasena?: string; generador: TOTP }, nombre: string) {
@@ -380,6 +401,7 @@ test('497 · Solo los movimientos: datos mal, doble clic, corte de conexión, re
   await expect.poll(() => claves.length).toBe(2);
   expect(claves[1], 'Después de un corte se repite el mismo pedido.').toBe(claves[0]);
   await expect(titulo(page, 'Café Ejemplo quedó sin movimientos')).toBeFocused();
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((clave) => clave.startsWith('finperz-reinicio')))).toEqual([]);
   expect(await reinicios(mundo.usuario)).toBe(1);
   const nuevo = new URL(page.url()).searchParams.get('libro');
   expect(nuevo).not.toBe(mundo.cafe.libro);
@@ -428,6 +450,31 @@ test('497 · Todo en una empresa secundaria: la otra queda igual y no se ofrece 
   await expect(page.locator('main')).toContainText('Café Ejemplo');
 });
 
+test('497 · La dirección no saltea pasos: con modo solo o sin una vuelta de Google válida se empieza de nuevo', async ({ page }) => {
+  const mundo = await preparar(page, { conBar: true });
+  const direccion = `${prendida}/configuracion/reiniciar?libro=${mundo.cafe.libro}&modo=todo`;
+  await page.goto(direccion);
+  await desdeElPrincipio(page);
+  for (const google of ['error', 'ok']) {
+    await page.goto(`${direccion}&google=${google}`);
+    await expect(page.getByText(/No pudimos confirmar con Google/)).toBeVisible();
+    await desdeElPrincipio(page);
+  }
+  // Con contraseña, ni una confirmación bien firmada saltea los pasos.
+  await firmarVuelta(page, mundo, 'token-inventado');
+  await page.goto(`${direccion}&google=ok`);
+  await desdeElPrincipio(page);
+
+  // Sin empresa en la dirección, va a la primera de la que es dueña, y no pierde el aviso.
+  await page.goto(`${prendida}/configuracion/reiniciar`);
+  await expect(page).toHaveURL(`${prendida}/configuracion/reiniciar?libro=${mundo.bar.libro}`);
+  await sinProtecciones((tx) => tx`update public.membresias set rol = 'lectura', especialidad = null, permisos = array['ver']
+    where sujeto_id = ${mundo.bar.sujeto} and usuario_id = ${mundo.usuario}`);
+  await page.goto(`${prendida}/configuracion/reiniciar?google=error`);
+  await expect(page).toHaveURL(`${prendida}/configuracion/reiniciar?libro=${mundo.cafe.libro}&google=error`);
+  await expect(page.getByText(/No pudimos confirmar con Google/)).toBeVisible();
+});
+
 test('497 · Con Google: sin contraseña, avisa si algo salió mal y confirma con la cuenta y el código', async ({ page }, info) => {
   const mundo = await preparar(page);
   // La sesión aparte que deja la vuelta de Google, sacada con la contraseña antes de quitársela a la cuenta.
@@ -437,7 +484,7 @@ test('497 · Con Google: sin contraseña, avisa si algo salió mal y confirma co
 
   await hastaConfirmar(page, mundo.cafe, 'Todo');
   await expect(page.getByLabel('Tu contraseña')).toHaveCount(0);
-  await expect(page.getByText(/Elegí tu cuenta de Google y escribí un código nuevo del autenticador\..*pasan 5 minutos/)).toBeVisible();
+  await expect(page.getByText(/Elegí tu cuenta de Google y escribí un código nuevo del autenticador\..*después de 5 minutos seguro que no/)).toBeVisible();
   await completar(page, { generador: mundo.generador }, 'Café Ejemplo');
   await boton(page, 'Reiniciar todo').click();
   await expect(page.getByText('Confirmá con Google antes de seguir.')).toBeVisible();
@@ -447,17 +494,29 @@ test('497 · Con Google: sin contraseña, avisa si algo salió mal y confirma co
   await page.goto(`${vuelta}otra-cuenta`);
   await expect(page.getByText('Elegiste otra cuenta de Google. Elegí la misma con la que entrás a finperz.')).toBeVisible();
   await revisar(page, info, '10-google-otra-cuenta', false);
+  await desdeElPrincipio(page);
   // Decir «ok» en la dirección no alcanza: hace falta la confirmación firmada.
   await page.goto(`${vuelta}ok`);
   await expect(page.getByText(/No pudimos confirmar con Google/)).toBeVisible();
+  await desdeElPrincipio(page);
+  // Tampoco una mal firmada, ni una de otro modo.
+  for (const falla of [{ secreto: 'otra-clave-inventada-para-pruebas' }, { modo: 'movimientos' }]) {
+    await firmarVuelta(page, mundo, data.session!.access_token, falla);
+    await page.goto(`${vuelta}ok`);
+    await desdeElPrincipio(page);
+  }
 
-  const contenido = Buffer.from(JSON.stringify({
-    usuario: mundo.usuario, sujeto: mundo.cafe.sujeto, modo: 'todo', vence: Date.now() + 300_000, token: data.session!.access_token,
-  })).toString('base64url');
-  await page.context().addCookies([{
-    name: 'finperz-reinicio-google', value: `${contenido}.${createHmac('sha256', SECRETO).update(contenido).digest('base64url')}`,
-    url: prendida, httpOnly: true, sameSite: 'Lax',
-  }]);
+  await firmarVuelta(page, mundo, data.session!.access_token);
+  // Si la base lo tiene apagado, eso va primero aunque la vuelta sea válida.
+  await interruptor(false);
+  try {
+    await page.goto(`${vuelta}ok`);
+    await expect(page.getByRole('alert').filter({ hasText: 'no está habilitado en esta base' })).toBeVisible();
+    await expect(titulo(page, OPCION)).toBeVisible();
+    await expect(boton(page, 'Elegir qué reiniciar')).toHaveCount(0);
+  } finally {
+    await interruptor(true);
+  }
   await page.goto(`${vuelta}ok`);
   await expect(page.getByText('Listo: confirmaste con Google.')).toBeVisible();
   await revisar(page, info, '10-google');

@@ -6,7 +6,7 @@
 
 ## 0.0.37 — 29/12/2026
 
-Reiniciar la empresa (ficha #497, parte de #458). Solo para el ambiente de pruebas: viene apagado en la app y en la base, y mientras esté apagado no se ve.
+Reiniciar la empresa (ficha #497, parte de #458). Solo para el ambiente de pruebas: viene apagado en la app y en la base. Apagado en la app, no se ve; apagado solo en la base, la portada avisa que no está habilitado y no deja seguir.
 
 ### Configuración
 - La persona dueña encuentra «Reiniciar la empresa» al final de Configuración y elige: solo los movimientos o todo.

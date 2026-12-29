@@ -19,7 +19,8 @@ export default async function PaginaReiniciar({ searchParams }: { searchParams: 
   if (!consulta.libro) {
     // La dirección siempre dice qué empresa es: al terminar, no se puede pasar sola a otra.
     if (!libros.length) redirect('/');
-    redirect(`/configuracion/reiniciar?libro=${libros[0].libroId}${consulta.google ? '&google=error' : ''}`);
+    const { libroId } = libros.find(({ esDueno }) => esDueno) ?? libros[0];
+    redirect(`/configuracion/reiniciar?libro=${libroId}${consulta.google ? '&google=error' : ''}`);
   }
   const activo = libros.find(({ libroId }) => libroId === consulta.libro);
   if (!activo) return <Disposicion vista="recorrido"><SinEmpresa libroId={consulta.libro} /></Disposicion>;
@@ -30,14 +31,16 @@ export default async function PaginaReiniciar({ searchParams }: { searchParams: 
   const [previa, cuestionario, { usuario }] = await Promise.all([
     previsualizarReinicioEmpresa(persona, sujetoId), consultarCuestionario(persona), sesionParaReinicio({ soloLectura: true }),
   ]);
-  const confirmada = modo && await confirmacionDeGoogle({ usuario: persona.id, sujeto: sujetoId, modo });
-  const google: VueltaGoogle = !consulta.google ? null : confirmada ? 'ok' : consulta.google === 'otra-cuenta' ? 'otra-cuenta' : 'error';
+  const conContrasena = usaContrasena(usuario);
+  // La dirección sola no elige nada ni saltea pasos: solo una vuelta de Google firmada para esta persona, empresa y modo.
+  const vuelve = consulta.google === 'ok' && !conContrasena && modo && await confirmacionDeGoogle({ usuario: persona.id, sujeto: sujetoId, modo });
+  const google: VueltaGoogle = !consulta.google ? null : vuelve ? 'ok' : consulta.google === 'otra-cuenta' ? 'otra-cuenta' : 'error';
 
   return (
     <DisposicionLibro libroId={libroId} sujetoId={sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
       <VistaDeSesion>
         <VistaReiniciar
-          key={libroId} previa={previa} conContrasena={usaContrasena(usuario)} modoInicial={modo} google={google}
+          key={libroId} previa={previa} conContrasena={conContrasena} modoInicial={vuelve ? modo : null} google={google}
           empresa={{ libroId, sujetoId, negocio, otras: libros.length > 1, secundaria: libros.length > 1 && cuestionario.sujeto?.id !== sujetoId }}
         />
       </VistaDeSesion>

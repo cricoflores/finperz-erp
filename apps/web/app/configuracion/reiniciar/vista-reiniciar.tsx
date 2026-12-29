@@ -175,14 +175,15 @@ export function VistaReiniciar({ empresa, previa, conContrasena, modoInicial, go
   const { negocio, sujetoId, libroId, otras, secundaria } = empresa;
   const { final, terminar, enviando: enCurso } = useMarco();
   const router = useRouter();
-  const vuelve = google !== null && modoInicial !== null;
-  const [paso, setPaso] = useState<Paso | null>(vuelve ? 'confirmar' : null);
+  const deshabilitado = previa.motivos.some(({ codigo }) => codigo === 'deshabilitado');
+  const [pasoElegido, setPaso] = useState<Paso | null>(modoInicial && 'confirmar');
+  const paso = deshabilitado ? null : pasoElegido;
   const [modo, setModo] = useState(modoInicial);
   const [archivos, setArchivos] = useState<'si' | 'no' | null>(null);
   const [datos, setDatos] = useState({ nombre: '', contrasena: '', codigo: '' });
   const [googleUsado, setGoogleUsado] = useState(false);
   const googleListo = google === 'ok' && modo === modoInicial && !googleUsado;
-  const [errores, setErrores] = useState<Errores>(google && google !== 'ok' ? { [vuelve ? 'google' : 'general']: GOOGLE_NO[google] } : {});
+  const [errores, setErrores] = useState<Errores>(google && google !== 'ok' ? { general: GOOGLE_NO[google] } : {});
   const [enviando, setEnviando] = useState(false);
   const [incierto, setIncierto] = useState<string | null>(null);
   const [motivo, setMotivo] = useState<string | null>(null);
@@ -241,7 +242,11 @@ export function VistaReiniciar({ empresa, previa, conContrasena, modoInicial, go
     sessionStorage.setItem(guardada, clave_idempotencia);
     const estado = await pedir<EstadoReinicio>(async () => {
       const respuesta = await confirmarReinicioAccion({ sujeto_id: sujetoId, modo, nombre, codigo, contrasena, clave_idempotencia });
-      if ('ok' in respuesta) terminar({ empresa, previa, ok: respuesta.ok });
+      if ('ok' in respuesta) {
+        sessionStorage.removeItem(guardada);
+        sessionStorage.removeItem(`${guardada}:incierto`);
+        terminar({ empresa, previa, ok: respuesta.ok });
+      }
       return respuesta;
     }, () => conCorte(CORTE));
     setDatos({ nombre, contrasena: '', codigo: '' });
@@ -256,7 +261,6 @@ export function VistaReiniciar({ empresa, previa, conContrasena, modoInicial, go
     setErrores({ [estado.campo ?? 'general']: error });
   };
 
-  const deshabilitado = previa.motivos.some(({ codigo }) => codigo === 'deshabilitado');
   const paraPantalla = (n: number) => ({ etiqueta: `Reiniciar la empresa · Paso ${n} de 3`, errores });
   const botones = (seguirCon: string, atras: Paso | null) => (
     <div className="acciones">
@@ -332,7 +336,7 @@ export function VistaReiniciar({ empresa, previa, conContrasena, modoInicial, go
           <div className="campo" data-falla={errores.google ? '' : undefined}>
             <p className="ayuda" id="google-ayuda">
               Entrás con Google, así que no tenés contraseña en finperz. Elegí tu cuenta de Google y escribí un código nuevo del autenticador.
-              Si se corta y pasan 5 minutos, la respuesta ya no se puede recuperar desde acá.
+              Si se corta la conexión, puede que no puedas recuperar la respuesta desde acá, y después de 5 minutos seguro que no: fijate en el Inicio cómo quedó.
             </p>
             <div><button className="boton boton--secundario" type="button" disabled={enviando} onClick={irAGoogle} aria-describedby="google-ayuda google-error">Volver a entrar con Google</button></div>
             <p className="ayuda" role="status">{googleListo && 'Listo: confirmaste con Google.'}</p>
@@ -347,7 +351,7 @@ export function VistaReiniciar({ empresa, previa, conContrasena, modoInicial, go
     );
   }
   return (
-    <Pantalla key="portada" etiqueta={`Configuración · ${negocio}`} titulo="Reiniciar la empresa" foco={paso !== null} errores={errores}
+    <Pantalla key="portada" etiqueta={`Configuración · ${negocio}`} titulo="Reiniciar la empresa" foco={paso !== null} errores={deshabilitado ? undefined : errores}
       bajada={`Para empezar de nuevo con ${negocio}. ${NO_VUELVE}`}>
       {deshabilitado ? <Alerta><p>Reiniciar la empresa no está habilitado en esta base.</p></Alerta> : (
         <Tarjeta titulo="Cómo es">

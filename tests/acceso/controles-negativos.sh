@@ -190,4 +190,5 @@ probar_control reinicio-visible-no-dueno '497 · Quien no es dueño' 'Quien no e
 probar_control reinicio-fudo-deja-seguir '497 · Sin los archivos de Fudo' 'Sin los archivos guardados no se pasa a confirmar.'
 probar_control reinicio-clave-nueva-en-reintento '497 · Solo los movimientos' 'Después de un corte se repite el mismo pedido.'
 probar_control reinicio-omite-por-completar '497 · Elegir y ver qué sale' 'Antes de confirmar se ve qué hay que completar después.'
+probar_control reinicio-direccion-saltea-pasos '497 · La dirección no saltea pasos' 'La dirección sola no saltea los pasos.'
 comprobar_arbol_limpio
