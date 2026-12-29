@@ -4,6 +4,24 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.40 — 29/12/2026
+
+Ajustes de textos y restos de maqueta en Inicio, Bandeja, mapa y menú (ficha #506).
+
+### Inicio
+- Antes del primer movimiento, el botón deja lugar a «Importar desde Fudo» o «Cargar desde una planilla», según el negocio, y solo lo ve quien tiene permiso para importar.
+- Los pendientes de la lista llevan un círculo en lugar de tilde y se distinguen también sin color.
+- Ya no se muestran los textos de relleno de las fotos hasta que haya una imagen.
+
+### Bandeja
+- Después de confirmar un grupo, el aviso de pendientes usa la cantidad vigente, desaparece al resolver lo que queda y no nombra números si no queda nada.
+- Las ventas con la propina sin revisar dicen «Falta revisar la propina: $ X» en lugar de «Sin cuenta propuesta».
+
+### Mapa y menú
+- Las etiquetas internas de recorrido salen de la pantalla: los controles que ya funcionan muestran su fuente y los demás dicen «Próximamente».
+- Las conexiones automáticas del menú dicen «próximamente».
+- Se corrigió el doble signo en «es un control de tu cierre: finperz compara».
+
 ## 0.0.39 — 29/12/2026
 
 Arreglo de la pantalla «Por regla» de la Bandeja (ficha #504, defecto de #484).

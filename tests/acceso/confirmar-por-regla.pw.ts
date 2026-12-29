@@ -199,6 +199,27 @@ test('#484 · enseñar, abrir el grupo solo, destildar 2 y confirmar el resto', 
   await confirmar(page, 'Confirmar 1').click();
   await expect(aviso(page)).toContainText('Siguen pendientes 2: 0 por regla y 2 de a uno.');
   await expect(page.getByRole('heading', { name: 'Por regla' })).toHaveCount(0);
+  // Al resolver lo que queda, el aviso con la cantidad vieja desaparece.
+  for (const movimiento of ['Servilletas', 'Leche']) {
+    const tarjeta = page.getByRole('article').filter({ hasText: movimiento });
+    await tarjeta.getByRole('button', { name: 'Corregir' }).click();
+    await tarjeta.getByLabel('Cuenta', { exact: true }).selectOption(n.cuenta('5.1.01').id);
+    await tarjeta.getByRole('button', { name: 'Guardar y confirmar' }).click();
+    await expect(tarjeta).toHaveCount(0);
+  }
+  await expect(page.getByRole('link', { name: 'Para revisar (0)' })).toBeVisible();
+  await expect(page.getByText(/Siguen pendientes/)).toHaveCount(0);
+  expect(await n.contar('pendiente')).toBe(0);
+});
+
+test('#506 · si el grupo deja la bandeja en cero, no se nombra ningún número', async ({ page }) => {
+  const n = await preparar(page, hielos(2));
+  await ensenar(page, n);
+  await confirmar(page, 'Confirmar los 2').click();
+  await expect(aviso(page)).toContainText('Se confirmaron 2 movimientos');
+  await expect(page.getByText(/Siguen pendientes/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Para revisar (0)' })).toBeVisible();
+  expect(await n.contar('pendiente')).toBe(0);
 });
 
 test('#484 · los que no se pueden confirmar van aparte y no frenan al resto', async ({ page }, info) => {

@@ -130,7 +130,14 @@ test('149-1 · Punta a punta: cuestionario, CUIT con guiones en resumen, paso 7 
   await expect(page.getByRole('heading', { name: 'Tu libro ya está abierto.' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Asiento de apertura' })).toContainText('$ 180.000,00');
   await expect(page.getByRole('region', { name: 'Asiento de apertura' })).toContainText('3.1.01');
+  await expect(page.getByRole('region', { name: 'Asiento de apertura' }).getByRole('columnheader')).toHaveText([
+    'Cuenta', 'Debe', 'Haber',
+  ]);
   await page.screenshot({ path: informacion.outputPath('primer-dia-confirmado.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: informacion.outputPath('primer-dia-confirmado-390.png'), animations: 'disabled', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   // Toca «Ir al inicio» y ve el tablero en / con la apertura cuadrada.
   await page.getByRole('link', { name: 'Ir al inicio' }).click();

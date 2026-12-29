@@ -1,5 +1,5 @@
 import {
-  consultarApertura, consultarInicioNegocio, consultarMapaCobro, consultarPermiso, consultarStockInicial, consultarSujeto, ErrorOperacion, listarSujetos,
+  consultarApertura, consultarEstructura, consultarInicioNegocio, consultarMapaCobro, consultarPermiso, consultarStockInicial, consultarSujeto, ErrorOperacion, listarSujetos,
   type ActorOperacion, type InicioNegocio,
 } from '@finperz/motor';
 import type { Cuestionario } from './empezar/cuestionario';
@@ -19,6 +19,8 @@ export type Tablero = {
   // Quien entra como profesional ve todo; solo aprueba el cierre si el dueño le dio ese permiso.
   esDueno: boolean;
   apruebaCierre: boolean;
+  puedeImportar: boolean;
+  usaFudo: boolean;
   abierto: boolean;
   mostrarInicioModular: boolean;
   inicio: InicioNegocio | null;
@@ -41,7 +43,7 @@ export async function negociosVisibles(persona: ActorOperacion) {
   return sujetos.filter((sujeto) => sujeto.clase === 'negocio');
 }
 
-async function puede(persona: ActorOperacion, sujetoId: string, permiso: 'aprobar_cierre') {
+async function puede(persona: ActorOperacion, sujetoId: string, permiso: 'aprobar_cierre' | 'confirmar_propuestas') {
   try {
     await consultarPermiso(persona, sujetoId, permiso);
     return true;
@@ -61,13 +63,14 @@ export async function cargarTablero(
   const delCuestionario = cuestionario?.sujeto?.id === sujetoId
     ? cuestionario.sujeto as unknown as { id: string; nombre: string; cuit: string | null; situacion_fiscal?: string | null; libro_id?: string }
     : null;
-  const [sujeto, puedeAprobarCierre, librosVisibles] = await Promise.all([
+  const [sujeto, puedeAprobarCierre, puedeImportar, librosVisibles] = await Promise.all([
     delCuestionario?.libro_id
       ? Promise.resolve({ id: delCuestionario.id, nombre: delCuestionario.nombre, cuit: delCuestionario.cuit, situacion_fiscal: delCuestionario.situacion_fiscal ?? null, libros: [{ id: delCuestionario.libro_id }] })
       : consultarSujeto(persona, sujetoId, null) as unknown as Promise<{
           id: string; nombre: string; cuit: string | null; situacion_fiscal: string | null; libros: { id: string }[];
         }>,
     puede(persona, sujetoId, 'aprobar_cierre'),
+    puede(persona, sujetoId, 'confirmar_propuestas'),
     listarLibrosVisibles(persona),
   ]);
   const libroId = sujeto.libros[0].id;
@@ -77,13 +80,14 @@ export async function cargarTablero(
   const base = {
     sujetoId: sujeto.id, libroId, negocio: sujeto.nombre, esDueno,
     apruebaCierre: esDueno || puedeAprobarCierre,
+    puedeImportar,
     pendientesBandeja: libroVisible?.pendientes ?? 0,
     propinasActivadas: libroVisible?.propinasActivadas ?? true,
     propinasPregunta: Boolean(libroVisible?.esDueno && libroVisible.propinasEstado === 'sin_responder'),
   };
   if (!apertura.abierto) {
     return {
-      ...base, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [],
+      ...base, usaFudo: false, abierto: false, fechaDeArranque: '', mes: '', controles: 0, pendientes: [],
       mostrarInicioModular: false, inicio: null,
     };
   }
@@ -108,11 +112,13 @@ export async function cargarTablero(
     };
   };
   const fechaDeArranque = apertura.fecha_arranque!;
-  const [mapa, stock, inicio] = await Promise.all([
+  const [mapa, stock, inicio, estructura] = await Promise.all([
     consultarMapaCobro(persona, libroId) as Promise<{ cantidad_controles: number }>,
     consultarStockInicial(persona, libroId) as Promise<{ modo: 'detalle' | 'total' | 'despues' | null }>,
     consultarInicioNegocio(persona, libroId, mesSolicitado ?? null),
+    consultarEstructura(persona, sujetoId) as Promise<{ fuente_ventas: 'fudo' | 'venta_manual' | null }>,
   ]);
+  const usaFudo = estructura.fuente_ventas === 'fudo';
   const pendientes: PendienteDelTablero[] = [];
   if (stock.modo === 'despues') {
     const rutaStock = sujeto.id === cuestionario?.sujeto?.id ? '/empezar/stock' : `/empezar/stock?sujeto=${encodeURIComponent(sujeto.id)}`;
@@ -145,7 +151,7 @@ export async function cargarTablero(
     }
   }
   return {
-    ...base, abierto: true, fechaDeArranque, mes: meses[parseInt(fechaDeArranque.split('-')[1], 10) - 1],
+    ...base, usaFudo, abierto: true, fechaDeArranque, mes: meses[parseInt(fechaDeArranque.split('-')[1], 10) - 1],
     controles: mapa.cantidad_controles, pendientes,
     mostrarInicioModular: Boolean(mesSolicitado) || inicio.tiene_actividad,
     inicio,

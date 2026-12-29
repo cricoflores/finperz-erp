@@ -32,7 +32,7 @@ function Monto({ centavos, sentido }: { centavos: string | bigint; sentido: Grup
 export function GruposRegla({ libroId, grupos, puedeResolver, cuentas, personas }: {
   libroId: string; grupos: GrupoRegla[]; puedeResolver: boolean; cuentas: Cuenta[]; personas: PersonaBandeja[];
 }) {
-  const { aplicada, alFaltar, avisar } = usePreguntaRegla();
+  const { aplicada, alFaltar, avisar, limpiarAviso } = usePreguntaRegla();
   const [abierto, setAbierto] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<DetalleGrupoRegla | null>(null);
   const [destildados, setDestildados] = useState<ReadonlySet<string>>(new Set());
@@ -98,6 +98,7 @@ export function GruposRegla({ libroId, grupos, puedeResolver, cuentas, personas 
     if (r.ok) {
       setDestildados((antes) => new Set([...antes].filter((otro) => otro !== id)));
       setNuevos(new Set()); setAlerta(null); mostrar(r.detalle);
+      limpiarAviso();
       focoGrupo.current?.focus();
     } else if (r.noExiste) {
       cerrar();
@@ -300,7 +301,7 @@ function Resultado({ grupo: g, hecho, destildados, sinRevisar }: {
       <p><strong>{n === 1 ? 'Se confirmó 1 movimiento' : `Se confirmaron ${n} movimientos`}</strong> en {g.cuenta_codigo} {g.cuenta_nombre}: <Monto centavos={hecho.total_centavos} sentido={g.sentido} />.</p>
       {restos && <p>De esta regla {quedan + g.excluidos_cantidad === 1 ? 'queda' : 'quedan'} {restos}.{sinRevisar > 0 && (
         quedan === 1 ? ' Acá abajo está el último.' : ` Acá abajo están los ${quedan > TANDA ? 'próximos' : 'últimos'} ${Math.min(TANDA, quedan)}.`)}</p>}
-      {pendientes && <p className="ayuda">Siguen pendientes {pendientes.total}: {pendientes.total - pendientes.sueltos} por regla y {pendientes.sueltos} de a uno.</p>}
+      {pendientes && pendientes.total > 0 && <p className="ayuda">Siguen pendientes {pendientes.total}: {pendientes.total - pendientes.sueltos} por regla y {pendientes.sueltos} de a uno.</p>}
     </>
   );
 }

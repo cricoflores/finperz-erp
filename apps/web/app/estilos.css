@@ -683,6 +683,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .hecho-lista li:nth-child(2) { animation-delay: .1s; }
 .hecho-lista li:nth-child(n+3) { animation-delay: .2s; }
 .hecho-lista li::before { content: "✓"; font-family: var(--font-mono); }
+.hecho-lista li.hecho-lista-pendiente::before { content: "○"; }
 .acciones--tinta { margin: 0; align-items: center; }
 .paginacion { align-items: center; margin-block: var(--space-4); }
 .paginacion-rango { margin-block-end: var(--space-3); font-variant-numeric: tabular-nums; }
@@ -945,6 +946,21 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 
 /* R1.3c (#203): en teléfono los asientos y sus renglones son tarjetas etiquetadas */
 @media (max-width: 640px) {
+  .tabla-fudo.apertura-tabla { display: block; inline-size: 100%; }
+  .tabla-fudo.apertura-tabla thead { display: none; }
+  .tabla-fudo.apertura-tabla tbody { display: grid; gap: var(--space-3); }
+  .tabla-fudo.apertura-tabla tr { display: grid; gap: var(--space-2); }
+  .tabla-fudo.apertura-tabla td { display: block; padding: 0; border: 0; }
+  .tabla-fudo.apertura-tabla td.tabla-num { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); white-space: nowrap; }
+  .tabla-fudo.apertura-tabla td.tabla-num:empty { display: none; }
+  .tabla-fudo.apertura-tabla td[data-etiqueta]::before {
+    content: attr(data-etiqueta);
+    color: var(--ink-muted);
+    font: 500 .6875rem/1.2 var(--font-mono);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    white-space: normal;
+  }
   .tabla-fudo.mov-tabla { display: block; inline-size: 100%; border-collapse: separate; }
   .mov-tabla thead { display: none; }
   .mov-tabla tbody { display: grid; gap: var(--space-3); min-inline-size: 0; }

@@ -13,10 +13,6 @@ function Foto({ etiqueta, titulo, children }: { etiqueta: string; titulo: string
     <section className="foto" aria-label="Tablero">
       <p className="etiqueta">/ {etiqueta} :</p>
       <h1 className="display">{titulo}</h1>
-      <p className="foto-nota">
-        Foto B&amp;N surrealista · placeholder. Encuadre horizontal, sujeto a la derecha y vacío a la izquierda para el título.
-        Falta una imagen propia o con licencia libre.
-      </p>
       {children}
     </section>
   );
@@ -73,7 +69,7 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
       </DisposicionLibro>
     );
   }
-  const { controles, fechaDeArranque, mes, pendientes } = tablero;
+  const { controles, fechaDeArranque, pendientes, puedeImportar, usaFudo } = tablero;
   return (
     <DisposicionLibro persona={persona} libroId={libroId} sujetoId={sujetoId} mes={tablero.inicio?.mes}>
       <VistaDeSesion>
@@ -91,7 +87,7 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
             <li><span>El libro arranca el {enArgentino(fechaDeArranque)}, con la apertura cuadrada.</span></li>
             <li><span>{controles === 1 ? '1 control armado' : `${controles} controles armados`} a partir de tu mapa.</span></li>
             {pendientes.map((pendiente) => (
-              <li key={pendiente.codigo} data-pendiente={pendiente.codigo}>
+              <li key={pendiente.codigo} data-pendiente={pendiente.codigo} className={pendiente.codigo === 'profesional' ? undefined : 'hecho-lista-pendiente'}>
                 <span>
                   {pendiente.texto}
                   {pendiente.enlace && <>{' '}<Link className="enlace enlace--tinta" href={pendiente.enlace.ruta}>{pendiente.enlace.texto}</Link></>}
@@ -99,10 +95,11 @@ export function TableroVacio({ persona, tablero }: { persona: ActorOperacion; ta
               </li>
             ))}
           </ul>
-          {esDueno && (
+          {puedeImportar && (
             <div className="acciones acciones--tinta">
-              <button className="boton boton--fuego" disabled aria-describedby="abrir-mes-ayuda">Abrir {mes}</button>
-              <p className="ayuda ayuda--tinta" id="abrir-mes-ayuda">Abrir el mes llega con el próximo recorrido: la caja.</p>
+              <Link className="boton boton--fuego" href={`${usaFudo ? '/importar/fudo' : '/importar/planilla'}?libro=${encodeURIComponent(libroId)}`}>
+                {usaFudo ? 'Importar desde Fudo' : 'Cargar desde una planilla'}
+              </Link>
             </div>
           )}
         </div>

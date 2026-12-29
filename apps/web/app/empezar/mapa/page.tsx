@@ -22,11 +22,11 @@ type VistaMapa = { libro_id: string; caminos: CaminoCobro[]; cantidad_controles:
 const Marco = ({ children }: { children: ReactNode }) => (
   <Disposicion vista="recorrido"><VistaDeSesion><Pasos actual={5} />{children}</VistaDeSesion></Disposicion>
 );
-const BAJADA = 'Cada flecha es un paso donde la plata puede perderse o demorarse. Por eso cada flecha numerada es un control de tu cierre.';
+const BAJADA = 'Cada flecha es un paso donde la plata puede perderse o demorarse. Por eso cada flecha numerada es un control de tu cierre';
 function ErrorMapa({ mensaje }: { mensaje: string }) {
   return (
     <Marco>
-      <EncabezadoDePaso numero={5} titulo="Tu mapa" bajada={BAJADA} />
+      <EncabezadoDePaso numero={5} titulo="Tu mapa" bajada={`${BAJADA}.`} />
       <div className="error" role="alert"><p>{mensaje}</p></div>
       <div className="acciones"><Link className="boton boton--secundario" href="/empezar/resumen">Volver al resumen</Link></div>
     </Marco>

@@ -131,7 +131,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
   },
   {
     id: 'conectores', titulo: 'Conectores', descripcion: 'Conexiones automáticas con clave',
-    aviso: 'Todavía sin conexiones automáticas · llega en R2',
+    aviso: 'Todavía sin conexiones automáticas · próximamente',
     nodos: [{
       id: 'ia', clave: 'ia', etiqueta: 'Inteligencia artificial', icono: 'ia', proximo: true,
       texto: 'Todavía no hay ninguna conexión de este tipo.',

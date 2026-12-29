@@ -594,7 +594,7 @@ test('368 · elegir días y confirmar: casilla maestra tildada con todo elegido 
   for (const casilla of await conf.getByRole('checkbox', { name: /^Elegir el día/ }).all()) await expect(casilla).toBeChecked();
 });
 
-test('368 · propina que frena se decide por venta en el mismo día y también en otro mes', async ({ page }) => {
+test('368 · propina que frena se decide por venta en el mismo día y también en otro mes', async ({ page }, info) => {
   const { api, escribir, importar, ruta } = await preparar(page, true);
   const mp = await escribir(`${api}/cuentas/alta`, {
     tipo_cuenta: 'billetera_mp', nombre: 'MP Propina Ejemplo', moneda: 'ARS', cobra_qr_point: true,
@@ -620,7 +620,14 @@ test('368 · propina que frena se decide por venta en el mismo día y también e
   const mpMismoDia = mismoDia.filter({ hasText: 'Mercado Pago QR' });
   const efMismoDia = mismoDia.filter({ hasText: 'Efectivo' });
   await expect(mpMismoDia.getByRole('button', { name: 'Confirmar que la propina se toma de Mercado Pago', exact: true })).toBeVisible();
+  await expect(mpMismoDia).toContainText('Falta revisar la propina: $ 100,00');
+  await expect(mpMismoDia).not.toContainText('Sin cuenta propuesta');
   await expect(mpMismoDia).not.toContainText('Propina informada');
+  await page.screenshot({ path: info.outputPath('506-propina-1280.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: info.outputPath('506-propina-390.png'), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(efMismoDia).toContainText('Propina informada: no frena el día ni entra en el asiento.');
   await expect(efMismoDia.getByRole('link', { name: 'Ver el día' })).toBeVisible();
   await expect(efMismoDia.getByRole('button', { name: /propina se toma de Mercado Pago/ })).toHaveCount(0);

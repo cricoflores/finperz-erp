@@ -142,7 +142,7 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
           {apertura.lineas.length > 0 && (
             <section className="tarjeta" aria-label="Asiento de apertura">
               <div className="tabla-scroll">
-                <table className="tabla-fudo">
+                <table className="tabla-fudo apertura-tabla">
                   <thead>
                     <tr>
                       <th>Cuenta</th>
@@ -165,10 +165,10 @@ export default async function PrimerDia({ searchParams }: { searchParams: Promis
                             </div>
                           )}
                         </td>
-                        <td className="tabla-num monto">
+                        <td className="tabla-num monto" data-etiqueta="Debe">
                           {linea.debe_centavos ? formatearCentavos(linea.debe_centavos) : ''}
                         </td>
-                        <td className="tabla-num monto">
+                        <td className="tabla-num monto" data-etiqueta="Haber">
                           {linea.haber_centavos ? formatearCentavos(linea.haber_centavos) : ''}
                         </td>
                       </tr>

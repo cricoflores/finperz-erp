@@ -22,6 +22,8 @@ export const fechaLarga = (fecha: string) => larga(fecha).replace(/^./, (letra) 
 export const textoDias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
 export const textoVentas = (n: number) => `${n} ${n === 1 ? 'venta' : 'ventas'}`;
 export const textoPropinas = (n: number) => `${n} ${n === 1 ? 'propina' : 'propinas'}`;
+export const textoFaltaRevisarPropina = (centavos: string | null | undefined) =>
+  centavos && BigInt(centavos) > 0n ? `Falta revisar la propina: ${formatearCentavos(centavos)}` : 'Falta revisar la propina';
 export const rutaFudo = (libro: string, mes: string, extra: Record<string, string> = {}) => `/bandeja?${new URLSearchParams({ libro, mes, ...extra })}`;
 export const rutaDia = (libro: string, fecha: string) => rutaFudo(libro, fecha.slice(0, 7), { vista: 'dia', dia: fecha });
 
