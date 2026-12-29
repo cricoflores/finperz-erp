@@ -786,7 +786,8 @@ function traducirErrorDb(
   if (codigo === '42501') throw new ErrorOperacion('prohibido', 'No tenés permiso para esta operación.');
   if (codigo === 'FZ400') throw new ErrorOperacion('entrada', mensaje);
   if (codigo === 'FZ409') {
-    throw new ErrorOperacion('conflicto', mensaje, undefined, undefined, restriccion === 'espejo_pendiente_confirmar' || undefined);
+    throw new ErrorOperacion('conflicto', mensaje, undefined, undefined,
+      restriccion === 'espejo_pendiente_confirmar' || undefined, restriccion === 'tercero_exceso_sin_confirmar' || undefined);
   }
   if (restriccion === 'periodos_advertencia_con_motivo') {
     throw new ErrorOperacion('conflicto', 'Hay un control con advertencia. Aceptá la diferencia con un motivo para cerrar.');
@@ -1482,6 +1483,45 @@ export async function consultarTercero(usuario: ActorOperacion, libro: string, t
   });
 }
 export const fichaTercero = consultarTercero;
+
+export type CuentaParaMovimiento = { id: string; codigo: string; nombre: string };
+export type OpcionesMovimientoTercero = {
+  medios_disponibles: (CuentaParaMovimiento & { es_mercado_pago: boolean })[];
+  cuentas_egreso: (CuentaParaMovimiento & { cuenta_stock_id: string | null })[];
+};
+
+/** Qué se puede elegir al registrar un movimiento. Decide la base al guardar: acá va la misma regla, para no ofrecer lo que rechaza. */
+export async function listarOpcionesMovimientoTercero(usuario: ActorOperacion, libro: string): Promise<OpcionesMovimientoTercero> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const existe = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!existe) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    // Igual que es_medio_pago_disponible: cuelga de la caja, de bancos y plataformas o de las cajas de locales, y no está a acreditar.
+    const { rows: medios } = await sql<OpcionesMovimientoTercero['medios_disponibles'][number]>`
+      with recursive cadena as (
+        select c.id as cuenta_id, c.es_base as cuenta_base, c.id, c.padre_id, c.rol, c.es_base, c.nombre_original
+        from public.cuentas c where c.libro_id = ${libroId}::uuid and c.activa and c.imputable and c.tipo = 'activo'
+          and c.moneda = 'ARS' and (c.tipo_cuenta is null or c.tipo_cuenta in ('bancos', 'billetera_mp'))
+        union all
+        select a.cuenta_id, a.cuenta_base, p.id, p.padre_id, p.rol, p.es_base, p.nombre_original
+        from public.cuentas p join cadena a on p.id = a.padre_id where p.libro_id = ${libroId}::uuid)
+      select c.id::text as id, c.codigo, c.nombre, c.tipo_cuenta is not distinct from 'billetera_mp' as es_mercado_pago
+      from public.cuentas c
+      where c.id in (select a.cuenta_id from cadena a
+          where (a.rol in ('caja', 'bancos_plataformas') or (a.es_base and a.nombre_original = 'Cajas de locales'))
+            and (a.id = a.cuenta_id or not a.cuenta_base))
+        and not exists (select 1 from public.billeteras_mp b where b.libro_id = ${libroId}::uuid and b.cuenta_acreditar_id = c.id)
+      order by c.codigo`.execute(tx);
+    const { rows: egresos } = await sql<OpcionesMovimientoTercero['cuentas_egreso'][number]>`
+      select c.id::text as id, c.codigo, c.nombre, p.cuenta_stock_id::text as cuenta_stock_id
+      from public.cuentas c left join public.pares_stock p on p.cuenta_compras_id = c.id
+      where c.libro_id = ${libroId}::uuid and c.activa and c.imputable and c.tipo = 'egreso' and c.moneda = 'ARS'
+        and not exists (select 1 from public.cuentas m join public.cuentas rubro on rubro.id = m.padre_id
+          where m.libro_id = c.libro_id and m.rol = 'mercaderias' and starts_with(c.codigo, rubro.codigo || '.'))
+      order by c.codigo`.execute(tx);
+    return { medios_disponibles: medios, cuentas_egreso: egresos };
+  });
+}
 
 export function consultarCotizaciones(usuario: ActorOperacion, id: string, fecha: string | null, tipo: string | null) {
   const pedido = validar(pedidoCotizacion, { sujeto_id: id, fecha: fecha ?? hoyEnArgentina(), tipo: tipo ?? undefined });
