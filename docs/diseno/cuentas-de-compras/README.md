@@ -1,14 +1,14 @@
-# Maqueta · Cuentas de compras y stock de fin de mes (#459)
+# Maqueta · Cuentas de compras y stock de fin de mes (#459, #508)
 
 Es solo una maqueta estática para aprobar antes de programar: no toca la app, la base, las migraciones ni los permisos. Todos los datos son inventados (Café Ejemplo, noviembre de 2026). Aplica las reglas del Experto Contable y la definición del Arquitecto que están en la ficha.
 
 ## Cómo verla
 
-Abrí `index.html` en el navegador. No necesita servidor ni internet. Arranca en el Inicio de la app. Los botones de **Recorrido** llevan a cada estado (`data-ir="0"` a `"18"`); también se abre directo con el hash (`index.html#8`) y en oscuro con `?tema=oscuro#8`. Los botones de la pantalla funcionan: se puede crear Hielo, contar y ver el costo sin usar el Recorrido.
+Abrí `index.html` en el navegador. No necesita servidor ni internet. Arranca en el Inicio de la app. Los botones de **Recorrido** llevan a cada estado (`data-ir="0"` a `"21"`); también se abre directo con el hash (`index.html#8`) y en oscuro con `?tema=oscuro#8`. Los botones de la pantalla funcionan: se puede crear Hielo, contar y ver el costo sin usar el Recorrido.
 
 ## Estados
 
-Del 1 al 12 son los mínimos de la ficha, con su misma numeración. Del 13 al 18 salen de las reglas del Experto.
+Del 1 al 12 son los mínimos de la ficha, con su misma numeración. Del 13 al 18 salen de las reglas del Experto. Del 19 al 21, y el 15 actualizado, son de la #508.
 
 | # | Botón | Qué muestra |
 |---|---|---|
@@ -27,10 +27,31 @@ Del 1 al 12 son los mínimos de la ficha, con su misma numeración. Del 13 al 18
 | 12 | **Nombre repetido** | «hielo» cuando ya existe Compras - Hielo. |
 | 13 | **Stock guardado** | El costo guardado y cómo corregir el conteo con el mes abierto. |
 | 14 | **Casillero vacío** | Vacío no es cero: si no quedó nada, se escribe 0. |
-| 15 | **Pasar a llevar stock** | Café en grano empieza a llevar stock desde el mes en curso. |
+| 15 | **Pasar a llevar stock** | Café en grano empieza a llevar stock. Pregunta desde qué mes y propone el más viejo sin cerrar (#508). |
 | 16 | **Había y no se cargó** | Había stock que nunca se registró: se frena y se resuelve a mano. |
 | 17 | **Detalle con stock** | La cuenta de compras y su cuenta de stock. |
 | 18 | **Solo lectura** | El plan sin la entrada para crear. |
+| 19 | **Desde qué mes** | Cervezas: «¿Desde qué mes contamos el stock?», con noviembre propuesto y diciembre como alternativa, y después «¿Cuánto había al empezar noviembre?». |
+| 20 | **Resumen con el mes** | Las dos cuentas y el mes elegido, antes de confirmar. |
+| 21 | **Compras de un mes anterior** | Café en grano desde diciembre: avisa que las compras de noviembre quedan enteras como costo. |
+
+## Desde qué mes se cuenta (#508)
+
+- En los estados 15 y 19 a 21 es 5 de diciembre de 2026, noviembre sigue abierto y octubre está cerrado. Los demás siguen con un solo mes abierto y no cambian.
+- **Con un solo mes abierto no se pregunta:** en lugar de las opciones se lee el mes como texto, «Contamos el stock desde diciembre 2026».
+- Se ofrecen todos los meses abiertos, del más viejo al mes en curso. Los cerrados no aparecen.
+- Al cambiar el mes se borra lo que se había respondido sobre cuánto había: es otra fecha.
+- El aviso del estado 21 sale solo en una cuenta que ya existe y tiene compras en un mes abierto anterior al elegido. Una cuenta nueva todavía no tiene compras.
+- No están dibujados el conteo ya guardado que pasa a «Revisar» ni el rechazo si el mes se cierra mientras tanto: son reglas de la ficha.
+
+Ejemplo de los estados 19 y 20, inventado. Se puede seguir con los botones hasta el costo:
+
+| Cuenta | Había | + Compraste | − Quedó | = Costo |
+|---|---:|---:|---:|---:|
+| Mercaderías e insumos | $ 150.000,00 | $ 0,00 | $ 130.000,00 | $ 20.000,00 |
+| Cervezas | $ 50.000,00 | $ 120.000,00 | $ 70.000,00 | $ 100.000,00 |
+
+Mercaderías e insumos sumaba $ 200.000,00: $ 50.000,00 pasan a Stock - Cervezas.
 
 ## Datos inventados
 
@@ -49,6 +70,8 @@ Del 1 al 12 son los mínimos de la ficha, con su misma numeración. Del 13 al 18
 
 Abierta en Chromium a 1280 y 390 px, en claro y oscuro: los 19 estados sin desborde horizontal, errores de consola, pedidos de red ni ids repetidos, y con contraste de texto de 4,5:1 o más dentro del contenido. Se miraron las capturas. También se hizo con botones el recorrido completo: crear Hielo, casillero vacío, conteo de más, final de $ 14.000,00 (costo $ 46.000,00), final de $ 5.000,00 (costo $ 55.000,00) y guardar. Con teclado se probó elegir el tipo y seguir. `node --check` y `git diff --check` sin errores.
 
+Con la #508 se repitió a 390 y 1280 px, en claro y oscuro: los 22 estados sin desborde, errores, pedidos de red ni ids repetidos. El contenido de los estados 0 a 14 y 16 a 18 es idéntico al aprobado. Se siguió Cervezas con los botones hasta sus costos de $ 100.000,00 y $ 20.000,00, y el cambio a diciembre en Café en grano. No se volvió a medir el contraste.
+
 No se probó en Firefox, Safari, un teléfono real ni con lector de pantalla. No se corrieron las pruebas de la app porque solo cambia documentación.
 
 ## Dudas de criterio
@@ -57,6 +80,11 @@ Las cuentas nuevas de Comercial se dibujaron en 5.3, con el renglón «Comercial
 
 1. **¿En pesos o por cantidad?** Está dibujado en pesos, un casillero por cuenta, como recomendó el Experto.
 2. **¿Se puede cerrar el mes sin contar el stock?** La maqueta avisa que falta contar y que, mientras tanto, el costo es solo lo comprado. No promete que el cierre se frene.
+
+De la #508, para el Experto Contable:
+
+3. **Lo que quedó de compras que ya son costo.** Si se elige diciembre y quedó café comprado en noviembre, no está en Mercaderías e insumos ni es «No había nada». Hoy solo le cabe «Había, pero nunca se cargó», que frena. ¿Se resuelve a mano o se pide elegir noviembre?
+4. **Elegir diciembre sin haber contado noviembre.** Lo que hay en Mercaderías e insumos al empezar diciembre es provisorio: el conteo de noviembre puede dejarlo por debajo de lo que se pasó. ¿Se permite, se avisa o se frena?
 
 Ya resueltas en la revisión:
 

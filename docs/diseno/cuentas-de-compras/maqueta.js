@@ -1,4 +1,4 @@
-// Maqueta · ficha #459: cuentas de compras (qué estás pagando y si lleva stock) y stock de fin de mes.
+// Maqueta · fichas #459 y #508: cuentas de compras (qué estás pagando y si lleva stock) y stock de fin de mes.
 // Solo estática y en memoria: no habla con ningún servidor, no lee archivos y no guarda datos.
 (function () {
   "use strict";
@@ -87,7 +87,11 @@
 
   var ESTADOS = ["Inicio", "Plan de cuentas", "Elegir qué pagás", "¿Lleva stock?", "Resumen con stock", "Resumen sin stock",
     "Gasto sin stock", "Cuentas creadas", "Stock de fin de mes", "Costo calculado", "Conteo que no cierra", "Cuenta que ya existe",
-    "Nombre repetido", "Stock guardado", "Casillero vacío", "Pasar a llevar stock", "Había y no se cargó", "Detalle con stock", "Solo lectura"];
+    "Nombre repetido", "Stock guardado", "Casillero vacío", "Pasar a llevar stock", "Había y no se cargó", "Detalle con stock", "Solo lectura",
+    "Desde qué mes", "Resumen con el mes", "Compras de un mes anterior"];
+
+  // #508 · Meses que se pueden ofrecer: solo los abiertos, del más viejo al mes en curso.
+  var MESES = { noviembre: "Es el más viejo sin cerrar.", diciembre: "Es el mes en curso." };
 
   // Los seis tipos de la ficha. «rubro» es dónde se crea una cuenta nueva.
   var TIPOS = [
@@ -235,6 +239,8 @@
     "5.1.51|Café en grano|Mercadería|p"
   ];
 
+  // Compras inventadas de Café en grano en noviembre.
+  var COMPRAS_CAFE = 30000000;
   var est = {};
   var relojNota = null;
 
@@ -303,12 +309,14 @@
   function nombrePar(p) { return sinPrefijo(cuenta(p.stock).nombre); }
   function general() { return est.pares[0]; }
 
-  function crearPar(codigoCompra, nombre, inicial, compras) {
+  function crearPar(codigoCompra, nombre, inicial, compras, desde) {
     var cod = siguienteCodigo("1.1.06");
     est.cuentas.push({ codigo: cod, nombre: "Stock - " + nombre, renglon: "", propia: true, activa: true, tipo: null });
     // Lo que ya estaba en Mercaderías e insumos se pasa: el total del stock no cambia.
-    general().inicial -= inicial;
-    est.pares.push({ compra: codigoCompra, stock: cod, inicial: inicial, compras: compras });
+    // Si se cuenta desde diciembre, noviembre queda como estaba: la cuenta no entra en su conteo.
+    var enNoviembre = desde === "noviembre";
+    if (enNoviembre) general().inicial -= inicial;
+    est.pares.push({ compra: codigoCompra, stock: cod, inicial: enNoviembre ? inicial : 0, compras: enNoviembre ? compras : 0, desde: desde, alEmpezar: inicial });
     est.guardado = false;
     est.conteo = {};
     return cod;
@@ -319,16 +327,17 @@
     est.cuentas.push({ codigo: cod, nombre: (esMerc ? "Compras - " : "") + nombre, renglon: t.renglon || "", propia: true, activa: true, tipo: f.tipo });
     var creadas = [cod];
     // 50.000 de compras inventadas del mes, para poder seguir el recorrido hasta el conteo.
-    if (esMerc && f.stock === "si") creadas.push(crearPar(cod, nombre, inicialDe(f), 5000000));
+    if (esMerc && f.stock === "si") creadas.push(crearPar(cod, nombre, inicialDe(f), est.comprasNuevas, f.desde));
     est.creadas = creadas;
     est.form = formVacio();
   }
-  function formVacio() { return { tipo: "", nombre: "", stock: "", habia: "", monto: "", err: {} }; }
+  function formVacio() { return { tipo: "", nombre: "", stock: "", habia: "", monto: "", desde: "noviembre", err: {} }; }
+  function variosMeses() { return est.meses.length > 1; }
   function inicialDe(f) { return f.habia === "mercaderias" ? leerImporte(f.monto) || 0 : 0; }
 
   // ---------- Estados ----------
   function iniciar(n) {
-    est = { n: n, vista: "inicio", soloLectura: false, busqueda: "", creadas: [], guardado: false, conteo: {}, errores: {}, codigo: null,
+    est = { n: n, vista: "inicio", soloLectura: false, busqueda: "", creadas: [], guardado: false, conteo: {}, errores: {}, codigo: null, meses: ["noviembre"], comprasNuevas: 5000000,
       form: formVacio(), abiertos: { "1": false, "2": false, "3": false, "4": false }, menuAbierto: false, menuGrupos: {}, selectorAbierto: false };
     est.cuentas = PLAN.map(function (l) {
       var p = l.split("|");
@@ -338,7 +347,7 @@
       { compra: "5.1.01", stock: "1.1.06.01", inicial: 40000000, compras: 120000000 },
       { compra: "5.1.50", stock: "1.1.06.50", inicial: 0, compras: 8000000 }
     ];
-    var hielo = { tipo: "mercaderia", nombre: "Hielo", stock: "si", habia: "mercaderias", monto: "10.000,00", err: {} };
+    var hielo = { tipo: "mercaderia", nombre: "Hielo", stock: "si", habia: "mercaderias", monto: "10.000,00", desde: "noviembre", err: {} };
     var crearHielo = function () { est.form = hielo; crearDesdeForm(); };
     var contar = function (g, l, h) { est.conteo = { "1.1.06.01": g, "1.1.06.50": l, "1.1.06.51": h }; };
     if (n === 1) est.vista = "plan";
@@ -355,6 +364,16 @@
     if (n === 12) { crearHielo(); est.vista = "datos"; est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "hielo", stock: "no" }); validarDatos(); }
     if (n === 13) { crearHielo(); est.vista = "costo"; contar("350.000", "10.000", "5.000"); est.guardado = true; }
     if (n === 14) { crearHielo(); contar("350.000", "", "5.000"); est.vista = "stock"; revisarConteo(); }
+    // Desde acá hay dos meses abiertos: es 5 de diciembre y se está cargando noviembre.
+    if (n === 15 || n >= 19) est.meses = ["noviembre", "diciembre"];
+    if (n === 19 || n === 20) {
+      // Ejemplo de la ficha #508: Mercaderías suma 200.000 y se compran 120.000 de cerveza.
+      est.pares = [{ compra: "5.1.01", stock: "1.1.06.01", inicial: 20000000, compras: 0 }, { compra: "5.1.50", stock: "1.1.06.50", inicial: 0, compras: 0 }];
+      est.comprasNuevas = 12000000;
+      est.vista = n === 19 ? "datos" : "resumen";
+      est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "Cervezas", stock: "si", habia: "mercaderias", monto: "50.000,00" });
+    }
+    if (n === 21) { est.vista = "pasar"; est.codigo = "5.1.51"; est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "Café en grano", stock: "si", habia: "nada", desde: "diciembre" }); }
     if (n === 15) { est.vista = "pasar"; est.codigo = "5.1.51"; est.form = Object.assign(formVacio(), { tipo: "mercaderia", nombre: "Café en grano", stock: "si", habia: "mercaderias", monto: "120.000,00" }); }
     if (n === 16) { est.vista = "datos"; est.form = Object.assign(hielo, { habia: "sin-cargar", monto: "" }); }
     if (n === 17) { crearHielo(); est.vista = "detalle"; est.codigo = "5.1.52"; }
@@ -376,6 +395,7 @@
     var h = $("#contenido h1");
     if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
   }
+  function pasoDatos() { return variosMeses() ? 19 : 3; }
   function irPlan() { ir("plan", est.soloLectura ? 18 : est.creadas.length ? 7 : 1); }
 
   // ---------- Menú ----------
@@ -436,7 +456,7 @@
   function renderRecorrido() {
     $("#recorrido").innerHTML = '<span class="recorrido-titulo">Recorrido</span>' + ESTADOS.map(function (t, n) {
       return '<button type="button" data-ir="' + n + '"' + (est.n === n ? ' aria-current="page"' : "") + ">" + (n ? n + " · " : "") + esc(t) + "</button>";
-    }).join("");
+    }).join("") + (est.n === 15 || est.n >= 19 ? '<p class="recorrido-nota"><strong>Nota de la maqueta:</strong> hoy es 5 de diciembre y noviembre sigue abierto. Con un solo mes abierto no se pregunta: en lugar de las opciones se lee «Contamos el stock desde diciembre 2026».</p>' : "");
   }
 
   // ---------- Piezas ----------
@@ -465,7 +485,7 @@
     var kpi = function (etiqueta, importe, detalle, clase) {
       return '<section class="tarjeta inicio-bloque inicio-bloque--kpi ' + (clase || "") + '"><div class="inicio-bloque-cuerpo"><p class="etiqueta">/ ' + etiqueta + ' :</p><p class="inicio-kpi">' + importe + '</p><p class="inicio-compara"><span class="inicio-compara-item">' + detalle + "</span></p></div></section>";
     };
-    var faltan = est.guardado ? 0 : est.pares.length;
+    var faltan = est.guardado ? 0 : est.pares.filter(function (p) { return p.inicial || p.compras; }).length;
     return '<div class="inicio-modular"><header class="inicio-encabezado"><div><p class="etiqueta">/ Inicio · Café Ejemplo :</p><h1 class="titulo">Cómo viene noviembre 2026</h1></div></header>' +
       '<div class="inicio-grid">' +
         kpi("Ventas del mes", pesos(400000000), "Sin propinas", "inicio-bloque--tinta") +
@@ -539,15 +559,29 @@
   }
 
   // ---------- 3, 6, 12 y 16 · Nombre y stock ----------
+  // Un solo mes abierto: no se pregunta (ver README).
+  function preguntaMes() {
+    if (!variosMeses()) return "";
+    return '<fieldset class="campo"><legend>¿Desde qué mes contamos el stock?</legend><div class="opciones">' +
+      est.meses.map(function (m) { return radio("desde", m, est.form.desde, mayuscula(m) + " 2026", MESES[m]); }).join("") +
+      '</div><p class="ayuda">Los meses cerrados no se pueden elegir.</p></fieldset>' + avisoAnteriores();
+  }
+  function mayuscula(t) { return t[0].toUpperCase() + t.slice(1); }
+  // Solo en una cuenta que ya existe: una nueva todavía no tiene compras.
+  function avisoAnteriores() {
+    if (est.vista !== "pasar" || est.form.desde !== "diciembre") return "";
+    var n = esc(sinPrefijo(cuenta(est.codigo).nombre));
+    return '<p class="aviso" role="status"><strong>Las compras de noviembre quedan enteras como costo.</strong> En noviembre cargaste <span class="monto">' + pesos(COMPRAS_CAFE) + "</span> de " + n + ". Si querés descontar lo que quedó a fin de noviembre, elegí noviembre.</p>";
+  }
   function preguntaInicial(nombre) {
-    var f = est.form, n = esc(nombre || "esto");
-    return '<div class="cdc-sub"><fieldset class="campo"><legend>¿Cuánto había al empezar este mes?</legend><div class="opciones">' +
+    var f = est.form, n = esc(nombre || "esto"), varios = variosMeses();
+    return '<div class="cdc-sub">' + preguntaMes() + '<fieldset class="campo"><legend>¿Cuánto había al empezar ' + (varios ? f.desde : "este mes") + '?</legend><div class="opciones">' +
       radio("habia", "nada", f.habia, "No había nada", "Arranca en cero.") +
       radio("habia", "mercaderias", f.habia, "Había, y está en Mercaderías e insumos", "Lo pasamos de ahí a la cuenta nueva.") +
       radio("habia", "sin-cargar", f.habia, "Había, pero nunca se cargó", "Por ahora se resuelve a mano.") + "</div>" + error("habia") + "</fieldset>" +
-      (f.habia === "mercaderias" ? '<div class="campo"><label for="monto">¿Cuánto valía, en pesos?</label><input id="monto" class="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(f.monto) + '"' + invalido("monto") + '>' + error("monto") + '<p class="ayuda">En Mercaderías e insumos había ' + pesos(general().inicial) + " al empezar noviembre. El total no cambia.</p></div>" : "") +
+      (f.habia === "mercaderias" ? '<div class="campo"><label for="monto">¿Cuánto valía, en pesos?</label><input id="monto" class="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(f.monto) + '"' + invalido("monto") + '>' + error("monto") + '<p class="ayuda">En Mercaderías e insumos había ' + pesos(general().inicial) + " al empezar " + (f.desde === "diciembre" ? "diciembre, sin el conteo de noviembre" : "noviembre") + ". El total no cambia.</p></div>" : "") +
       (f.habia === "sin-cargar" ? '<p class="aviso aviso--alerta" role="alert"><strong>Esto todavía no se puede hacer desde acá.</strong> Hablalo con quien lleva la contabilidad: primero hay que cargar lo que había. Después volvés y creás la cuenta.</p>' : "") +
-      '<p class="ayuda">Si este mes ya cargaste compras de ' + n + " en otra cuenta, también hay que acomodarlas a mano.</p></div>";
+      '<p class="ayuda">Si ' + (varios ? "desde " + f.desde : "este mes") + ' ya cargaste compras de ' + n + " en otra cuenta, también hay que acomodarlas a mano.</p></div>";
   }
   function htmlDatos() {
     var f = est.form, t = tipo(f.tipo), merc = f.tipo === "mercaderia";
@@ -581,12 +615,12 @@
   // ---------- 4 y 5 · Resumen ----------
   function tarjetaCuenta(codigo, nombre, texto) { return '<li><span class="plan-codigo">' + codigo + "</span><strong>" + esc(nombre) + '</strong><span class="ayuda">' + texto + "</span></li>"; }
   function textoInicial(f) {
-    return inicialDe(f) ? "Pasamos <span class=\"monto\">" + pesos(inicialDe(f)) + "</span> de Mercaderías e insumos a la cuenta de stock. Es lo que había al empezar noviembre: el Resultado no cambia." : "El stock arranca en <span class=\"monto\">" + pesos(0) + "</span>.";
+    return inicialDe(f) ? "Pasamos <span class=\"monto\">" + pesos(inicialDe(f)) + "</span> de Mercaderías e insumos a la cuenta de stock. Es lo que había al empezar " + f.desde + ": el Resultado no cambia." : "El stock arranca en <span class=\"monto\">" + pesos(0) + "</span>.";
   }
   function htmlResumen() {
     var f = est.form, t = tipo(f.tipo), nombre = f.nombre.trim(), merc = f.tipo === "mercaderia", conStock = merc && f.stock === "si", cod = siguienteCodigo(t.rubro), rubro = cuenta(t.rubro);
     var lista = conStock
-      ? ["Las compras de " + esc(nombre) + " se cargan siempre en la primera.", textoInicial(f), "A fin de mes te pedimos cuánto quedó y calculamos el costo."]
+      ? ["Las compras de " + esc(nombre) + " se cargan siempre en la primera.", textoInicial(f), (variosMeses() ? "Contamos el stock <strong>desde " + f.desde + " 2026</strong>. Al cerrar ese mes te pedimos cuánto quedó y calculamos el costo." : "A fin de mes te pedimos cuánto quedó y calculamos el costo.")]
       : merc ? ["Toda la compra va al costo del mes en que la cargás.", "A fin de mes no te pedimos contar nada.", "Si más adelante querés contar lo que queda, lo cambiás desde la cuenta."]
         : ["No lleva stock: el gasto cuenta en el mes en que lo cargás.", "En el Resultado lo vas a ver dentro de " + esc(t.renglon || t.n) + "."];
     return pagina(volver("datos", "Volver a los datos") + cab("Cuenta nueva · Paso 3 de 3", "Revisá antes de crear", conStock ? "Son dos cuentas que trabajan juntas." : "Es una sola cuenta.") +
@@ -602,7 +636,7 @@
     var dato = function (t, d) { return "<div><dt>" + t + "</dt><dd>" + d + "</dd></div>"; };
     if (par) {
       var otra = cuenta(par.compra === c.codigo ? par.stock : par.compra);
-      explica = dato("Trabaja junto con", esc(otra.codigo + " " + otra.nombre)) + dato("Había al empezar noviembre", '<span class="monto">' + pesos(par.inicial) + "</span>");
+      explica = dato("Trabaja junto con", esc(otra.codigo + " " + otra.nombre)) + (variosMeses() && par.desde ? dato("Contamos el stock desde", mayuscula(par.desde) + " 2026") : "") + dato("Había al empezar " + (par.desde || "noviembre"), '<span class="monto">' + pesos(par.desde ? par.alEmpezar : par.inicial) + "</span>");
       accion = '<button type="button" class="boton boton--secundario boton--chico" data-app="stock">Ver stock de fin de mes</button>';
     } else if (egreso && !est.soloLectura) {
       if (/^5\.1\./.test(c.codigo)) accion = '<button type="button" class="boton boton--secundario boton--chico" data-app="pasar">Empezar a llevar stock</button>';
@@ -627,10 +661,10 @@
   // ---------- 15 · Pasar una cuenta a llevar stock ----------
   function htmlPasar() {
     var c = cuenta(est.codigo), f = est.form;
-    return pagina(volver("detalle", "Volver a la cuenta") + cab("Plan de cuentas · " + c.codigo, "Empezar a llevar stock de " + sinPrefijo(c.nombre), "Desde noviembre 2026, a fin de mes te vamos a pedir cuánto quedó.") +
+    return pagina(volver("detalle", "Volver a la cuenta") + cab("Plan de cuentas · " + c.codigo, "Empezar a llevar stock de " + sinPrefijo(c.nombre), variosMeses() ? "Elegí el mes y decinos cuánto había. Después, a fin de cada mes te vamos a pedir cuánto quedó." : "Desde noviembre 2026, a fin de mes te vamos a pedir cuánto quedó.") +
       '<form class="tarjeta cdc-form" data-form="pasar" novalidate>' + preguntaInicial(sinPrefijo(c.nombre)) +
       '<div class="cdc-resumen"><h2 class="plan-seccion-titulo">Cómo queda</h2><ul class="cdc-par">' + tarjetaCuenta(c.codigo, c.nombre, "Ya existe. Las compras se siguen cargando acá.") + tarjetaCuenta(siguienteCodigo("1.1.06"), "Stock - " + sinPrefijo(c.nombre), "Se crea ahora. Guarda lo que quedó de un mes para el otro.") + "</ul></div>" +
-      '<p class="aviso" role="note"><strong>Los meses cerrados no se tocan.</strong> Las compras de noviembre que ya cargaste quedan donde están.</p>' +
+      '<p class="aviso" role="note"><strong>Los meses cerrados no se tocan.</strong> Las compras que ya cargaste quedan donde están.</p>' +
       '<div class="acciones"><button type="submit" class="boton boton--tinta"' + (f.habia === "sin-cargar" ? " disabled" : "") + '>Empezar a llevar stock</button><button type="button" class="boton boton--secundario" data-app="detalle">Cancelar</button></div></form>');
   }
 
@@ -703,7 +737,7 @@
     if (destino === "stock") { est.errores = {}; return est.guardado ? ir("costo", 13) : ir("stock", 8); }
     if (destino === "corregir") { est.guardado = false; est.errores = {}; return ir("stock", 8); }
     if (destino === "tipo") { if (est.vista === "plan") { est.form = formVacio(); est.creadas = []; } return ir("tipo", 2); }
-    if (destino === "datos") return ir("datos", est.form.tipo === "mercaderia" ? 3 : 6);
+    if (destino === "datos") return ir("datos", est.form.tipo === "mercaderia" ? pasoDatos() : 6);
     if (destino === "detalle") return ir("detalle", 17);
     if (destino === "clasificar") { est.form = formVacio(); est.form.tipo = c.tipo || ""; return ir("clasificar", 11); }
     if (destino === "pasar") { est.form = Object.assign(formVacio(), { tipo: "mercaderia", stock: "si", nombre: sinPrefijo(c.nombre) }); return ir("pasar", 15); }
@@ -745,6 +779,11 @@
     if (t.type !== "radio") return;
     est.form[t.name] = t.value;
     delete est.form.err[t.name];
+    if (t.name === "desde") {
+      // Otro mes es otra pregunta: lo que había se responde de nuevo.
+      est.form.habia = ""; est.form.monto = ""; est.form.err = {};
+      if (est.vista === "pasar") { est.n = t.value === "diciembre" ? 21 : 15; history.replaceState(null, "", "#" + est.n); }
+    }
     pintar(t.id);
   });
   document.addEventListener("submit", function (ev) {
@@ -753,22 +792,22 @@
     if (cual === "tipo" || cual === "clasificar") {
       f.err = f.tipo ? {} : { tipo: "Elegí una opción para seguir." };
       if (!f.tipo) { pintar(); return enfocarError(); }
-      if (cual === "tipo") return ir("datos", f.tipo === "mercaderia" ? 3 : 6);
+      if (cual === "tipo") return ir("datos", f.tipo === "mercaderia" ? pasoDatos() : 6);
       c.tipo = f.tipo;
       ir("detalle", 17);
       return nota("Listo: " + c.nombre + " figura en " + tipo(c.tipo).n + ". Sus movimientos no cambiaron.");
     }
     if (cual === "datos") {
       if (!validarDatos()) { pintar(); return enfocarError(); }
-      return ir("resumen", f.tipo === "mercaderia" && f.stock === "si" ? 4 : 5);
+      return ir("resumen", f.tipo === "mercaderia" && f.stock === "si" ? (variosMeses() ? 20 : 4) : 5);
     }
     if (cual === "pasar") {
       f.err = {}; validarInicial();
       if (Object.keys(f.err).length) { pintar(); return enfocarError(); }
       est.creadas = [];
-      crearPar(c.codigo, sinPrefijo(c.nombre), inicialDe(f), 30000000);
+      crearPar(c.codigo, sinPrefijo(c.nombre), inicialDe(f), COMPRAS_CAFE, f.desde);
       ir("detalle", 17);
-      return nota("Listo: " + c.nombre + " lleva stock desde noviembre 2026.");
+      return nota("Listo: " + c.nombre + " lleva stock desde " + f.desde + " 2026.");
     }
     if (cual === "stock") {
       if (revisarConteo()) return ir("costo", 9);
