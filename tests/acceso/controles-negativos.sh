@@ -175,4 +175,8 @@ probar_control no-inscripto-recordatorio '429 · Cambiar de empresa en Inicio' '
 probar_control conteo-stock-vacio-como-cero 'Conteo de stock · cargar, ver el costo, guardar y corregir a 1280 px' 'Un casillero vacío no cuenta como cero.'
 probar_control conteo-stock-frena-cierre 'Conteo de stock · cambia mientras contás' 'El stock sin contar avisa, pero no frena el cierre.'
 probar_control conteo-stock-sin-aviso-revisar 'Conteo de stock · cambia mientras contás' 'El cierre avisa qué stock hay que revisar.'
+probar_control terceros-degradacion-amplia '490 · Base sin actualizar' 'Un error de permisos no se tapa con el aviso de base sin actualizar.'
+probar_control terceros-netea-favor '490 · Listas' 'El saldo a favor no se resta de «Te deben».'
+probar_control terceros-reparto-como-debe '490 · Cuenta general sin repartir' 'Después de un reparto la lista dice «Repartido», no «Debe desde».'
+probar_control terceros-signo-proveedor '490 · Fichas' 'En proveedores la compra suma y el pago resta.'
 comprobar_arbol_limpio

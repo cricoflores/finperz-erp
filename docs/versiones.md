@@ -4,6 +4,19 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.33 — 28/12/2026
+
+Clientes y proveedores, para consultar (ficha #490, parte de #460). Cargar personas y registrar cobros o pagos viene después.
+
+### Inicio y menú
+- Clientes y Proveedores están en Inicio y en Finanzas, también si todavía no cargaste ventas de Fudo. Los podés ocultar desde «Personalizar menú».
+- Si la cuenta general tiene un saldo sin repartir por persona, te avisa y no lo suma al total.
+
+### Clientes y proveedores
+- Las listas muestran el total, quién debe, quién tiene saldo a favor y quién está al día, con buscador.
+- La ficha de cada persona muestra sus movimientos y cómo fue cambiando el saldo.
+- Los saldos a favor van aparte, sin restarse de lo que te deben o debés.
+
 ## 0.0.32 — 28/12/2026
 
 La pantalla para contar el stock de fin de mes (ficha #485, parte de #459).

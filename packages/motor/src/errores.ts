@@ -16,3 +16,14 @@ export class ErrorOperacion extends Error {
     super(mensaje);
   }
 }
+
+/** Solo falta una tabla (42P01) o una función (42883): la base todavía no tiene la migración. Nada más. */
+export function esErrorObjetoFaltanteDb(error: unknown): boolean {
+  let actual = error;
+  for (let nivel = 0; nivel <= 4 && typeof actual === 'object' && actual !== null; nivel += 1) {
+    const { code, cause } = actual as { code?: unknown; cause?: unknown };
+    if (code === '42P01' || code === '42883') return true;
+    actual = cause;
+  }
+  return false;
+}

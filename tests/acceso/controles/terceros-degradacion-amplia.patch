@@ -1,0 +1,12 @@
+diff --git a/packages/motor/src/errores.ts b/packages/motor/src/errores.ts
+--- a/packages/motor/src/errores.ts
++++ b/packages/motor/src/errores.ts
+@@ -22,7 +22,7 @@
+   let actual = error;
+   for (let nivel = 0; nivel <= 4 && typeof actual === 'object' && actual !== null; nivel += 1) {
+     const { code, cause } = actual as { code?: unknown; cause?: unknown };
+-    if (code === '42P01' || code === '42883') return true;
++    if (code === '42P01' || code === '42883' || code === '42501' || code === '53300') return true;
+     actual = cause;
+   }
+   return false;

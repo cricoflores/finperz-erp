@@ -9,6 +9,7 @@ import { Fragment } from 'react';
 import { leerPersona } from '../../auth/sesion';
 import { DisposicionLibro } from '../disposicion-libro';
 import { formatearTasa } from '../empezar/primer-dia/dinero';
+import { etiquetasTipo } from '../etiquetas-asiento';
 import { formatearCentavos, hoyArgentino } from '../formato-dinero';
 import { VistaDeSesion } from '../historial';
 import { listarLibrosVisibles } from '../libro-actual';
@@ -17,16 +18,6 @@ import { enArgentino } from '../tablero';
 import { filtrarMovimientos } from './acciones';
 import { CorregirDimension } from './dimensiones';
 import { FormularioMovimientoManual, FormularioReversa } from './formulario';
-
-const etiquetasTipo: Record<string, string> = {
-  manual: 'Manual',
-  automatico: 'Importado',
-  apertura: 'Apertura',
-  reversa: 'Reversa',
-  reclasificacion: 'Reclasificación',
-  complemento_apertura: 'Complemento de apertura',
-  ajuste_stock: 'Ajuste de stock',
-};
 
 const etiquetasCanal: Record<string, string> = {
   app: 'App',

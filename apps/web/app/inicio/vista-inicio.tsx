@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useState, useTransition, type ReactNode } from 'react';
 
 import { formatearCentavos, nombreMes } from '../formato-dinero';
+import { ResumenTerceros } from '../terceros/resumen-inicio';
 import {
   elegirMesInicio,
   guardarPersonalizacionInicio,
@@ -468,6 +469,8 @@ export function InicioModular({
 
       {error && <p className="aviso aviso--alerta" role="alert">{error}</p>}
       {mensaje && <p className="ayuda" role="status">{mensaje}</p>}
+
+      <ResumenTerceros terceros={inicio.terceros} />
 
       {bloquesVista.length === 0 ? (
         <section className="tarjeta inicio-vacio" aria-label="Tablero vacío">
