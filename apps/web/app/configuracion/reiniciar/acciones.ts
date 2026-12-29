@@ -31,7 +31,7 @@ const RUTAS = [
 ];
 const APAGADO: FalloReinicio = { error: 'Reiniciar la empresa no está habilitado.', estado: 403 };
 const SIN_PERMISO: FalloReinicio = { error: 'Solo la persona dueña puede reiniciar la empresa. No se reinició nada.', estado: 403 };
-const INVALIDO: FalloReinicio = { error: 'Faltan datos del pedido. Recargá la página y probá de nuevo.' };
+const INVALIDO: FalloReinicio = { error: 'Faltan datos del pedido. No se reinició nada. Recargá la página y probá de nuevo.' };
 // Pasa si Auth no responde o si otro envío del mismo pedido cerró la sesión pasajera: ese otro sí pudo terminar.
 const SIN_VERIFICAR: FalloReinicio = {
   error: 'No pudimos verificar tu identidad. Probá de nuevo: repetir el pedido no reinicia dos veces.',
@@ -56,10 +56,10 @@ export async function iniciarGoogleReinicioAccion(entrada: unknown): Promise<Fal
   const pedido = pedidoGoogle.safeParse(entrada);
   if (!pedido.success) return INVALIDO;
   const { sujeto_id: sujeto, modo } = pedido.data;
-  const { persona, usuario, correo } = await sesionOEntrar();
+  const { persona, usuario } = await sesionOEntrar();
   if (!(await listarLibrosVisibles(persona)).some((libro) => libro.sujetoId === sujeto && libro.esDueno)) return SIN_PERMISO;
   if (usaContrasena(usuario)) return { error: 'Tu cuenta tiene contraseña: confirmá con tu contraseña.', campo: 'contrasena' };
-  const destino = await iniciarGoogleReinicio({ usuario: persona.id, sujeto, modo }, correo);
+  const destino = await iniciarGoogleReinicio({ usuario: persona.id, sujeto, modo });
   if (!destino) return { error: 'No pudimos abrir Google. No se reinició nada.', campo: 'google' };
   redirect(destino);
 }

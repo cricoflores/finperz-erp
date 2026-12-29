@@ -16,16 +16,18 @@ Tienen que estar prendidos los dos. Si uno falta o está apagado, no se puede re
 | Interruptor | Dónde vive | Quién lo cambia |
 | --- | --- | --- |
 | `permitir_reinicio_empresa` | En la base | El operador |
-| `FINPERZ_PERMITIR_REINICIO` | Variable del servidor de la app. Solo `true` lo prende | Quien administra Vercel |
+| `FINPERZ_PERMITIR_REINICIO` | Variable del servidor de la app. Solo `true`, sin espacios, lo prende | Quien administra Vercel |
 
 ### Prenderlo en pruebas
 
 **Solo en el ambiente de pruebas, nunca en el piloto.**
 
 1. **Base:** en Supabase, parado en el proyecto de **pruebas**, abrir el SQL Editor y correr el `update` de «prender» de más abajo.
-2. **App:** en el proyecto de Vercel de **pruebas**, cargar `FINPERZ_PERMITIR_REINICIO` = `true` y volver a desplegar.
+2. **App:** en el proyecto de Vercel de **pruebas**, *Settings → Environment Variables*, cargar `FINPERZ_PERMITIR_REINICIO` = `true`, sin espacios, y volver a desplegar.
 3. **Solo si ahí también está prendido el ingreso con Google** (`FINPERZ_INGRESO_GOOGLE=true`):
-   - en Vercel, cargar `FINPERZ_REINICIO_SECRETO`, una clave al azar de 32 caracteres o más, y revisar `FINPERZ_APP_URL`;
+   - en el mismo lugar de Vercel, cargar `FINPERZ_REINICIO_SECRETO`, una clave al azar de 32 caracteres o más. Sale de un generador de contraseñas o de `openssl rand -hex 32`. No se reutiliza otra ni se manda por chat;
+   - revisar que `FINPERZ_APP_URL` sea la dirección de la app y empiece con `https://`. Solo en la computadora local puede ser `http://`;
+   - volver a desplegar después de cargarlas;
    - en Supabase → *Authentication → URL Configuration → Redirect URLs*, agregar `<FINPERZ_APP_URL>/acceso/google/reinicio`.
 
 Si falta algo del paso 3, quien entra solo con Google no puede confirmar. Quien tiene contraseña no lo necesita.
@@ -54,11 +56,15 @@ Además, la app vuelve a comprobar quién es, sin cambiar la sesión abierta:
 | Cuenta | Qué se le pide |
 | --- | --- |
 | Con contraseña, tenga o no Google | La contraseña y un código nuevo del autenticador |
-| Solo con Google | Volver a entrar con la misma cuenta de Google y un código nuevo del autenticador |
+| Solo con Google | Elegir su cuenta de Google y escribir un código nuevo del autenticador |
+
+Google muestra las cuentas para elegir, pero puede no volver a pedir la clave. Tiene que ser la misma cuenta de la sesión abierta.
 
 La confirmación de Google dura 5 minutos y sirve solo para esa persona, esa empresa y ese modo. Se guarda en una cookie firmada que el navegador no deja leer a la página, y se borra con la respuesta definitiva.
 
 Si se corta la conexión, repetir el mismo pedido devuelve el mismo resultado: no reinicia dos veces.
+
+Con Google, eso vale mientras dure la confirmación. Pasados los 5 minutos ya no se puede recuperar la respuesta: hay que mirar en el Inicio si la empresa salió. Si salió, el reinicio se hizo. Si sigue ahí, se puede empezar de nuevo.
 
 ## Qué hace
 
