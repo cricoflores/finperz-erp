@@ -79,18 +79,20 @@ export const textosMovimiento = {
   },
 } as const;
 
-/** El aviso de éxito sale del asiento guardado, no de lo que diga el enlace. */
-export function avisoRegistrado({ rol, nombre, cuenta_id: cuenta, saldo_centavos: saldo, sentido, movimientos }: FichaTercero, asiento: DetalleAsientoLeido): string | null {
+/** El aviso de éxito sale del asiento guardado y de la operación ya comprobada, no de lo que diga el enlace. */
+export function avisoRegistrado(
+  { nombre, cuenta_id: cuenta, saldo_centavos: saldo, sentido, movimientos }: FichaTercero, tipo: TipoMovimiento, asiento: DetalleAsientoLeido,
+): string | null {
   const movimiento = movimientos.find((m) => m.asiento_id === asiento.id);
   const otra = asiento.renglones.find((r) => r.cuenta_id !== cuenta)?.cuenta;
   if (!movimiento || !otra || asiento.revertido_por) return null;
   const importe = absoluto(movimiento.importe_centavos);
-  if (rol === 'cliente') {
+  if (tipo === 'cobro') {
     const queda = sentido === 'debe' ? `La deuda de ${nombre} baja a ${absoluto(saldo)}.` : sentido === 'al_dia' ? `La cuenta de ${nombre} queda al día.`
       : `La cuenta de ${nombre} queda con saldo a favor del cliente por ${absoluto(saldo)}. La próxima venta a cuenta lo descuenta sola, sin asiento aparte.`;
     return `Cobro registrado: ${importe} en ${otra}. ${queda} No se crea una venta nueva.`;
   }
-  const compra = movimiento.importe_centavos.startsWith('-');
+  const compra = tipo === 'compra_sin_pagar';
   const queda = sentido === 'saldo_a_favor' ? `Queda un saldo a favor nuestro de ${absoluto(saldo)} con ${nombre}.`
     : sentido === 'al_dia' ? `La cuenta de ${nombre} queda al día.` : `La deuda con ${nombre} ${compra ? 'queda en' : 'baja a'} ${absoluto(saldo)}.`;
   return compra ? `Compra o servicio sin pagar registrado: ${importe} en ${otra}. ${queda}` : `Pago registrado: ${importe} desde ${otra}. ${queda} No se crea un gasto nuevo.`;

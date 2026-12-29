@@ -41,8 +41,10 @@ async function conTostadero(page: Page, negocio: Negocio, dia = '2026-11-24') {
 
 const resultado = async (page: Page, libro: string) => {
   await page.goto(`/resultado?libro=${libro}&mes=2026-11`);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  return plano(page.locator('main'));
+  // Mientras carga hay otro main con «Cargando…»: se espera y se lee el que trae el Resultado.
+  const titulo = page.getByRole('heading', { level: 1, name: /^Resultado de/ });
+  await expect(titulo).toBeVisible();
+  return plano(page.locator('main').filter({ has: titulo }));
 };
 
 test('492 · Cobro parcial: baja la deuda, no cambia el Resultado y un doble clic no duplica', async ({ page }, info) => {
@@ -76,6 +78,7 @@ test('492 · Cobro parcial: baja la deuda, no cambia el Resultado y un doble cli
     await expect(page.locator('#mov-importe-error'), malo).toHaveText('Poné un importe mayor que cero.');
     await expect(importe(page)).toBeFocused();
   }
+  await expect(importe(page)).toHaveAccessibleDescription('Poné un importe mayor que cero. Podés poner un importe menor que la deuda: es un cobro parcial.');
   await expect(page.locator('#mov-cuenta-error')).toHaveText('Elegí dónde entró el cobro.');
   await revisarPantalla(page, '.terceros', 'estado-6-cobro-con-errores', info);
   expect(await cuantos(libro)).toBe(asientos);
@@ -235,6 +238,7 @@ test('492 · Compra sin pagar y pagos: cuenta habitual, stock, exceso y saldo a 
   await comprar.click();
   await expect(page.getByRole('heading', { name: 'Compra o servicio sin pagar', level: 1 })).toBeVisible();
   await expect(cuenta, 'La cuenta habitual viene sugerida.').toHaveValue(servicio.id);
+  await expect(cuenta).toHaveAccessibleDescription('Las compras pagadas en el momento no se cargan desde acá.');
   await expect(page.getByText('Las compras pagadas en el momento no se cargan desde acá.')).toBeVisible();
   await expect(notaStock).toHaveCount(0);
   await cuenta.selectOption({ label: await cuenta.locator('option', { hasText: 'Café en grano' }).innerText() });
@@ -354,6 +358,44 @@ test('492 · Rechazos del motor: mes cerrado, fecha anterior al arranque, ficha 
   await revisarPantalla(page, '.terceros-vacio', 'cobro-desactivado', info);
   await page.getByRole('link', { name: 'Volver a la ficha de Academia Ejemplo' }).click();
   await expect(page).toHaveURL(`/clientes/${id}?libro=${libro}`);
+});
+
+test('492 · Aviso de registrado: solo sale si el asiento es de la operación que anuncia', async ({ page }) => {
+  test.setTimeout(120_000);
+  const negocio = await prepararNegocio(page);
+  const { libro, c, asiento, mover } = negocio;
+  const cliente = await negocio.alta('cliente', 'Coworking Ejemplo');
+  const proveedor = await negocio.alta('proveedor', 'Tostadero Ejemplo');
+  const otro = await negocio.alta('proveedor', 'Imprenta Ejemplo');
+  const abrir = async (ruta: string, id: string, registrado: string) => {
+    await page.goto(`/${ruta}/${id}?libro=${libro}&registrado=${registrado}`);
+    await expect(saldo(page)).toBeVisible();
+  };
+  // Asientos cargados a mano sobre las mismas cuentas: mueven el saldo, pero no son un cobro, un pago ni una compra de la ficha.
+  const venta = await asiento('2026-11-12', 'Venta a cuenta inventada', cliente.cuenta_id, c['4.1.01'], '100400,00') as { id: string };
+  const compra = await asiento('2026-11-12', 'Compra a mano inventada', c['5.1.01'], proveedor.cuenta_id, '93600,00') as { id: string };
+  const pago = await asiento('2026-11-13', 'Pago a mano inventado', proveedor.cuenta_id, c['1.1.01.01'], '100,00') as { id: string };
+  for (const [ruta, id, registrado, caso] of [
+    ['clientes', cliente.id, venta.id, 'Una venta a cuenta no se anuncia como cobro.'],
+    ['proveedores', proveedor.id, compra.id, 'Un asiento a mano no se anuncia como compra.'],
+    ['proveedores', proveedor.id, pago.id, 'Un asiento a mano no se anuncia como pago.'],
+    ['clientes', cliente.id, 'cualquier-cosa', 'Una dirección rota no anuncia nada.'],
+  ]) {
+    await abrir(ruta, id, registrado);
+    await expect(aviso(page), caso).toHaveCount(0);
+  }
+
+  for (const [ruta, id, tipo, texto] of [
+    ['clientes', cliente.id, 'cobro', 'Cobro registrado: $ 1.000,00'],
+    ['proveedores', proveedor.id, 'pago', 'Pago registrado: $ 1.000,00'],
+    ['proveedores', proveedor.id, 'compra_sin_pagar', 'Compra o servicio sin pagar registrado: $ 1.000,00'],
+  ] as const) {
+    const { id: registrado } = await mover(id, tipo, '2026-11-20', '100000') as { id: string };
+    await abrir(ruta, id, registrado);
+    await expect(aviso(page), tipo).toContainText(texto);
+    await abrir('proveedores', otro.id, registrado);
+    await expect(aviso(page), 'En otra ficha no se anuncia.').toHaveCount(0);
+  }
 });
 
 test('492 · Profesional de solo lectura: sin botones, sin formulario y sin escritura', async ({ page, browser }, info) => {

@@ -17,16 +17,18 @@ export function proyectarCuenta({ rol, saldo_centavos: saldo }: CuentaDeTercero,
 
 /**
  * Pone el cobro o pago al final de los movimientos de su fecha y recorre el saldo desde ahí.
- * Devuelve la primera fecha en que la cuenta queda a favor, si todavía hay movimientos después: si no, ya lo dice el excedente.
+ * Mira el cierre de cada día, no cada movimiento. Devuelve la primera fecha en que la cuenta queda a favor, si todavía hay movimientos después: si no, ya lo dice el excedente.
  */
 export function aFavorPorFecha({ rol, movimientos }: CuentaDeTercero, fecha: string, importe: bigint): { fecha: string; monto: bigint } | null {
   if (importe <= 0n || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;
   const corte = movimientos.filter((m) => m.fecha <= fecha).length;
   const ultima = movimientos.at(-1)?.fecha ?? '';
   let deuda = movimientos.slice(0, corte).reduce((suma, m) => suma + comoDeuda(rol, m.importe_centavos), -importe);
-  for (const punto of [{ fecha, importe_centavos: '0' }, ...movimientos.slice(corte)]) {
+  const puntos = [{ fecha, importe_centavos: '0' }, ...movimientos.slice(corte)];
+  for (const [i, punto] of puntos.entries()) {
     deuda += comoDeuda(rol, punto.importe_centavos);
-    if (deuda < 0n) return punto.fecha < ultima ? { fecha: punto.fecha, monto: -deuda } : null;
+    const cierraElDia = puntos[i + 1]?.fecha !== punto.fecha;
+    if (cierraElDia && deuda < 0n) return punto.fecha < ultima ? { fecha: punto.fecha, monto: -deuda } : null;
   }
   return null;
 }

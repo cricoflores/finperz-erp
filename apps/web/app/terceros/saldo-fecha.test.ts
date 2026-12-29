@@ -27,6 +27,15 @@ describe('aFavorPorFecha', () => {
     expect(aFavorPorFecha(coworking, '2026-12-05', 10040000n)).toBeNull();
   });
 
+  test('mira el cierre del día: un cobro cargado antes que la venta de ese mismo día no avisa', () => {
+    // 20/11: el cobro deja 10.000 a favor a mitad del día y la venta lo cierra en 40.000 de deuda.
+    const mismoDia = cuenta('cliente', ['2026-11-12', 5000000n], ['2026-11-20', -3000000n], ['2026-11-20', 5000000n], ['2026-11-26', 1000000n]);
+    expect(aFavorPorFecha(mismoDia, '2026-11-12', 3000000n)).toBeNull();
+    expect(aFavorPorFecha(mismoDia, '2026-11-12', 7500000n), 'el 12 ya cierra a favor').toEqual({ fecha: '2026-11-12', monto: 2500000n });
+    const cierraAFavor = cuenta('cliente', ['2026-11-12', 5000000n], ['2026-11-20', -3000000n], ['2026-11-20', 500000n], ['2026-11-26', 1000000n]);
+    expect(aFavorPorFecha(cierraAFavor, '2026-11-12', 3000000n), 'el monto es el del cierre').toEqual({ fecha: '2026-11-20', monto: 500000n });
+  });
+
   test('si se pasa de la deuda, solo agrega algo cuando la cuenta ya queda a favor antes del último movimiento', () => {
     expect(aFavorPorFecha(coworking, '2026-11-30', 12000000n), 'ya lo dice el excedente').toBeNull();
     expect(aFavorPorFecha(coworking, '2026-11-26', 12000000n)).toBeNull();

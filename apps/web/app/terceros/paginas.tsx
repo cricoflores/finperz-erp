@@ -1,6 +1,6 @@
 import {
-  consultarAsiento, consultarPermiso, consultarTercero, ErrorOperacion, esErrorObjetoFaltanteDb, listarOpcionesMovimientoTercero, listarTerceros,
-  type ActorOperacion,
+  consultarAsiento, consultarPermiso, consultarTercero, consultarTipoMovimientoTercero, ErrorOperacion, esErrorObjetoFaltanteDb,
+  listarOpcionesMovimientoTercero, listarTerceros, type ActorOperacion,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -94,8 +94,10 @@ export function PaginaFicha({ rol, params, searchParams }: { rol: Rol } & Pagina
     const { ficha, puedeAsentar, falta } = await leerFicha(rol, persona, libro, (await params).id);
     if (!ficha) return falta;
     const { registrado } = await searchParams;
-    const asiento = registrado ? await siSePuede(consultarAsiento(persona, registrado), 'no_encontrado', 'entrada') : null;
-    return <FichaDeTercero ficha={ficha} esDueno={libro.esDueno} puedeAsentar={puedeAsentar} registrado={asiento && avisoRegistrado(ficha, asiento)} />;
+    // El enlace solo dice qué asiento mirar. Si no se comprueba que es un movimiento de esta ficha, no se anuncia nada.
+    const tipo = registrado ? await siSePuede(consultarTipoMovimientoTercero(persona, libro.libroId, ficha.id, registrado), 'entrada') : null;
+    const asiento = registrado && tipo ? await siSePuede(consultarAsiento(persona, registrado), 'no_encontrado') : null;
+    return <FichaDeTercero ficha={ficha} esDueno={libro.esDueno} puedeAsentar={puedeAsentar} registrado={tipo && asiento && avisoRegistrado(ficha, tipo, asiento)} />;
   });
 }
 

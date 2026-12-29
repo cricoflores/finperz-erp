@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { GET as listarCuentasApi, POST as cargarPlanApi } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { conPostgres } from '../../packages/db/test/postgres';
-import { ejecutarComando, listarOpcionesMovimientoTercero, UsuarioAutenticado } from '../../packages/motor/src';
+import { consultarTipoMovimientoTercero, ejecutarComando, listarOpcionesMovimientoTercero, UsuarioAutenticado } from '../../packages/motor/src';
 import { conEstado, contexto, entrar, liberarMotor, prepararMotor, solicitud, type Sesion } from './entorno';
 
 let dueno: Sesion; let actor: UsuarioAutenticado; let ajeno: UsuarioAutenticado;
@@ -19,14 +19,18 @@ afterAll(liberarMotor);
 const op = <T = { id: string }>(comando: Parameters<typeof ejecutarComando>[1], datos: object) =>
   ejecutarComando(actor, comando, randomUUID(), datos) as Promise<T>;
 
-test('492 · las opciones son las que acepta la base: ni a acreditar, ni dólares, ni desactivadas, ni stock, ni de otro negocio', async () => {
+async function negocioInventado() {
   const { id: sujeto } = await op('crear_sujeto', {
     nombre: 'Café Ejemplo', tipo: 'persona_humana', cuit: '20123456786', condicion: 'monotributo', categoria: 'D', desde: '2026-01-01',
   });
   const [{ id: libro }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.libros where sujeto_id = ${sujeto} and nombre = 'Negocio'`);
   await conEstado(cargarPlanApi(solicitud(dueno.token, `/libros/${libro}/cuentas`, 'POST'), contexto(libro)), 201);
   const plan = await conEstado(listarCuentasApi(solicitud(dueno.token, `/libros/${libro}/cuentas`), contexto(libro)), 200) as { id: string; codigo: string; nombre: string }[];
-  const c = Object.fromEntries(plan.map((x) => [x.codigo, x.id]));
+  return { sujeto, libro, plan, c: Object.fromEntries(plan.map((x) => [x.codigo, x.id])) };
+}
+
+test('492 · las opciones son las que acepta la base: ni a acreditar, ni dólares, ni desactivadas, ni stock, ni de otro negocio', async () => {
+  const { libro, plan, c } = await negocioInventado();
   const locales = plan.find((x) => x.nombre === 'Cajas de locales')!;
 
   const cuenta = (tipo_cuenta: string, nombre: string, extra: object = {}) =>
@@ -66,4 +70,51 @@ test('492 · las opciones son las que acepta la base: ni a acreditar, ni dólare
   expect(egresos.some((e) => e.cuenta_stock_id === null)).toBe(true);
 
   await expect(listarOpcionesMovimientoTercero(ajeno, libro)).rejects.toMatchObject({ codigo: 'no_encontrado' });
+});
+
+test('492 · un asiento se reconoce como cobro, pago o compra solo si se cargó con esa operación en esa ficha', async () => {
+  const { sujeto, libro, c } = await negocioInventado();
+  const alta = (rol: string, nombre: string) => op<{ id: string; cuenta_id: string }>('crear_tercero', { libro_id: libro, rol, nombre });
+  const cliente = await alta('cliente', 'Coworking Inventado');
+  const proveedor = await alta('proveedor', 'Tostadero Inventado');
+  const otro = await alta('proveedor', 'Imprenta Inventada');
+  const aMano = (debe: string, haber: string) => op('registrar_asiento', {
+    libro_id: libro, fecha: '2026-11-12', tipo: 'manual', motivo: 'Asiento a mano inventado',
+    renglones: [{ cuenta_id: debe, debe: '10000' }, { cuenta_id: haber, haber: '10000' }],
+  });
+  const tipoDe = (tercero: string, asiento: string, quien = actor, enLibro = libro) => consultarTipoMovimientoTercero(quien, enLibro, tercero, asiento);
+
+  const venta = await aMano(cliente.cuenta_id, c['4.1.01']);
+  expect(await tipoDe(cliente.id, venta.id), 'una venta a cuenta no es un cobro').toBeNull();
+  for (const [debe, haber] of [[c['5.1.01'], proveedor.cuenta_id], [proveedor.cuenta_id, c['1.1.01.01']]]) {
+    expect(await tipoDe(proveedor.id, (await aMano(debe, haber)).id)).toBeNull();
+  }
+
+  const mover = (tercero: string, tipo: string) => op('registrar_movimiento_tercero', {
+    libro_id: libro, tercero_id: tercero, tipo_movimiento: tipo, fecha: '2026-11-20', importe_centavos: '1000', confirmar_exceso: true,
+    cuenta_id: tipo === 'compra_sin_pagar' ? c['5.1.01'] : c['1.1.01.01'],
+  });
+  const cobro = await mover(cliente.id, 'cobro');
+  expect(await tipoDe(cliente.id, cobro.id)).toBe('cobro');
+  for (const tipo of ['pago', 'compra_sin_pagar']) {
+    const { id } = await mover(proveedor.id, tipo);
+    expect(await tipoDe(proveedor.id, id)).toBe(tipo);
+    expect(await tipoDe(otro.id, id), 'es de otra ficha').toBeNull();
+  }
+
+  expect(await tipoDe(cliente.id, cobro.id, actor, (await negocioInventado()).libro), 'es de otro negocio').toBeNull();
+  expect(await tipoDe(cliente.id, cobro.id, ajeno)).toBeNull();
+  await expect(tipoDe(cliente.id, 'cualquier-cosa')).rejects.toMatchObject({ codigo: 'entrada' });
+
+  // La auditoría la lee solo la persona dueña: para un profesional, aunque pueda asentar, queda sin confirmar.
+  const sesion = await entrar(`t492-profesional-${randomUUID()}@example.com`, true);
+  const profesional = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
+  await ejecutarComando(profesional, 'responder_vos', randomUUID(), { nombre: 'Beto Ejemplo', profesionales: [] });
+  await conPostgres((bd) => bd`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
+    values (${sujeto}, ${sesion.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`);
+  const suyo = await ejecutarComando(profesional, 'registrar_movimiento_tercero', randomUUID(), {
+    libro_id: libro, tercero_id: cliente.id, tipo_movimiento: 'cobro', fecha: '2026-11-21', importe_centavos: '1000', confirmar_exceso: true, cuenta_id: c['1.1.01.01'],
+  }) as unknown as { id: string };
+  expect(await tipoDe(cliente.id, suyo.id)).toBe('cobro');
+  expect(await tipoDe(cliente.id, suyo.id, profesional)).toBeNull();
 });

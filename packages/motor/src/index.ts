@@ -1523,6 +1523,26 @@ export async function listarOpcionesMovimientoTercero(usuario: ActorOperacion, l
   });
 }
 
+export type TipoMovimientoTercero = 'cobro' | 'pago' | 'compra_sin_pagar';
+
+/** Con qué operación de esta ficha se cargó el asiento, según la auditoría. Null si no fue con una o si esta persona no puede leerla. */
+export async function consultarTipoMovimientoTercero(
+  usuario: ActorOperacion, libro: string, tercero: string, asiento: string,
+): Promise<TipoMovimientoTercero | null> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const terceroId = validar(identificador, tercero, 'tercero_id');
+  const asientoId = validar(identificador, asiento, 'asiento_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<{ tipo: TipoMovimientoTercero }>`
+      select a.detalle->>'tipo_movimiento' as tipo from public.auditoria a
+      join public.libros l on l.sujeto_id = a.sujeto_id
+      where l.id = ${libroId}::uuid and a.accion = 'registrar_movimiento_tercero'
+        and a.detalle->>'libro_id' = ${libroId}::uuid::text and a.detalle->>'tercero_id' = ${terceroId}::uuid::text
+        and a.detalle->>'asiento_id' = ${asientoId}::uuid::text limit 1`.execute(tx);
+    return fila?.tipo ?? null;
+  });
+}
+
 export function consultarCotizaciones(usuario: ActorOperacion, id: string, fecha: string | null, tipo: string | null) {
   const pedido = validar(pedidoCotizacion, { sujeto_id: id, fecha: fecha ?? hoyEnArgentina(), tipo: tipo ?? undefined });
   return comoUsuario(usuario, async (tx) => {

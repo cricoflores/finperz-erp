@@ -36,10 +36,15 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
   const porFecha = compra ? null : aFavorPorFecha(cuenta, f.fecha, importe);
   const avisoFecha = porFecha && `Con esta fecha, la cuenta de ${nombre} queda con ${absoluto(porFecha.monto)} a favor ${textos[rol].favorDe} al ${fechaCorta(porFecha.fecha)}. Si fue un adelanto, podés registrarlo igual. Si te equivocaste de fecha, corregila antes de guardar.`;
   const elegida = opciones.cuentas_egreso.find((c) => c.id === f.cuenta);
+  const parcial = !excede && t.parcial;
   const errores = {
     importe: importe <= 0n && 'Poné un importe mayor que cero.', cuenta: !f.cuenta && t.sinCuenta, fecha: !f.fecha && 'Elegí la fecha.',
   };
-  const mal = (campo: keyof typeof errores) => (intento && errores[campo] ? { 'aria-invalid': true, 'aria-describedby': `mov-${campo}-error` } as const : {});
+  // El campo se describe con su error, si lo hay, y con su ayuda, si está a la vista.
+  const mal = (campo: keyof typeof errores, ayuda?: string | false) => {
+    const conError = Boolean(intento && errores[campo]);
+    return { 'aria-invalid': conError || undefined, 'aria-describedby': [conError && `mov-${campo}-error`, ayuda].filter(Boolean).join(' ') || undefined };
+  };
   const error = (campo: keyof typeof errores) => intento && errores[campo] && <p className="error" id={`mov-${campo}-error`} role="alert">{errores[campo]}</p>;
 
   // Otro dato es otro pedido: la clave se repite solo si se reintenta lo mismo. Otro importe pide confirmar de nuevo.
@@ -88,23 +93,23 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
           <div className="campo">
             <label htmlFor="mov-importe">{t.importe}</label>
             <div className="terceros-importe"><span aria-hidden="true">$</span>
-              <input id="mov-importe" name="importe" type="text" inputMode="decimal" autoComplete="off" value={f.importe} aria-required="true" {...mal('importe')}
+              <input id="mov-importe" name="importe" type="text" inputMode="decimal" autoComplete="off" value={f.importe} aria-required="true" {...mal('importe', parcial && 'mov-importe-ayuda')}
                 onChange={(e) => cambiar({ importe: e.target.value })} />
             </div>
-            {t.parcial && !excede && <p className="ayuda">{t.parcial}</p>}
+            {parcial && <p className="ayuda" id="mov-importe-ayuda">{parcial}</p>}
             {error('importe')}
           </div>
           {compra ? (
             <div className="campo">
               <label htmlFor="mov-cuenta">{t.cuenta}</label>
-              <select id="mov-cuenta" name="cuenta" value={f.cuenta} aria-required="true" {...mal('cuenta')} onChange={(e) => cambiar({ cuenta: e.target.value })}>
+              <select id="mov-cuenta" name="cuenta" value={f.cuenta} aria-required="true" {...mal('cuenta', 'mov-cuenta-ayuda')} onChange={(e) => cambiar({ cuenta: e.target.value })}>
                 <option value="">Elegí la cuenta</option>
                 {opciones.cuentas_egreso.map((c) => <option key={c.id} value={c.id}>{c.nombre} ({c.codigo})</option>)}
               </select>
               {elegida && <p className="ayuda terceros-elegida">Elegiste: {elegida.nombre} ({elegida.codigo})</p>}
               {elegida?.cuenta_stock_id && <p className="ayuda">Esta compra entra en el conteo de stock de fin de mes igual que una compra pagada.</p>}
               {error('cuenta')}
-              <p className="ayuda">Las compras pagadas en el momento no se cargan desde acá.</p>
+              <p className="ayuda" id="mov-cuenta-ayuda">Las compras pagadas en el momento no se cargan desde acá.</p>
             </div>
           ) : (
             <fieldset className="campo" {...mal('cuenta')}>
