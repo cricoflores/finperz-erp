@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.40';
+export const VERSION_ACTUAL = '0.0.41';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,13 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '29/12/2026',
+    cambios: [
+      'Cuando una cuenta empieza a llevar stock, elegís desde qué mes se cuenta, entre los que siguen sin cerrar. Ves cuánto podés pasar de Mercaderías e insumos.',
+    ],
+  },
+  {
+    version: '0.0.40',
     fecha: '29/12/2026',
     cambios: [
       'En Inicio, antes del primer movimiento, ya podés importar desde Fudo o cargar desde una planilla; los pendientes se ven con un círculo en lugar de tilde.',
@@ -30,14 +37,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '29/12/2026',
     cambios: [
       'Solo en el ambiente de pruebas: la persona dueña puede reiniciar la empresa desde Configuración, con todo o solo los movimientos. Antes de confirmar ves qué sale y qué cambia en «Mis finanzas».',
-    ],
-  },
-  {
-    version: '0.0.37',
-    fecha: '29/12/2026',
-    cambios: [
-      'Ya podés registrar lo que te paga un cliente, lo que le pagás a un proveedor y las compras o servicios que quedan sin pagar. Entrás en su cuenta y elegís el botón.',
-      'Antes de guardar ves cómo queda la cuenta. Si el importe es más que la deuda, te pide confirmarlo y queda como saldo a favor.',
     ],
   },
 ];

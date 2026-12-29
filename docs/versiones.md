@@ -4,6 +4,15 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.41 — 29/12/2026
+
+Elegir desde qué mes se cuenta el stock de una cuenta (ficha #508).
+
+### Plan de cuentas
+- Al crear una cuenta con stock, o cuando una cuenta empieza a llevarlo, elegís el mes entre los que siguen sin cerrar. Viene marcado el más viejo.
+- Ves cuánto podés pasar de Mercaderías e insumos desde ese mes. Si hay compras anteriores que quedan enteras como costo, te avisa.
+- Para pasar stock desde un mes, el anterior no puede tener stock sin contar. Si falta, te dice cuál contar.
+
 ## 0.0.40 — 29/12/2026
 
 Ajustes de textos y restos de maqueta en Inicio, Bandeja, mapa y menú (ficha #506).

@@ -1,6 +1,6 @@
 'use client';
 
-import type { CuentaPlanCuentas } from '@finperz/motor';
+import type { CuentaPlanCuentas, InicioStock } from '@finperz/motor';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -222,12 +222,13 @@ function DialogoCuenta({ libroId, dialogo, cuenta, padre, nombresRenglon, moneda
   );
 }
 
-export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura, mes, monedaBase = 'ARS', estadoEfectivo = null }: {
+export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura, mes, inicioStock = null, monedaBase = 'ARS', estadoEfectivo = null }: {
   libroId: string;
   cuentas: CuentaVistaPlan[];
   nombresRenglon: Record<string, string>;
   soloLectura: boolean;
   mes: string;
+  inicioStock?: InicioStock | null;
   monedaBase?: string;
   estadoEfectivo?: { cuentaId: string; motivos: string[] } | null;
 }) {
@@ -478,7 +479,7 @@ export function VistaPlanCuentas({ libroId, cuentas, nombresRenglon, soloLectura
   };
 
   if (compra && mercaderias && !soloLectura) {
-    return <CuentasCompras libroId={libroId} modo={compra} general={mercaderias} rubroCostos={rubroCostos} mes={mes} onCerrar={() => setCompra(null)} onListo={listaCompra}
+    return <CuentasCompras libroId={libroId} modo={compra} general={mercaderias} rubroCostos={rubroCostos} mes={mes} inicio={inicioStock} onCerrar={() => setCompra(null)} onListo={listaCompra}
       yaEstan={yaEstan.flatMap(([para, c]) => (c ? [{ para, cuenta: c }] : []))} />;
   }
   const cuenta = detalleId ? porId.get(detalleId) : null;

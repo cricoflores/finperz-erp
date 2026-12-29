@@ -198,4 +198,8 @@ probar_control reinicio-fudo-deja-seguir '497 · Sin los archivos de Fudo' 'Sin 
 probar_control reinicio-clave-nueva-en-reintento '497 · Solo los movimientos' 'Después de un corte se repite el mismo pedido.'
 probar_control reinicio-omite-por-completar '497 · Elegir y ver qué sale' 'Antes de confirmar se ve qué hay que completar después.'
 probar_control reinicio-direccion-saltea-pasos '497 · La dirección no saltea pasos' 'La dirección sola no saltea los pasos.'
+probar_control stock-mes-sin-enviar '508 · Empezar a llevar stock' 'Se guarda el mes elegido.'
+probar_control stock-mes-saldo-de-hoy '508 · Cervezas desde el mes' 'El disponible es el del mes elegido, no el de hoy.'
+probar_control stock-mes-sin-aviso-compras '508 · Empezar a llevar stock' 'Avisa qué compras anteriores quedan como costo.'
+probar_control stock-mes-sin-freno '508 · Empezar a llevar stock' 'Sin contar el mes anterior no se pasa stock.'
 comprobar_arbol_limpio

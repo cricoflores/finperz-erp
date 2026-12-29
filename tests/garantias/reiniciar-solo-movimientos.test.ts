@@ -80,7 +80,7 @@ async function mundo() {
     const stock = await cuenta('1.1.06.50', 'Stock - Café');
     await tx`update public.cuentas set tipo_gasto = 'mercaderia' where id = ${compra}`;
     await tx`insert into public.pares_stock (libro_id, cuenta_compras_id, cuenta_stock_id) values (${libro}, ${compra}, ${stock})`;
-    await tx`update public.pares_stock set creado_en = '2026-02-03 10:00Z' where libro_id = ${libro}`;
+    await tx`update public.pares_stock set creado_en = '2026-02-03 10:00Z', mes_inicio = '2026-02-01' where libro_id = ${libro}`;
     // Como la crea una persona: su renglón del resultado es el del tipo de gasto y no el del rubro donde cuelga.
     await hacer('crear_cuenta_compra', { libro_id: libro, nombre: 'Publicidad en redes', tipo_gasto: 'comercial' });
     await cuenta('5.1.51', 'Hielo inventado');
@@ -186,6 +186,7 @@ const filasDe = async (tx: Bd, tabla: string, sujeto: string, libro: string) => 
 };
 // Lo único que no se copia igual: los ids propios que no usa nadie y las fechas del alta.
 const PROPIAS: Record<string, string[]> = {
+  pares_stock: ['mes_inicio'], // Cuenta desde el primer mes del libro nuevo (#508).
   sujetos: ['archivado_en', 'reemplazado_por'], libros: ['fecha_arranque', 'revision_periodos'], terceros: ['id'], mapeo_cajas_fudo: ['id', 'actualizado_en'],
   medios_pago: ['id', 'creado_en', 'actualizado_en'], billeteras_mp: ['id'], reglas: ['id'], cuentas_uso_mixto: ['id'], estructuras_negocio: ['actualizado_en'],
 };
@@ -303,7 +304,13 @@ test('nace otra empresa con la misma configuración y sin movimientos; la vieja 
   // Controles negativos: cada omisión se nota.
   const copia = async (tx: Bd) => mismaConfiguracion(tx, await reiniciar(tx));
   await falsoSin(copia, (tx) => cambiar(tx, COMANDO, 'v_libro.mp_destino, v_libro.sin_inscripcion_previa)', 'v_libro.mp_destino, false)'), /^libros/);
-  await falsoSin(copia, (tx) => cambiar(tx, CLONAR, 'do update set creado_en = excluded.creado_en', 'do nothing'), /^pares_stock/);
+  await falsoSin(copia, (tx) => cambiar(tx, CLONAR, 'do update set creado_en = excluded.creado_en, mes_inicio = excluded.mes_inicio', 'do nothing'), /^pares_stock/);
+  // #508: las cuentas de stock cuentan desde el primer mes del libro nuevo, no desde el del archivado.
+  const mesNuevo = async (tx: Bd) => {
+    const r = await reiniciar(tx);
+    expect(await tx`select distinct mes_inicio::text as mes from public.pares_stock where libro_id = ${r.libro}`).toEqual([{ mes: `${HOY.slice(0, 7)}-01` }]);
+  };
+  await falsoSin(mesNuevo, (tx) => cambiar(tx, CLONAR, "creado_en, date_trunc('month', v_nuevo.fecha_arranque::timestamp)::date\n", 'creado_en, mes_inicio\n'), /equal/);
 });
 
 test('cada columna de una tabla copiada está nombrada en la copia, la pone la base o es una excepción escrita, y se prueba con un valor que se note', async () => {

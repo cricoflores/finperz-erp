@@ -75,7 +75,7 @@ async function abrirPar(libro: string, nombre: string, desde: string | null = f.
   if (desde) {
     await conPostgres((bd) => bd.begin(async (tx) => {
       await tx`set local session_replication_role = replica`;
-      await tx`update public.pares_stock set creado_en = ${`${desde} 12:00-03`}::timestamptz where cuenta_compras_id = ${x.id}`;
+      await tx`update public.pares_stock set creado_en = ${`${desde} 12:00-03`}::timestamptz, mes_inicio = date_trunc('month', ${desde}::timestamp)::date where cuenta_compras_id = ${x.id}`;
     }));
   }
   return { compras: x.id, stock: x.cuenta_stock.id };
@@ -153,12 +153,12 @@ async function enTx(tx: Tx, libro: string, mes = f.dia1) {
 }
 
 // Los meses anteriores ya están cerrados: el cierre va en orden.
-const cerrarAnteriores = (libro: string) => conPostgres((bd) => bd.begin(async (tx) => {
+const cerrarAnteriores = (libro: string, hasta = f.previo) => conPostgres((bd) => bd.begin(async (tx) => {
   await tx`set local session_replication_role = replica`;
   await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal,
       aprobado_por, nombre_aprobador, aprobado_en)
     select l.id, m::date, 'ok', ${dueno.id}, 'persona', 'app', ${dueno.id}, 'Dueña Inventada', now() from public.libros l,
-      generate_series(date_trunc('month', l.fecha_arranque::timestamp), ${f.previo}::timestamp, interval '1 month') m where l.id = ${libro}`;
+      generate_series(date_trunc('month', l.fecha_arranque::timestamp), ${hasta}::timestamp, interval '1 month') m where l.id = ${libro}`;
 }));
 
 async function cerrarEnTx(tx: Tx, libro: string) {
@@ -443,6 +443,7 @@ test('criterio 11: una cuenta empieza a llevar stock después de contar; el ajus
   const { libro, caja, general } = await crearLibro();
   // Es el mes de hoy: ahí nace el stock propio de la cuenta.
   await asiento(libro, f.fin, general.stock, caja, '40000000');
+  await cerrarAnteriores(libro, f.fin);
   const primero = await contar(libro, [{ cuenta_compras_id: general.compras, contado: '500000' }], f.siguiente);
   const datos = { libro_id: libro, nombre: 'Hielo', tipo_gasto: 'mercaderia', lleva_stock: true, stock_inicial: '1000000' };
   const empieza = async (tx: Tx) => {
@@ -450,7 +451,7 @@ test('criterio 11: una cuenta empieza a llevar stock después de contar; el ajus
     expect(error).toBeNull();
   };
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text)', "and coalesce(o.tipo, x.tipo) = 'ajuste_stock'", 'and false');
+    await cambiarFuncion(tx, 'finperz_privado.disponible_stock_mes(public.libros,uuid,date)', "and a.tipo_original = 'ajuste_stock'", 'and false');
     await expect(empieza(tx)).rejects.toMatchObject(enRojo);
   });
   const nueva = await op<{ id: string; cuenta_stock: { id: string } }>(actor, 'crear_cuenta_compra', datos);
@@ -593,7 +594,7 @@ test('un libro que empieza el último día del mes también puede llevar stock p
   };
   await enTransaccionDePrueba(empieza);
   await enTransaccionDePrueba(async (tx) => {
-    await cambiarFuncion(tx, 'finperz_privado.abrir_stock(public.libros,uuid,text,text)', " and not (a.fecha = v_fecha and a.tipo = 'ajuste_stock')", '');
+    await cambiarFuncion(tx, 'finperz_privado.disponible_stock_mes(public.libros,uuid,date)', " and not (a.fecha = v_fecha and a.tipo = 'ajuste_stock')", '');
     await expect(empieza(tx)).rejects.toMatchObject(enRojo);
   });
 });

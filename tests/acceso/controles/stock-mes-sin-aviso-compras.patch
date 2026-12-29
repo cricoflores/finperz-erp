@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/plan-de-cuentas/cuentas-compras.tsx b/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
+--- a/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
++++ b/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
+@@ -171,7 +171,7 @@
+       onElegir={(m) => cambiar({ mes: m, habia: '', monto: '' })}
+       opciones={meses.map(({ mes: m }, i) => [m, mayuscula(nombreMes(m)),
+         i === 0 ? 'Es el más viejo sin cerrar.' : m === mesArgentinoActual() ? 'Es el mes en curso.' : 'Sigue abierto.'])} />
+-    {comprasAntes.length > 0 && (
++    {comprasAntes.length < 0 && (
+       <p className="aviso" role="status"><strong>Las compras de {listar(comprasAntes.map(([m]) => corto(m)))} quedan enteras como costo.</strong>{' '}
+         {mayuscula(listar(comprasAntes.map(([m, importe], i) => `en ${corto(m)} ${i ? '' : 'cargaste '}${formatearCentavos(importe)}`)))} de {nombre}.
+         {' '}Si querés descontar lo que quedó a fin de {corto(comprasAntes[0][0])}, elegí {corto(comprasAntes[0][0])}.</p>

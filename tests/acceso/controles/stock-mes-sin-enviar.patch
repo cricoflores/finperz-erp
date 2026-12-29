@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/plan-de-cuentas/cuentas-compras.tsx b/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
+--- a/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
++++ b/apps/web/app/plan-de-cuentas/cuentas-compras.tsx
+@@ -109,7 +109,7 @@
+   const todoCerrado = inicio !== null && !elegido;
+   const sinContar = f.habia === 'mercaderias' ? elegido?.mes_anterior_sin_contar ?? null : null;
+   const frenado = todoCerrado || sinContar !== null || f.habia === 'sin-cargar';
+-  const mesInicio = elegido ? { mes_inicio: elegido.mes } : {};
++  const mesInicio = {};
+   const comprasAntes = Object.entries((cuenta && inicio?.compras_por_cuenta[cuenta.id]) || {}).filter(([m]) => m < f.mes).sort(([a], [b]) => a < b ? -1 : 1);
+   const listar = (partes: string[]) => partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0];
+ 

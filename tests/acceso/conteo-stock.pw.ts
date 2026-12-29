@@ -35,7 +35,7 @@ async function preparar(page: Page) {
   const leche = await par('Leche');
   const hielo = await par('Hielo');
   // Un par nace en el mes en que se crea: para contar noviembre, estos dos existían desde el arranque.
-  await sql(`update public.pares_stock set creado_en = '2026-11-01 12:00-03' where libro_id = '${libro}'`);
+  await sql(`update public.pares_stock set creado_en = '2026-11-01 12:00-03', mes_inicio = '2026-11-01' where libro_id = '${libro}'`);
   const cuentas = await (await page.request.get(`/api/v1/libros/${libro}/cuentas`, { headers: { Authorization: 'Bearer ' + token } })).json() as Cuenta[];
   const cuenta = (codigo: string) => cuentas.find((c) => c.codigo === codigo)!.id;
   const [compras, stock, capital] = ['5.1.01', '1.1.06.01', '3.1.02.01'].map(cuenta);

@@ -711,7 +711,7 @@ test('#475: una compra de stock sin pagar aparece en las compras del mes que usa
   });
   await conPostgres((bd) => bd.begin(async (tx) => {
     await tx`set local session_replication_role = replica`;
-    await tx`update public.pares_stock set creado_en = ${`${mes}-01 12:00-03`}::timestamptz where cuenta_compras_id = ${mercaderia.id}`;
+    await tx`update public.pares_stock set creado_en = ${`${mes}-01 12:00-03`}::timestamptz, mes_inicio = ${`${mes}-01`} where cuenta_compras_id = ${mercaderia.id}`;
   }));
   const compra = await movimiento(libro, {
     tercero_id: proveedor.id, tipo_movimiento: 'compra_sin_pagar', cuenta_id: mercaderia.id,
