@@ -1,0 +1,11 @@
+--- a/apps/web/app/bandeja/grupos-regla.tsx
++++ b/apps/web/app/bandeja/grupos-regla.tsx
+@@ -76,7 +76,7 @@
+     enCurso.current = true; setOcupado(true);
+     const grupo: GrupoAplicado = { regla_id: d.regla_id, contrapartida_id: d.contrapartida_id, sentido: d.sentido };
+     const r = await confirmarGrupoReglaAccion({ libroId, ...grupo, clave: clave.current, huella: d.huella_grupo,
+-      propuestas: van.map((m) => m.id), pospuestos: pospuestos.current }).catch((): ResultadoGrupoRegla => ({ tipo: 'sin_respuesta' }));
++      propuestas: van.map((m) => m.id), pospuestos: [] }).catch((): ResultadoGrupoRegla => ({ tipo: 'sin_respuesta' }));
+     enCurso.current = false; setOcupado(false);
+     if (r.tipo === 'hecho') {
+       const confirmados = new Set(van.map((m) => m.id));

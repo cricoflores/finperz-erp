@@ -4,6 +4,18 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.34 — 28/12/2026
+
+Confirmar juntos los pendientes de una regla (ficha #484, parte de #481).
+
+### Bandeja
+- Los pendientes que tomaron la cuenta de una regla se ven juntos en «Por regla»; el resto sigue en «De a uno».
+- Después de enseñar una regla y cambiar los pendientes, ese grupo se abre solo para que lo revises.
+- Ves cada movimiento antes de confirmar y podés destildar los que no van: quedan pendientes.
+- Los que todavía no se pueden confirmar aparecen aparte, con el motivo, y no frenan al resto.
+- «Resolver aparte» abre la tarjeta de siempre de uno frenado o destildado, para confirmarlo, corregirlo o asignarlo sin salir del grupo.
+- Si son más de 50, se confirman por partes. Si la Bandeja cambió mientras decidías, no se confirma ninguno y te muestra lo nuevo.
+
 ## 0.0.33 — 28/12/2026
 
 Clientes y proveedores, para consultar (ficha #490, parte de #460). Cargar personas y registrar cobros o pagos viene después.

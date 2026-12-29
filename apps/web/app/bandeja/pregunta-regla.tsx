@@ -9,8 +9,9 @@ import { fechaNum } from './fudo-textos';
 import type { PendientesDeRegla } from './regla-pendientes';
 import './pregunta-regla.css';
 
+export type GrupoAplicado = { regla_id: string; contrapartida_id: string; sentido: 'entrada' | 'salida' };
 type Ensenada = {
-  libroId: string; pendientes: PendientesDeRegla; movimiento: string;
+  libroId: string; pendientes: PendientesDeRegla; movimiento: string; contrapartidaId: string;
   campo: 'proveedor' | 'comentario'; texto: string; sentido: 'entrada' | 'salida'; cuenta: string;
 };
 type Paso =
@@ -19,14 +20,18 @@ type Paso =
   | { tipo: 'sin_respuesta' }
   | { tipo: 'hecho'; aplicadas: number }
   | { tipo: 'sin_coincidencias'; mensaje: string | null }
-  | { tipo: 'no' };
+  | { tipo: 'no' }
+  /** Lo que se confirmó desde un grupo de «Por regla», o por qué el grupo ya no está. */
+  | { tipo: 'grupo'; contenido: ReactNode; alerta: boolean };
 
 const VISIBLES = 4;
-const Contexto = createContext<((ensenada: Ensenada) => void) | null>(null);
+const Contexto = createContext<{
+  preguntar: (ensenada: Ensenada) => void; aplicada: (GrupoAplicado & { cantidad: number }) | null; alFaltar: () => void; avisar: (contenido: ReactNode, alerta?: boolean) => void;
+} | null>(null);
 export function usePreguntaRegla() {
-  const preguntar = useContext(Contexto);
-  if (!preguntar) throw new Error('Falta PreguntaRegla.');
-  return preguntar;
+  const contexto = useContext(Contexto);
+  if (!contexto) throw new Error('Falta PreguntaRegla.');
+  return contexto;
 }
 
 const textoPendientes = (n: number) => `${n} ${n === 1 ? 'pendiente' : 'pendientes'}`;
@@ -37,6 +42,8 @@ export function PreguntaRegla({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [ensenada, setEnsenada] = useState<Ensenada | null>(null);
   const [paso, setPaso] = useState<Paso | null>(null);
+  const [aplicada, setAplicada] = useState<(GrupoAplicado & { cantidad: number }) | null>(null);
+  const [sueltos, setSueltos] = useState(false);
   const [todos, setTodos] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const enCurso = useRef(false);
@@ -46,9 +53,10 @@ export function PreguntaRegla({ children }: { children: ReactNode }) {
 
   const mostrar = (nueva: Ensenada, cambio: string | null = null) => {
     clave.current = crypto.randomUUID();
-    setEnsenada(nueva); setTodos(false);
+    setEnsenada(nueva); setTodos(false); setAplicada(null);
     setPaso(nueva.pendientes.vista.cantidad > 0 ? { tipo: 'pregunta', cambio: cambio !== null } : { tipo: 'sin_coincidencias', mensaje: cambio });
   };
+  const avisar = (contenido: ReactNode, alerta = false) => { setAplicada(null); setPaso({ tipo: 'grupo', contenido, alerta }); };
   const aplicar = async () => {
     if (!ensenada || enCurso.current) return;
     enCurso.current = true; setOcupado(true);
@@ -57,6 +65,7 @@ export function PreguntaRegla({ children }: { children: ReactNode }) {
       huella: vista.huella_pendientes }).catch((): ResultadoAplicarRegla => ({ tipo: 'sin_respuesta' }));
     if (r.tipo === 'cambio') mostrar({ ...ensenada, pendientes: r.pendientes }, r.mensaje); else setPaso(r);
     enCurso.current = false; setOcupado(false);
+    if (r.tipo === 'hecho') { setSueltos(false); setAplicada({ regla_id, contrapartida_id: ensenada.contrapartidaId, sentido: ensenada.sentido, cantidad: r.aplicadas }); }
   };
 
   const vista = ensenada?.pendientes.vista;
@@ -68,20 +77,22 @@ export function PreguntaRegla({ children }: { children: ReactNode }) {
   const falla = paso?.tipo === 'error' || paso?.tipo === 'sin_respuesta';
 
   return (
-    <Contexto value={mostrar}>
+    <Contexto value={{ preguntar: mostrar, aplicada, alFaltar: () => setSueltos(true), avisar }}>
       <div ref={foco} tabIndex={-1} className="regla-pregunta" role={paso ? 'region' : undefined} aria-label={paso ? 'Regla y pendientes' : undefined}>
-        {paso && ensenada && !falla && !(pregunta && paso.cambio) && (
+        {paso?.tipo === 'grupo' && <div className={`aviso${paso.alerta ? ' aviso--alerta' : ' confirmacion-ok'}`} role={paso.alerta ? 'alert' : 'status'}>{paso.contenido}</div>}
+        {paso && ensenada && paso.tipo !== 'grupo' && !falla && !(pregunta && paso.cambio) && (
           <div className="aviso" role="status">
             {pregunta && <p>Regla guardada y movimiento confirmado: <strong>{ensenada.movimiento}</strong>.</p>}
             {paso.tipo === 'hecho' && <>
               <p><strong>{paso.aplicadas === 1 ? 'Cambió' : 'Cambiaron'} {textoPendientes(paso.aplicadas)} a {ensenada.cuenta}.</strong> {
-                paso.aplicadas === 1 ? 'Sigue' : 'Siguen'} sin confirmar.</p>
+                paso.aplicadas === 1 ? 'Sigue sin confirmar: revisalo' : 'Siguen sin confirmar: revisalos'} acá abajo.</p>
               {omitidos > 0 && <p className="ayuda">{corregidos(omitidos)}</p>}
             </>}
             {paso.tipo === 'no' && <>
               <p><strong>{uno ? 'El pendiente quedó como estaba.' : `Los ${n} pendientes quedaron como estaban.`}</strong></p>
               <p className="ayuda">La regla se usa desde la próxima importación.</p>
             </>}
+            {paso.tipo === 'hecho' && sueltos && <p className="ayuda">Los que no están en el grupo abierto quedaron en «De a uno» o en otra página.</p>}
             {paso.tipo === 'sin_coincidencias' && <>
               <p><strong>{paso.mensaje ?? 'Regla guardada y movimiento confirmado.'}</strong></p>
               <p className="ayuda">{paso.mensaje ? 'Ya no queda ninguno para cambiar.' : `No hay otros pendientes para cambiar por «${ensenada.texto}». La regla se usa desde la próxima importación.`}</p>

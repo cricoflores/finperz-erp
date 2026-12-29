@@ -132,12 +132,16 @@ test('Bandeja · corregir y confirmar actualiza el menú; ambas reglas solo leen
   await menu.getByRole('button', { name: 'Puntos de venta', exact: true }).click();
   await menu.getByRole('link', { name: 'Importar Fudo', exact: true }).click();
   await page.getByRole('link', { name: 'Bandeja, 4 pendientes', exact: true }).click();
-  const sugerida = page.getByRole('article').filter({ hasText: 'Bananas' });
+  // Los que tomaron la cuenta de una regla se ven en su grupo, y los demás de a uno.
+  await expect(page.getByRole('region', { name: 'El comentario contiene «hielo»' }).getByText(/^5\.3\.02 /)).toBeVisible();
+  const sugerida = page.getByRole('region', { name: /^El proveedor es «/ });
   await expect(sugerida.getByText(/^5\.3\.01 /)).toBeVisible();
-  await expect(page.getByRole('article').filter({ hasText: 'Dos bolsas de hielo' }).getByText(/^5\.3\.02 /)).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(2);
   await expect(page.getByRole('article').filter({ hasText: 'Proveedor parecido' }).getByText('Sin cuenta propuesta')).toBeVisible();
   await expect(page.getByRole('article', { name: 'Hielo', exact: true }).getByText('Sin cuenta propuesta')).toBeVisible();
-  await sugerida.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await sugerida.getByRole('button', { name: 'Ver el que queda' }).click();
+  await expect(sugerida.getByRole('table')).toContainText('Bananas');
+  await sugerida.getByRole('button', { name: 'Confirmar 1', exact: true }).click();
   await expect(menu.getByRole('link', { name: 'Bandeja, 3 pendientes', exact: true })).toBeVisible();
 });
 

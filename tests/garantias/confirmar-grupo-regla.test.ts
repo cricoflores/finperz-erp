@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
-  confirmarGrupoRegla, consultarBandeja, consultarGrupoRegla, listarGruposRegla, TAMANO_PAGINA,
+  confirmarGrupoRegla, consultarBandeja, consultarGrupoRegla, consultarPropuesta, listarGruposRegla, listarPropuestas, TAMANO_PAGINA,
   type ActorOperacion, type DetalleGrupoRegla, type GrupoRegla, type RespuestaConfirmarGrupoRegla,
 } from '../../packages/motor/src/index';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
@@ -586,6 +586,12 @@ test('#483 · Por el motor: 120 de a 50, los destildados al final, y la lista de
   const deAUno = await consultarBandeja(quien, m.libro, 'pendiente', { excluir_grupos_regla: true });
   expect(deAUno.propuestas.map((p) => p.id).sort()).toEqual([...sueltos].sort());
   expect(deAUno.pendientes_total).toBe(180);
+  // De a una, para «Resolver aparte»: igual que en la lista de propuestas y solo dentro de su libro.
+  expect(await consultarPropuesta(quien, m.libro, sueltos[0]))
+    .toEqual((await listarPropuestas(quien, m.libro, 'pendiente')).find((p) => p.id === sueltos[0]));
+  expect(await consultarPropuesta(quien, m.libro, randomUUID())).toBeNull();
+  await expect(consultarPropuesta(actor(lector), m.libro, sueltos[0])).rejects.toMatchObject({ codigo: 'no_encontrado' });
+  expect(() => consultarPropuesta(quien, 'x', sueltos[0])).toThrow('libro_id: debe ser un UUID válido.');
   const paginas = [];
   for (const pagina of [1, 2, 3]) paginas.push(await consultarBandeja(quien, m.libro, 'pendiente', { pagina, excluir_grupos_regla: true }));
   const total_paginas = Math.ceil(60 / TAMANO_PAGINA);
