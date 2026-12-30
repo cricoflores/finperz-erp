@@ -77,7 +77,7 @@ begin
   end if;
 
   insert into public.cuentas (libro_id, padre_id, codigo, nombre, tipo, naturaleza, moneda, negocio_id)
-  values (p_personal, v_padre.id, finperz_privado.siguiente_codigo(v_padre), 'Inversión en ' || v_negocio.nombre,
+  values (p_personal, v_padre.id, finperz_privado.siguiente_codigo(v_padre), left('Inversión en ' || v_negocio.nombre, 120),
     v_padre.tipo, v_padre.naturaleza, 'ARS', v_negocio.id)
   returning * into v_espejo;
   v_saldo := finperz_privado.saldo_espejo_esperado(p_negocio_libro, 'inversion_negocios');
@@ -238,6 +238,16 @@ begin
       'comun_confirmado', p_datos->'comun_confirmado', 'motivo_comun', p_datos->>'motivo_comun'),
     jsonb_build_object('cuenta_id', v_haber.id, 'haber', v_importe::text)), v_actor.actor_tipo, v_actor.canal);
 
+  -- Las dos auditorías del negocio van seguidas y antes del lado personal: un salto en su número lo delataría (G5).
+  v_respuesta := jsonb_build_object('destino_tipo', v_destino, 'cuenta_id', v_debe.id, 'cuenta_persona_id', v_haber.id,
+    'fecha', v_fecha, 'importe_centavos', v_importe::text);
+  if v_destino = 'proveedor' then
+    v_respuesta := v_respuesta || jsonb_build_object('tercero_id', v_tercero.id, 'saldo_centavos',
+      (select (sum(debe) - sum(haber))::text from public.renglones where cuenta_id = v_debe.id));
+  end if;
+  perform finperz_privado.auditar(v_sujeto.id, 'registrar_pago_socio',
+    v_respuesta || jsonb_build_object('libro_id', v_libro.id, 'asiento_id', v_asiento->>'id'));
+
   -- Espejo: solo el titular de un negocio a nombre propio, y solo si tiene usuario. Sus fallas no cuentan nada a quien no es titular (G5).
   if v_aporte_titular and v_sujeto.tipo = 'persona_humana' and v_sujeto.titular_id is not null then
     v_op_id := gen_random_uuid();
@@ -267,6 +277,8 @@ begin
       if v_personal.id is not null then
         perform finperz_privado.auditar(v_personal.sujeto_id, 'registrar_pago_socio', jsonb_strip_nulls(jsonb_build_object(
           'operacion_id', v_op_id, 'asiento_id', v_asiento_per_id, 'propuesta_id', v_prop_id, 'importe_centavos', v_importe::text)));
+      else
+        perform nextval('public.auditoria_id_seq'); -- El mismo gasto de números que con libro personal (G5).
       end if;
     exception when others then
       if v_opera_titular then raise; end if;
@@ -274,14 +286,6 @@ begin
     end;
   end if;
 
-  v_respuesta := jsonb_build_object('destino_tipo', v_destino, 'cuenta_id', v_debe.id, 'cuenta_persona_id', v_haber.id,
-    'fecha', v_fecha, 'importe_centavos', v_importe::text);
-  if v_destino = 'proveedor' then
-    v_respuesta := v_respuesta || jsonb_build_object('tercero_id', v_tercero.id, 'saldo_centavos',
-      (select (sum(debe) - sum(haber))::text from public.renglones where cuenta_id = v_debe.id));
-  end if;
-  perform finperz_privado.auditar(v_sujeto.id, 'registrar_pago_socio',
-    v_respuesta || jsonb_build_object('libro_id', v_libro.id, 'asiento_id', v_asiento->>'id'));
   if v_opera_titular and v_op_id is not null then
     v_respuesta := v_respuesta || jsonb_build_object('operacion_id', v_op_id, 'estado_espejo', v_estado,
       'asiento_personal_id', v_asiento_per_id, 'propuesta_personal_id', v_prop_id);
@@ -292,12 +296,14 @@ $$;
 
 -- De qué cuentas personales puede salir la plata. Null para cualquiera que no sea la persona titular con «Mis finanzas» activa (G5).
 create function public.opciones_personales_pago_socio(p_libro uuid)
-returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('fecha_arranque', l.fecha_arranque, 'cuentas', coalesce((
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not finperz_privado.es_persona_titular(p_libro) then return null; end if;
+  return (select jsonb_build_object('fecha_arranque', l.fecha_arranque, 'cuentas', coalesce((
     select jsonb_agg(jsonb_build_object('id', c.id, 'codigo', c.codigo, 'nombre', c.nombre) order by c.codigo)
     from public.cuentas c where c.libro_id = l.id and finperz_privado.es_disponibilidad_personal_ars(c.id, l.id)), '[]'))
-  from finperz_privado.mis_finanzas_del_titular(p_libro) m join public.libros l on l.id = m.personal_libro_id
-  where m.propio and finperz_privado.es_persona_titular(p_libro) limit 1;
+  from finperz_privado.mis_finanzas_del_titular(p_libro) m join public.libros l on l.id = m.personal_libro_id where m.propio limit 1);
+end;
 $$;
 
 revoke all on function finperz_privado.es_disponibilidad_personal_ars(uuid, uuid), finperz_privado.libro_para_pago_socio(uuid),

@@ -18,6 +18,8 @@ const GUARDA = 'finperz_privado.libro_para_pago_socio(uuid)';
 const OPCIONES = 'public.opciones_personales_pago_socio(uuid)';
 const ASEGURAR = "      v_inversion_id := finperz_privado.asegurar_inversion_espejo(v_personal.id, v_libro.id);\n";
 const FECHA_PERSONAL = 'finperz_privado.primera_fecha_abierta_personal(v_personal.id, v_personal.fecha_arranque)';
+const GUARDA_OPCIONES = 'if not finperz_privado.es_persona_titular(p_libro) then return null; end if;';
+const FINAL = '  if v_opera_titular and v_op_id is not null then\n';
 const PERSONALES = ['operacion_id', 'estado_espejo', 'asiento_personal_id', 'propuesta_personal_id'];
 const NADA = { asientos: 0, operaciones: 0, propuestas: 0 };
 const D = '2026-12-01', ANTES = '2026-11-30', DESPUES = '2026-12-10';
@@ -365,6 +367,28 @@ test('criterio 6: otra persona de un negocio a nombre propio va a su cuenta part
   expect(await descalces(tx)).toEqual([]);
 }));
 
+test('negocio propio sin titular con usuario: solo el asiento, y al asignarlo se concilia sin descalce', () => enTransaccionDePrueba(async (tx) => {
+  await tx`update public.sujetos set titular_id = null where id = ${cafe.sujeto}`;
+  let r!: Pago;
+  expect(await creado(tx, async () => { r = await pagar(tx, ana, aporte()); })).toEqual({ asientos: 1, operaciones: 0, propuestas: 0 });
+  expect(Object.keys(r).filter((k) => PERSONALES.includes(k))).toEqual([]);
+  expect(r.cuenta_persona_id).toBe(cafe.c['3.1.01']);
+  const { renglones, operacion: vinculada } = await detalle(tx, r.id);
+  expect({ haber: renglones[1], vinculada }).toEqual({ haber: expect.stringMatching(/\|0\|5200000$/), vinculada: null });
+  await tx`update public.sujetos set titular_id = ${ana.id} where id = ${cafe.sujeto}`;
+  await comando(tx, ana, 'inicializar_mis_finanzas', { nombre: 'Ana Ejemplo' });
+  expect(await descalces(tx)).toEqual([]);
+}));
+
+test('un negocio de nombre largo: la cuenta espejo se crea con el nombre recortado', () => enTransaccionDePrueba(async (tx) => {
+  await activar(tx);
+  await sinEspejo(tx, false);
+  await tx`update public.sujetos set nombre = ${'Café Inventado '.repeat(11).slice(0, 159) + 'x'} where id = ${cafe.sujeto}`;
+  await pagar(tx, ana, aporte(previo));
+  expect(await tx`select length(nombre) as largo from public.cuentas where negocio_id = ${cafe.sujeto}`).toEqual([{ largo: 120 }]);
+  expect(await descalces(tx)).toEqual([]);
+}));
+
 describe('criterio 7 · repetición, meses y permisos', () => {
   test('repetir la clave no duplica, y sin permiso no devuelve nada', () => enTransaccionDePrueba(async (tx) => {
     await activar(tx);
@@ -455,6 +479,52 @@ async function opcionesSinDatos(tx: Bd) {
   await comoUsuarioSQL(tx, contadora.id, { actor_tipo: 'persona', canal: 'app' });
   expect(await tx`select public.opciones_personales_pago_socio(${cafe.libro}) as o`, 'nada personal en las opciones').toEqual([{ o: null }]);
 }
+/** Si no es la persona titular, ni siquiera mira si hay «Mis finanzas»: acá, mirarlo da error. */
+async function opcionesSinConsultar(tx: Bd) {
+  await activar(tx);
+  await cambiar(tx, 'finperz_privado.mis_finanzas_del_titular(uuid)', 'where l.id = p_libro', 'where l.id = p_libro and 1 / (length(lp.id::text) - 36) = 0');
+  for (const [quien, falla] of [[contadora, undefined], [ana, '22012']] as const) {
+    expect((await rechaza(tx, async (sp) => {
+      await comoUsuarioSQL(sp, quien.id, { actor_tipo: 'persona', canal: 'app' });
+      await sp`select public.opciones_personales_pago_socio(${cafe.libro})`;
+    })).code, 'no consulta lo personal').toBe(falla);
+  }
+}
+/** Otro dueño ve los números de la auditoría del negocio. Entre dos pagos seguidos tienen que saltar igual, haya o no «Mis finanzas». */
+async function numeracionPareja(tx: Bd) {
+  const casos: [string, (sp: Bd) => Promise<Personal | void>, string][] = [
+    ['sin libro personal', async () => {}, DESPUES], ['sin libro personal, anterior', async () => {}, ANTES],
+    ['libro activo', (sp) => activar(sp), DESPUES], ['anterior, con cuenta espejo', (sp) => activar(sp), ANTES],
+    ['anterior, sin cuenta espejo', async (sp) => { const per = await activar(sp); await sinEspejo(sp); return per; }, ANTES],
+  ];
+  await tx`update public.membresias set rol = 'dueño', especialidad = null, permisos = array['ver', 'confirmar_propuestas', 'aprobar_cierre']
+    where sujeto_id = ${cafe.sujeto} and usuario_id = ${contadora.id}`;
+  const vistos: Record<string, number[]> = {};
+  for (const [caso, armar, fecha] of casos) {
+    for (const [quien, sesion] of [['titular', ana], ['otro dueño', contadora]] as const) {
+      const deshacer = new Error('deshacer');
+      await expect(tx.savepoint(async (crudo) => {
+        const sp = crudo as unknown as Bd;
+        const per = await armar(sp);
+        const datos = aporte({ fecha, cuenta_personal_id: per?.banco });
+        const pagos = [(await pagar(sp, sesion, datos)).id, (await pagar(sp, sesion, datos)).id];
+        await comoUsuarioSQL(sp, contadora.id, { actor_tipo: 'persona', canal: 'app' });
+        const filas = await sp<{ id: string }[]>`select id::text from public.auditoria where sujeto_id = ${cafe.sujeto}
+          and coalesce(detalle ->> 'asiento_id', detalle ->> 'id') = any(${pagos}) order by id`;
+        await sp`reset role`;
+        const ids = filas.map((f) => Number(f.id));
+        vistos[`${caso}, carga ${quien}`] = ids.slice(1).map((id, i) => id - ids[i]);
+        throw deshacer;
+      })).rejects.toBe(deshacer);
+    }
+  }
+  expect(Object.keys(vistos)).toHaveLength(10);
+  for (const [caso, saltos] of Object.entries(vistos)) {
+    expect(saltos, caso).toHaveLength(3);
+    expect([saltos[0], saltos[2]], `auditorías del negocio seguidas: ${caso}`).toEqual([1, 1]);
+  }
+  expect(new Set(Object.values(vistos).map(String)).size, `misma numeración en todos los casos: ${JSON.stringify(vistos)}`).toBe(1);
+}
 async function excesoConfirmado(tx: Bd) {
   await conDeuda(tx);
   expect((await rechaza(tx, (sp) => pagar(sp, ana, aProveedor({ importe_centavos: '5000000' })))).constraint_name, 'exceso').toBe('tercero_exceso_sin_confirmar');
@@ -474,13 +544,23 @@ describe('controles negativos', () => {
   test('3 · asegurar el espejo después del negocio', () => falsoSinProteccion(previoSinDescalce, async (tx) => {
     await cambiar(tx, PAGO, ASEGURAR, '      null;\n');
     await cambiar(tx, PAGO, '  v_op_id := gen_random_uuid();\n', `  v_op_id := gen_random_uuid();\n${ASEGURAR}`);
-  }, /aporte previo/));
+  }, /sin descalce/));
   test('3 · fecha de inicio fija con ese mes cerrado', () => falsoSinProteccion(previoSinDescalce,
-    (tx) => cambiar(tx, PAGO, FECHA_PERSONAL, 'v_personal.fecha_arranque'), /aporte previo/));
+    (tx) => cambiar(tx, PAGO, FECHA_PERSONAL, 'v_personal.fecha_arranque'), /No se pudo completar/));
   test.each([['D', () => aporte()], ['D−1', () => aporte(previo)]])('4 · mostrar datos personales a otra persona en %s', (_n, datos) => falsoSinProteccion(nadaPersonal(datos),
     (tx) => cambiar(tx, PAGO, 'if v_opera_titular and v_op_id is not null then', 'if v_op_id is not null then'), /nada personal en la respuesta/));
   test('4 · mostrar las cuentas personales a otra persona', () => falsoSinProteccion(opcionesSinDatos,
-    (tx) => cambiar(tx, OPCIONES, 'm.propio and finperz_privado.es_persona_titular(p_libro)', 'true'), /nada personal en las opciones/));
+    async (tx) => { await cambiar(tx, OPCIONES, GUARDA_OPCIONES, ''); await cambiar(tx, OPCIONES, 'where m.propio', ''); }, /nada personal en las opciones/));
+  test('4 · consultar el libro personal antes de saber si es la persona titular', () => falsoSinProteccion(opcionesSinConsultar,
+    (tx) => cambiar(tx, OPCIONES, GUARDA_OPCIONES, ''), /no consulta lo personal/));
+  test('4 · auditar el pago después del lado personal', () => falsoSinProteccion(numeracionPareja, async (tx) => {
+    const [{ def }] = await tx<{ def: string }[]>`select pg_get_functiondef(${PAGO}::regprocedure) as def`;
+    const auditar = def.match(/ {2}perform finperz_privado\.auditar\(v_sujeto\.id[^;]+;\n/)![0];
+    await cambiar(tx, PAGO, auditar, '');
+    await cambiar(tx, PAGO, FINAL, `${auditar}${FINAL}`);
+  }, /auditorías del negocio seguidas/));
+  test('4 · gastar un número menos sin libro personal', () => falsoSinProteccion(numeracionPareja,
+    (tx) => cambiar(tx, PAGO, "perform nextval('public.auditoria_id_seq');", 'null;'), /misma numeración en todos los casos/));
   test('5 · pagar de más sin confirmar', () => falsoSinProteccion(excesoConfirmado,
     (tx) => cambiar(tx, PAGO, 'if v_importe > v_deuda and', 'if false and'), /exceso/));
   test('6 · gastar en una cuenta de stock', () => falsoSinProteccion(sinStock,
@@ -520,4 +600,44 @@ test('motor: opciones, pago por la app y ficha del proveedor', async () => {
   expect(ficha).toMatchObject({ saldo_centavos: '-1440000' });
   await expect(registrarPagoSocio(actorAjeno, randomUUID(), datos)).rejects.toMatchObject({ codigo: 'no_encontrado' });
   await expect(registrarPagoSocio(actorAna, randomUUID(), { ...datos, de_mas: 1 })).rejects.toThrow('de_mas: no se admite este campo.');
+}, 60_000);
+
+test('dos pagos a la vez que juntos superan la deuda: entra uno y el otro pide confirmar', async () => {
+  const eva = await entrar(`t517-eva-${randomUUID()}@example.com`, true);
+  const actor = await UsuarioAutenticado.desdeToken(eva.token, 'app');
+  const nuevo = async (nombre: string, cuit: string) => {
+    const { id: sujeto } = await operar(actor, 'crear_sujeto', { nombre, tipo: 'persona_humana', cuit, condicion: 'monotributo', categoria: 'D', desde: '2026-01-01' });
+    const [{ id: libro }] = await conPostgres((bd) => bd<{ id: string }[]>`select id from public.libros where sujeto_id = ${sujeto} and plan = 'negocio'`);
+    await operar(actor, 'cargar_plan_gastronomia', { libro_id: libro });
+    return negocio(actor, sujeto, libro);
+  };
+  const bar = await nuevo('Bar Inventado', '20123456786');
+  await operar(actor, 'registrar_asiento', { libro_id: bar.libro, fecha: '2026-11-02', tipo: 'manual', motivo: 'Compra inventada',
+    renglones: [{ cuenta_id: bar.c['5.3.04'], debe: '4440000' }, { cuenta_id: bar.c.proveedor, haber: '4440000' }] });
+  const { libro_id: personal } = await operar(actor, 'inicializar_mis_finanzas', { nombre: 'Eva Ejemplo' });
+  await conPostgres((bd) => bd`update public.libros set fecha_arranque = ${D} where id = ${personal}`);
+  const banco = await operar(actor, 'crear_cuenta_personal', { libro_id: personal, tipo_cuenta: 'bancos', nombre: 'Banco Sur Inventado' });
+  const pago = { libro_id: bar.libro, destino_tipo: 'proveedor', tercero_id: bar.proveedor, beneficiario_retiro_id: bar.personas[0],
+    importe_centavos: '3000000', fecha: DESPUES, cuenta_personal_id: banco.id };
+
+  // Se retiene el libro del negocio hasta que los dos pagos estén esperando: así se cruzan siempre.
+  const salidas = await conPostgres(async (bd) => {
+    let pagos!: Promise<PromiseSettledResult<unknown>[]>;
+    await bd.begin(async (tx) => {
+      const [{ pid }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid from public.libros where id = ${bar.libro} for update`;
+      pagos = Promise.allSettled([1, 2].map(() => registrarPagoSocio(actor, randomUUID(), pago)));
+      await conPostgres((otra) => expect.poll(async () => (await otra<{ n: number }[]>`
+        with recursive espera(pid) as (select ${pid}::int union select a.pid from pg_stat_activity a join espera e on e.pid = any(pg_blocking_pids(a.pid)))
+        select count(*)::int - 1 as n from espera`)[0].n, { timeout: 4000, message: 'los dos pagos tienen que esperar' }).toBe(2));
+    });
+    return pagos;
+  });
+  expect(salidas.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+  const { reason } = salidas.find((x) => x.status === 'rejected') as PromiseRejectedResult;
+  expect(reason).toMatchObject({ message: expect.stringContaining('la deuda es de $ 14.400,00 y el excedente es de $ 15.600,00') });
+  expect((await consultarTercero(actor, bar.libro, bar.proveedor)).saldo_centavos).toBe('-1440000');
+  await conPostgres(async (bd) => {
+    expect(await bd`select estado_espejo from public.operaciones_vinculadas where negocio_libro_id = ${bar.libro}`).toEqual([{ estado_espejo: 'completo' }]);
+    expect(await bd`select finperz_privado.descalces_del_titular(${bar.libro}) -> 'cuentas' as cuentas`).toEqual([{ cuentas: [] }]);
+  });
 }, 60_000);
