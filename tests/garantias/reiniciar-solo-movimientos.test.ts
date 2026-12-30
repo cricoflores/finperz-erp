@@ -1,5 +1,6 @@
 // #480 (458-B1b) · Empezar de cero «Solo los movimientos»: la empresa se archiva y nace otra con la misma configuración. Todos los datos son inventados.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { reiniciarEmpresa, UsuarioAutenticado, type PreviaReinicio } from '../../packages/motor/src/index';
@@ -26,7 +27,7 @@ const NO_COPIADAS = [...`asientos renglones renglones_dimensiones renglones_pers
   sal_origen_mcp uso_mcp`.split(/\s+/).map((t) => `finperz_privado.${t}`)];
 
 const $ = (pesos: number) => String(pesos * 100);
-const HOY = hoyEnArgentina(), CAJA = '1.1.01.01', VENTAS = '4.1.01';
+const HOY = hoyEnArgentina(), CAJA = '1.1.01.01', CAJA_ADMIN = '1.1.01.07', VENTAS = '4.1.01';
 const CLONAR = 'finperz_privado.clonar_configuracion(uuid,uuid,uuid,uuid)', COMANDO = 'finperz_privado.reiniciar_empresa(jsonb)';
 const REVISAR = 'finperz_privado.revisar_reinicio_empresa(uuid)', PERSONA = 'finperz_privado.exigir_persona_reinicio(uuid)', REGLA = 'finperz_privado.verificar_regla()';
 const APP = () => ({ actor_tipo: 'persona', canal: 'app', segundo_factor_en: Math.floor(Date.now() / 1000) });
@@ -434,6 +435,39 @@ test('un medio que apunta a una cuenta desactivada dentro de un grupo propio tam
   await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, "order by cardinality(string_to_array(codigo, '.')) desc, codigo desc", 'order by codigo'), /Tiene cuentas activas adentro/);
 });
 
+test('si el 07 era de una cuenta propia desactivada que usa un medio, el reinicio termina y Caja administración queda activa', async () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20270212120000_caja_administracion_base.sql', import.meta.url), 'utf8');
+  const fin = 'alter table public.cuentas enable trigger cuentas_base_inmutables;';
+  const bloque = sql.slice(sql.indexOf('alter table public.cuentas disable trigger'), sql.indexOf(fin) + fin.length);
+  const comprobar = async (tx: Bd) => {
+    // La empresa ya usaba el 07 antes de #514: la migración le da a Caja administración el primer código libre.
+    await tx`set local session_replication_role = replica`;
+    await tx`delete from public.cuentas where id = ${await cuentaDe(tx, m.libro, 'caja_admin')}`;
+    const [propia] = await tx<{ id: string }[]>`insert into public.cuentas ${tx({ libro_id: m.libro, padre_id: await cuentaDe(tx, m.libro, '1.1.01'), codigo_padre: '1.1.01', codigo: CAJA_ADMIN,
+      nombre: 'Caja vieja inventada', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' })} returning id`;
+    await tx`set local session_replication_role = origin`;
+    await tx`insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal) values (${m.libro}, 'Efectivo viejo', 'cuenta', ${propia.id}, 'salon')`;
+    await tx`update public.cuentas set activa = false where id = ${propia.id}`;
+    await tx.unsafe(bloque);
+    const [{ codigo }] = await tx<{ codigo: string }[]>`select codigo from public.cuentas where libro_id = ${m.libro} and rol = 'caja_admin'`;
+    expect(codigo).not.toBe(CAJA_ADMIN);
+
+    const r = await reiniciar(tx);
+    expect([...await tx`select nombre, codigo, rol, activa, es_base from public.cuentas where libro_id = ${r.libro}
+      and (rol = 'caja_admin' or nombre = 'Caja vieja inventada') order by nombre`]).toEqual([
+      { nombre: 'Caja administración', codigo: CAJA_ADMIN, rol: 'caja_admin', activa: true, es_base: true },
+      { nombre: 'Caja vieja inventada', codigo, rol: null, activa: false, es_base: false },
+    ]);
+    expect([...await tx`select c.nombre, c.activa from public.medios_pago x join public.cuentas c on c.id = x.cuenta_id
+      where x.libro_id = ${r.libro} and x.nombre = 'Efectivo viejo'`]).toEqual([{ nombre: 'Caja vieja inventada', activa: false }]);
+  };
+  // Con el código viejo intenta desactivar Caja administración; si quedó en uno solo de los dos lugares, el medio no se puede copiar.
+  const usadas = (tx: Bd) => cambiar(tx, CLONAR, 'array_agg(distinct finperz_privado.codigo_al_reiniciar(c))', 'array_agg(distinct c.codigo)');
+  const nacen = (tx: Bd) => cambiar(tx, CLONAR, 'finperz_privado.codigo_al_reiniciar(c) = any(v_con_uso)', 'c.codigo = any(v_con_uso)');
+  await falsoSin(comprobar, async (tx) => { await usadas(tx); await nacen(tx); }, /1\.1\.01\.07 es mínima del plan base: no se desactiva/);
+  for (const una of [usadas, nacen]) await falsoSin(comprobar, una, /La cuenta de destino del medio de pago/);
+});
+
 test('solo se activa por un momento la cuenta desactivada que un medio copiado va a usar', async () => {
   const comprobar = async (tx: Bd) => {
     // Un medio que quedó apuntando a un grupo desactivado no se copia con esa cuenta: no hay por qué activarla.
@@ -700,7 +734,7 @@ test('los clientes y proveedores con cobros, pagos y compras sin pagar arrancan 
       from public.terceros t left join public.renglones r on r.cuenta_id = t.cuenta_id where t.libro_id = ${libro} and t.activa group by t.id order by t.nombre`;
     const resumen = async (libro: string) => (await fichas(libro)).map(({ nombre, saldo, movimientos }) => ({ nombre, saldo, movimientos }));
     const [hotel, molino] = await fichas(m.libro);
-    const caja = (await cuentaDe(tx, m.libro, CAJA))!, compra = (await cuentaDe(tx, m.libro, 'Compra de café'))!;
+    const caja = (await cuentaDe(tx, m.libro, CAJA_ADMIN))!, compra = (await cuentaDe(tx, m.libro, 'Compra de café'))!;
     await pedir(tx, m.ana, 'registrar_asiento', { libro_id: m.libro, fecha: HOY, tipo: 'manual', motivo: 'Venta fiada inventada',
       renglones: [{ cuenta_id: await cuentaDe(tx, m.libro, 'Hotel Norte'), debe: $(900) }, { cuenta_id: await cuentaDe(tx, m.libro, VENTAS), haber: $(900) }] });
     const clave = randomUUID();
@@ -715,7 +749,7 @@ test('los clientes y proveedores con cobros, pagos y compras sin pagar arrancan 
     expect(await tx`select 1 from public.asientos where libro_id = ${r.libro}`).toHaveLength(0);
     expect(await resumen(m.libro), 'lo archivado queda igual').toEqual(viejas);
     // Repetir el cobro viejo, o cargar uno nuevo mezclando las dos empresas, no escribe nada en ninguna.
-    const [hotelNuevo, molinoNuevo] = await fichas(r.libro), cajaNueva = (await cuentaDe(tx, r.libro, CAJA))!;
+    const [hotelNuevo, molinoNuevo] = await fichas(r.libro), cajaNueva = (await cuentaDe(tx, r.libro, CAJA_ADMIN))!;
     await expect(tx.savepoint((sp) => pedir(sp as Bd, m.ana, 'registrar_movimiento_tercero', { libro_id: m.libro, tercero_id: hotel.id, tipo_movimiento: 'cobro', cuenta_id: caja, fecha: HOY, importe_centavos: $(400) }, clave)))
       .rejects.toMatchObject({ code: '42501' });
     for (const [tercero, cuenta, code] of [[molino.id, await cuentaDe(tx, r.libro, 'Compra de café'), 'P0002'], [molinoNuevo.id, compra, 'FZ400']] as const) {

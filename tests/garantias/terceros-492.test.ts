@@ -48,10 +48,11 @@ test('492 · las opciones son las que acepta la base: ni a acreditar, ni dólare
 
   const { medios_disponibles: medios, cuentas_egreso: egresos } = await listarOpcionesMovimientoTercero(actor, libro);
   const ids = medios.map((m) => m.id);
-  for (const id of [c['1.1.01.01'], cajaLocal.id, banco.id, mp.cuenta_disponible.id]) expect(ids).toContain(id);
-  for (const id of [mp.cuenta_acreditar.id, dolares.id, cerrado.id]) expect(ids).not.toContain(id);
+  for (const id of [c['1.1.01.07'], banco.id, mp.cuenta_disponible.id]) expect(ids).toContain(id);
+  for (const id of [c['1.1.01.01'], locales.id, cajaLocal.id, mp.cuenta_acreditar.id, dolares.id, cerrado.id]) expect(ids).not.toContain(id);
   expect(medios.find((m) => m.id === mp.cuenta_disponible.id)!.es_mercado_pago).toBe(true);
   expect(medios.find((m) => m.id === banco.id)!.es_mercado_pago).toBe(false);
+  expect(medios.filter((m) => m.es_caja_admin).map((m) => m.id)).toEqual([c['1.1.01.07']]);
 
   // La misma regla escrita dos veces se compara cuenta por cuenta con la que decide al guardar.
   const segunBase = await conPostgres((bd) => bd<{ id: string; medio: boolean; stock: boolean; egreso: boolean }[]>`
@@ -92,7 +93,7 @@ test('492 · un asiento se reconoce como cobro, pago o compra solo si se cargó 
 
   const mover = (tercero: string, tipo: string) => op('registrar_movimiento_tercero', {
     libro_id: libro, tercero_id: tercero, tipo_movimiento: tipo, fecha: '2026-11-20', importe_centavos: '1000', confirmar_exceso: true,
-    cuenta_id: tipo === 'compra_sin_pagar' ? c['5.1.01'] : c['1.1.01.01'],
+    cuenta_id: tipo === 'compra_sin_pagar' ? c['5.1.01'] : c['1.1.01.07'],
   });
   const cobro = await mover(cliente.id, 'cobro');
   expect(await tipoDe(cliente.id, cobro.id)).toBe('cobro');
@@ -113,7 +114,7 @@ test('492 · un asiento se reconoce como cobro, pago o compra solo si se cargó 
   await conPostgres((bd) => bd`insert into public.membresias (sujeto_id, usuario_id, rol, especialidad, permisos)
     values (${sujeto}, ${sesion.id}, 'profesional', 'contador', array['ver', 'confirmar_propuestas'])`);
   const suyo = await ejecutarComando(profesional, 'registrar_movimiento_tercero', randomUUID(), {
-    libro_id: libro, tercero_id: cliente.id, tipo_movimiento: 'cobro', fecha: '2026-11-21', importe_centavos: '1000', confirmar_exceso: true, cuenta_id: c['1.1.01.01'],
+    libro_id: libro, tercero_id: cliente.id, tipo_movimiento: 'cobro', fecha: '2026-11-21', importe_centavos: '1000', confirmar_exceso: true, cuenta_id: c['1.1.01.07'],
   }) as unknown as { id: string };
   expect(await tipoDe(cliente.id, suyo.id)).toBe('cobro');
   expect(await tipoDe(cliente.id, suyo.id, profesional)).toBeNull();

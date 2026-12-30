@@ -54,7 +54,7 @@ export async function prepararNegocio(page: Page, profesional?: string) {
   const mover = (tercero: string, tipo: 'cobro' | 'pago' | 'compra_sin_pagar', fecha: string, centavos: string) =>
     ordenar(page, 'registrar_movimiento_tercero', {
       libro_id: libro, tercero_id: tercero, tipo_movimiento: tipo, fecha, importe_centavos: centavos,
-      cuenta_id: tipo === 'compra_sin_pagar' ? c['5.1.01'] : c['1.1.01.01'], ...(tipo === 'compra_sin_pagar' ? {} : { confirmar_exceso: true }),
+      cuenta_id: tipo === 'compra_sin_pagar' ? c['5.1.01'] : c['1.1.01.07'], ...(tipo === 'compra_sin_pagar' ? {} : { confirmar_exceso: true }),
     });
   return { sujeto, libro, c, asiento, alta, mover };
 }

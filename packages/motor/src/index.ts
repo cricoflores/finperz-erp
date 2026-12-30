@@ -1491,7 +1491,7 @@ export const fichaTercero = consultarTercero;
 
 export type CuentaParaMovimiento = { id: string; codigo: string; nombre: string };
 export type OpcionesMovimientoTercero = {
-  medios_disponibles: (CuentaParaMovimiento & { es_mercado_pago: boolean })[];
+  medios_disponibles: (CuentaParaMovimiento & { es_caja_admin: boolean; es_mercado_pago: boolean })[];
   cuentas_egreso: (CuentaParaMovimiento & { cuenta_stock_id: string | null })[];
 };
 
@@ -1501,19 +1501,20 @@ export async function listarOpcionesMovimientoTercero(usuario: ActorOperacion, l
   return comoUsuario(usuario, async (tx) => {
     const existe = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!existe) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
-    // Igual que es_medio_pago_disponible: cuelga de la caja, de bancos y plataformas o de las cajas de locales, y no está a acreditar.
+    // Igual que es_medio_pago_disponible: es la caja administración o cuelga de bancos y plataformas, y no está a acreditar.
     const { rows: medios } = await sql<OpcionesMovimientoTercero['medios_disponibles'][number]>`
       with recursive cadena as (
-        select c.id as cuenta_id, c.es_base as cuenta_base, c.id, c.padre_id, c.rol, c.es_base, c.nombre_original
+        select c.id as cuenta_id, c.es_base as cuenta_base, c.id, c.padre_id, c.rol
         from public.cuentas c where c.libro_id = ${libroId}::uuid and c.activa and c.imputable and c.tipo = 'activo'
           and c.moneda = 'ARS' and (c.tipo_cuenta is null or c.tipo_cuenta in ('bancos', 'billetera_mp'))
         union all
-        select a.cuenta_id, a.cuenta_base, p.id, p.padre_id, p.rol, p.es_base, p.nombre_original
+        select a.cuenta_id, a.cuenta_base, p.id, p.padre_id, p.rol
         from public.cuentas p join cadena a on p.id = a.padre_id where p.libro_id = ${libroId}::uuid)
-      select c.id::text as id, c.codigo, c.nombre, c.tipo_cuenta is not distinct from 'billetera_mp' as es_mercado_pago
+      select c.id::text as id, c.codigo, c.nombre, c.rol is not distinct from 'caja_admin' as es_caja_admin,
+        c.tipo_cuenta is not distinct from 'billetera_mp' as es_mercado_pago
       from public.cuentas c
       where c.id in (select a.cuenta_id from cadena a
-          where (a.rol in ('caja', 'bancos_plataformas') or (a.es_base and a.nombre_original = 'Cajas de locales'))
+          where a.rol in ('caja_admin', 'bancos_plataformas')
             and (a.id = a.cuenta_id or not a.cuenta_base))
         and not exists (select 1 from public.billeteras_mp b where b.libro_id = ${libroId}::uuid and b.cuenta_acreditar_id = c.id)
       order by c.codigo`.execute(tx);
@@ -2334,6 +2335,19 @@ export type ControlesCierreFudo = {
       renglones_libro: { asiento_id: string; numero: number; motivo: string; importe_centavos: string }[];
     }) | null;
   };
+  // Saldo al terminar cada día: sin arqueo y sin aceptar con motivo.
+  caja_admin: {
+    estado: EstadoControlCierre;
+    cuenta_id: string | null;
+    saldo_inicial_centavos: string;
+    saldo_final_centavos: string;
+    sin_movimientos: boolean;
+    dia_mas_bajo: { fecha: string; saldo_centavos: string } | null;
+    primer_dia_negativo: { fecha: string; saldo_centavos: string } | null;
+    movimientos: {
+      asiento_id: string; numero: number; fecha: string; motivo: string; importe_centavos: string; saldo_despues_centavos: string;
+    }[];
+  };
   ventas: DiferenciaCierre & { estado: EstadoControlCierre; medios_pendientes: string[] };
   bandeja: { estado: EstadoControlCierre; propuestas: number; costos: number };
   arqueos: { estado: EstadoControlCierre; fechas_sin_motivo: string[] };
@@ -2341,7 +2355,7 @@ export type ControlesCierreFudo = {
   stock: { estado: EstadoControlCierre; falta_contar: string[]; revisar: string[]; sin_cuenta_de_compras: string[] };
 };
 
-const controlCierreFudo = z.enum(['caja', 'ventas', 'bandeja', 'arqueos', 'stock']);
+const controlCierreFudo = z.enum(['caja', 'caja_admin', 'ventas', 'bandeja', 'arqueos', 'stock']);
 
 function leerControlCierreFudo<C extends keyof ControlesCierreFudo>(
   usuario: ActorOperacion, libro: string, mes: string, control: C,

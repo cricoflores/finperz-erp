@@ -167,7 +167,7 @@ export default async function PaginaMovimientos({
   const cuentasImputables = cuentasLibro.filter((c) => c.activa && c.imputable);
   const cuentasManuales = cuentasImputables.filter((c) => activo.propinasActivadas || c.rol !== 'propinas');
   const cuentasMedioSalida = cuentasManuales.filter((c) =>
-    c.moneda === activo.monedaBase && c.tipo === 'activo' && /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo));
+    c.moneda === activo.monedaBase && c.tipo === 'activo' && (c.rol === 'caja_admin' || /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo)));
   const hayFiltros = Object.keys(filtros).length > 0;
   const hayCerradoEnLista = puedeRegistrar && hayDimensiones
     && asientos.some((a) => estadoDimension(a, cerrados.includes(a.fecha.slice(0, 7)), true) === 'Cerrado');

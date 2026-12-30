@@ -90,6 +90,7 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
             count(r.id)::int as movimientos
           from (values
             ('cajas', 'rol', 'caja'),
+            ('cajas', 'rol', 'caja_admin'),
             ('bancos', 'tipo', 'bancos'),
             ('plataformas-cobro', 'tipo', 'billetera_mp'),
             ('plataformas-cobro', 'tipo', 'pasarela_cobro'),

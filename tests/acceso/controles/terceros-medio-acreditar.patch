@@ -1,9 +1,9 @@
 diff --git a/packages/motor/src/index.ts b/packages/motor/src/index.ts
 --- a/packages/motor/src/index.ts
 +++ b/packages/motor/src/index.ts
-@@ -1510,7 +1510,7 @@ export async function listarOpcionesMovimientoTercero(usuario: ActorOperacion, l
+@@ -1511,7 +1511,7 @@ export async function listarOpcionesMovimientoTercero(usuario: ActorOperacion, l
        where c.id in (select a.cuenta_id from cadena a
-           where (a.rol in ('caja', 'bancos_plataformas') or (a.es_base and a.nombre_original = 'Cajas de locales'))
+           where a.rol in ('caja_admin', 'bancos_plataformas')
              and (a.id = a.cuenta_id or not a.cuenta_base))
 -        and not exists (select 1 from public.billeteras_mp b where b.libro_id = ${libroId}::uuid and b.cuenta_acreditar_id = c.id)
 +        or exists (select 1 from public.billeteras_mp b where b.libro_id = ${libroId}::uuid and b.cuenta_acreditar_id = c.id)
