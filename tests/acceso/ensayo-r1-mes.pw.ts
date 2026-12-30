@@ -262,10 +262,21 @@ test('R1.1 · ensaya el cierre de noviembre con Fudo inventado, mide tiempos y b
     await page.getByRole('button', { name: 'Cerrar noviembre', exact: true }).click();
     await expect(page.getByText('Listo para aprobar', { exact: true })).toBeVisible();
     const controles = page.locator('.cierre-controles li');
-    await expect(controles).toHaveCount(5);
-    for (let i = 0; i < 4; i += 1) await expect(controles.nth(i)).toContainText('Completo');
+    const controlesEsperados = [
+      ['Caja del libro contra Fudo, día por día', 'Completo'],
+      ['Caja administración sin días en negativo', 'Completo'],
+      ['Ventas del libro contra Fudo, sin propinas', 'Completo'],
+      ['Bandeja de revisión vacía', 'Completo'],
+      ['Arqueos con motivo', 'Completo'],
+      ['Stock de fin de mes contado', 'Revisar'],
+    ] as const;
+    await expect(controles, 'Los controles del cierre van en este orden.').toHaveCount(controlesEsperados.length);
+    for (const [i, [titulo, estado]] of controlesEsperados.entries()) {
+      await expect(controles.nth(i).locator('strong')).toHaveText(titulo);
+      await expect(controles.nth(i).getByRole('status')).toHaveText(estado);
+    }
     // El stock sin contar avisa, pero no frena la aprobación (#485).
-    await expect(controles.nth(4)).toContainText(/Stock de fin de mes contado.*Revisar.*Falta contar: Mercaderías e insumos\./);
+    await expect(controles.nth(5)).toContainText(/Falta contar: Mercaderías e insumos\./);
     await expect(page.getByText('Lo que falta', { exact: true })).toHaveCount(0);
     const ventas = pesos(CUADRO_ESPERADO.ventasTotalesSinPropinasCentavos);
     await expect(page.getByText(`Libro: ${ventas} · Fudo: ${ventas}`)).toBeVisible();

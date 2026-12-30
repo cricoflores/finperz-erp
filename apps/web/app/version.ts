@@ -13,7 +13,7 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     version: VERSION_ACTUAL,
     fecha: '30/12/2026',
     cambios: [
-      'En la ficha de clientes y proveedores, al registrar un pago o cobro primero elegís si sale de la caja local o de Caja administración. La caja local se mueve desde Fudo y lleva a la Bandeja filtrada; con Caja administración ves cómo queda la caja y un aviso si algún día queda en negativo.',
+      'En cada cliente o proveedor, al registrar un pago o cobro primero elegís si sale de la caja local o de Caja administración. La caja local se mueve desde Fudo y lleva a la Bandeja filtrada; con Caja administración ves cómo queda la caja y un aviso si algún día queda en negativo.',
       'El Cierre suma la tarjeta y el control de Caja administración sin días en negativo: frena si quedó negativa, muestra los movimientos del mes y los caminos para corregirla.',
     ],
   },
