@@ -46,6 +46,15 @@ language sql stable set search_path = '' as $$
     where l.libro_id = p_libro and l.id = p_cuenta and l.rol = 'caja'), p_cuenta);
 $$;
 
+-- Lo ya importado que sigue pendiente se corrige igual. Solo cambia la cuenta de origen: el control de cuentas de resultado
+-- desactivadas mira la contrapartida, que no se toca, y una propuesta vieja no puede frenar la migración.
+alter table public.propuestas disable trigger propuestas_cuenta_resultado_activa;
+update public.propuestas p set cuenta_origen_id = finperz_privado.fuera_de_caja_local(p.libro_id, p.cuenta_origen_id)
+from public.cuentas c
+where c.id = p.cuenta_origen_id and c.libro_id = p.libro_id and c.rol = 'caja'
+  and p.asiento_id is null and not p.descartada and p.fudo_tipo = 'gasto' and p.fudo_detalle->>'de_caja' = 'false';
+alter table public.propuestas enable trigger propuestas_cuenta_resultado_activa;
+
 -- 3. Cierre: saldo al terminar cada día. Varios movimientos del mismo día cuentan juntos.
 create function finperz_privado.caja_admin_cierre(p_libro uuid, p_mes date) returns jsonb
 language sql stable set search_path = '' as $$
@@ -81,22 +90,30 @@ language sql stable set search_path = '' as $$
     ) order by fecha, numero, orden), '[]') from movimientos));
 $$;
 
+-- El mismo aviso con Fudo y sin Fudo: qué día quedó en negativo y qué hacer. Sin días en negativo, no hay aviso.
+create function finperz_privado.aviso_caja_admin_cierre(p_libro uuid, p_mes date) returns text
+language sql stable set search_path = '' as $$
+  select format('Caja administración quedó en negativo el %s. Revisá los movimientos de ese día en el Libro diario y anotá la plata que entró o revertí el pago mal cargado.',
+    to_char((finperz_privado.caja_admin_cierre(p_libro, p_mes)#>>'{primer_dia_negativo,fecha}')::date, 'DD/MM/YYYY'))
+  where finperz_privado.caja_admin_cierre(p_libro, p_mes)->>'estado' <> 'ok';
+$$;
+
 -- El cierre sin Fudo no tiene los otros controles, pero este sí.
 create function finperz_privado.exigir_caja_admin_cierre(p_libro uuid, p_mes date) returns void
 language plpgsql stable set search_path = '' as $$
 declare
-  v_dia jsonb := finperz_privado.caja_admin_cierre(p_libro, p_mes)->'primer_dia_negativo';
+  v_aviso text := finperz_privado.aviso_caja_admin_cierre(p_libro, p_mes);
 begin
-  if jsonb_typeof(v_dia) = 'object' then
-    raise sqlstate 'FZ409' using constraint = 'cierre_caja_admin_negativa',
-      message = format('Todavía no se puede cerrar: Caja administración terminó en negativo el %s.', to_char((v_dia->>'fecha')::date, 'DD/MM/YYYY'));
+  if v_aviso is not null then
+    raise sqlstate 'FZ409' using constraint = 'cierre_caja_admin_negativa', message = 'Todavía no se puede cerrar: ' || v_aviso;
   end if;
 end;
 $$;
 
 revoke all on function finperz_privado.codigo_al_reiniciar(public.cuentas), finperz_privado.fuera_de_caja_local(uuid, uuid),
-  finperz_privado.caja_admin_cierre(uuid, date), finperz_privado.exigir_caja_admin_cierre(uuid, date)
-  from public, anon, authenticated, service_role;
+  finperz_privado.caja_admin_cierre(uuid, date), finperz_privado.aviso_caja_admin_cierre(uuid, date),
+  finperz_privado.exigir_caja_admin_cierre(uuid, date)
+  from public, anon, authenticated, service_role, finperz_motor, finperz_mcp;
 
 -- 4. Cambios sobre la última versión de cada función. Si el texto no está una sola vez, la migración falla.
 do $p$
@@ -107,6 +124,9 @@ begin
     ('clonar_configuracion(uuid,uuid,uuid,uuid)',
       E'\n      c.codigo, c.nombre, c.tipo, c.naturaleza,',
       E'\n      finperz_privado.codigo_al_reiniciar(c), c.nombre, c.tipo, c.naturaleza,'),
+    ('clonar_configuracion(uuid,uuid,uuid,uuid)', 'array_agg(distinct c.codigo)', 'array_agg(distinct finperz_privado.codigo_al_reiniciar(c))'),
+    ('clonar_configuracion(uuid,uuid,uuid,uuid)',
+      'c.activa or c.codigo = any(v_con_uso)', 'c.activa or finperz_privado.codigo_al_reiniciar(c) = any(v_con_uso)'),
     ('importar_fudo_en_libro_bloqueado(uuid,jsonb)',
       E'\n        when b.rama_b then v_caja\n',
       $n$
@@ -141,6 +161,9 @@ $n$),
       $a$array['caja', 'ventas', 'bandeja', 'arqueos']$a$, $n$array['caja', 'caja_admin', 'ventas', 'bandeja', 'arqueos']$n$),
     ('exigir_controles_cierre_fudo(uuid,date)',
       'array_append(v_faltan, v_control)', $n$array_append(v_faltan, replace(v_control, 'caja_admin', 'caja administración'))$n$),
+    ('exigir_controles_cierre_fudo(uuid,date)',
+      $a$array_to_string(v_faltan, ', '))$a$,
+      $n$array_to_string(v_faltan, ', ')) || coalesce(' ' || finperz_privado.aviso_caja_admin_cierre(p_libro, p_mes), '')$n$),
     ('preparar_cierre(uuid,date,text,text,text)',
       E'then return v_periodo.id; end if;\n  end if;\n',
       E'then return v_periodo.id; end if;\n  elsif v_libro.plan = ''negocio'' then\n    perform finperz_privado.exigir_caja_admin_cierre(p_libro, p_mes);\n  end if;\n'),

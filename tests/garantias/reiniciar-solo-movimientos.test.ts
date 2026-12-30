@@ -1,5 +1,6 @@
 // #480 (458-B1b) · Empezar de cero «Solo los movimientos»: la empresa se archiva y nace otra con la misma configuración. Todos los datos son inventados.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { reiniciarEmpresa, UsuarioAutenticado, type PreviaReinicio } from '../../packages/motor/src/index';
@@ -432,6 +433,39 @@ test('un medio que apunta a una cuenta desactivada dentro de un grupo propio tam
       where x.libro_id = ${r.libro} and x.nombre = 'Débito viejo'`).toEqual([{ nombre: 'Caja de ahorro vieja', activa: false, grupo: 'Banco que cerró', grupo_activo: false }]);
   };
   await falsoSin(comprobar, (tx) => cambiar(tx, CLONAR, "order by cardinality(string_to_array(codigo, '.')) desc, codigo desc", 'order by codigo'), /Tiene cuentas activas adentro/);
+});
+
+test('si el 07 era de una cuenta propia desactivada que usa un medio, el reinicio termina y Caja administración queda activa', async () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20270212120000_caja_administracion_base.sql', import.meta.url), 'utf8');
+  const fin = 'alter table public.cuentas enable trigger cuentas_base_inmutables;';
+  const bloque = sql.slice(sql.indexOf('alter table public.cuentas disable trigger'), sql.indexOf(fin) + fin.length);
+  const comprobar = async (tx: Bd) => {
+    // La empresa ya usaba el 07 antes de #514: la migración le da a Caja administración el primer código libre.
+    await tx`set local session_replication_role = replica`;
+    await tx`delete from public.cuentas where id = ${await cuentaDe(tx, m.libro, 'caja_admin')}`;
+    const [propia] = await tx<{ id: string }[]>`insert into public.cuentas ${tx({ libro_id: m.libro, padre_id: await cuentaDe(tx, m.libro, '1.1.01'), codigo_padre: '1.1.01', codigo: CAJA_ADMIN,
+      nombre: 'Caja vieja inventada', tipo: 'activo', naturaleza: 'deudora', moneda: 'ARS' })} returning id`;
+    await tx`set local session_replication_role = origin`;
+    await tx`insert into public.medios_pago (libro_id, nombre, tipo_destino, cuenta_id, canal) values (${m.libro}, 'Efectivo viejo', 'cuenta', ${propia.id}, 'salon')`;
+    await tx`update public.cuentas set activa = false where id = ${propia.id}`;
+    await tx.unsafe(bloque);
+    const [{ codigo }] = await tx<{ codigo: string }[]>`select codigo from public.cuentas where libro_id = ${m.libro} and rol = 'caja_admin'`;
+    expect(codigo).not.toBe(CAJA_ADMIN);
+
+    const r = await reiniciar(tx);
+    expect([...await tx`select nombre, codigo, rol, activa, es_base from public.cuentas where libro_id = ${r.libro}
+      and (rol = 'caja_admin' or nombre = 'Caja vieja inventada') order by nombre`]).toEqual([
+      { nombre: 'Caja administración', codigo: CAJA_ADMIN, rol: 'caja_admin', activa: true, es_base: true },
+      { nombre: 'Caja vieja inventada', codigo, rol: null, activa: false, es_base: false },
+    ]);
+    expect([...await tx`select c.nombre, c.activa from public.medios_pago x join public.cuentas c on c.id = x.cuenta_id
+      where x.libro_id = ${r.libro} and x.nombre = 'Efectivo viejo'`]).toEqual([{ nombre: 'Caja vieja inventada', activa: false }]);
+  };
+  // Con el código viejo intenta desactivar Caja administración; si quedó en uno solo de los dos lugares, el medio no se puede copiar.
+  const usadas = (tx: Bd) => cambiar(tx, CLONAR, 'array_agg(distinct finperz_privado.codigo_al_reiniciar(c))', 'array_agg(distinct c.codigo)');
+  const nacen = (tx: Bd) => cambiar(tx, CLONAR, 'finperz_privado.codigo_al_reiniciar(c) = any(v_con_uso)', 'c.codigo = any(v_con_uso)');
+  await falsoSin(comprobar, async (tx) => { await usadas(tx); await nacen(tx); }, /1\.1\.01\.07 es mínima del plan base: no se desactiva/);
+  for (const una of [usadas, nacen]) await falsoSin(comprobar, una, /La cuenta de destino del medio de pago/);
 });
 
 test('solo se activa por un momento la cuenta desactivada que un medio copiado va a usar', async () => {

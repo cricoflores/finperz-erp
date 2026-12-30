@@ -5,10 +5,10 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { conPostgres, type TransaccionPrueba } from '../../packages/db/test/postgres';
 import {
-  aprobarCierre, consultarControlCierreFudo, consultarPeriodo, ejecutarComando, importarFudo, listarPropuestas, prepararCierre, UsuarioAutenticado,
+  aprobarCierre, consultarControlCierreFudo, consultarPeriodo, crearCredencialAsistente, ejecutarComando, importarFudo, listarPropuestas, prepararCierre, UsuarioAutenticado,
 } from '../../packages/motor/src';
 import { comoUsuarioSQL, enTransaccionDePrueba, entrar, liberarMotor, prepararMotor, type Sesion } from './entorno';
-import { archivoFudo, cambiarFuncion, comoAprobadorSQL } from './mcp-agentes';
+import { archivoFudo, cambiarFuncion, comoAprobadorSQL, herramienta, servidorMcp } from './mcp-agentes';
 
 type Tx = TransaccionPrueba;
 type Comando = Parameters<typeof ejecutarComando>[1];
@@ -22,6 +22,13 @@ const MEDIO = 'finperz_privado.configurar_medio_pago(uuid,jsonb)';
 const IMPORTAR = 'finperz_privado.importar_fudo_en_libro_bloqueado(uuid,jsonb)';
 const CIERRE = 'finperz_privado.caja_admin_cierre(uuid,date)';
 const DISPONIBLE = 'finperz_privado.es_medio_pago_disponible(uuid,uuid)';
+const AVISO = (dia: string) => `Caja administración quedó en negativo el ${dia}. Revisá los movimientos de ese día en el Libro diario y anotá la plata que entró o revertí el pago mal cargado.`;
+/** Un tramo de la migración, tal como está escrito, para correrlo sobre datos que ya existían. */
+function tramo(desde: string, hasta: string) {
+  const sql = readFileSync(new URL('../../supabase/migrations/20270212120000_caja_administracion_base.sql', import.meta.url), 'utf8');
+  expect([sql.split(desde).length, sql.split(hasta).length], 'el tramo está una sola vez').toEqual([2, 2]);
+  return sql.slice(sql.indexOf(desde), sql.indexOf(hasta) + hasta.length);
+}
 let dueno: Sesion; let ajeno: Sesion;
 let app: UsuarioAutenticado; let api: UsuarioAutenticado; let actorAjeno: UsuarioAutenticado;
 
@@ -130,9 +137,7 @@ test('la cuenta viene con el plan de negocio, no está en el personal y no se de
 
 test('un negocio que ya existía recibe la cuenta una sola vez; si el 07 es de una cuenta propia, toma el primer código libre', async () => {
   const [n, ocupado] = [await negocio(), await negocio()];
-  const sql = readFileSync(new URL('../../supabase/migrations/20270212120000_caja_administracion_base.sql', import.meta.url), 'utf8');
-  const fin = 'alter table public.cuentas enable trigger cuentas_base_inmutables;';
-  const bloque = sql.slice(sql.indexOf('alter table public.cuentas disable trigger'), sql.indexOf(fin) + fin.length);
+  const bloque = tramo('alter table public.cuentas disable trigger', 'alter table public.cuentas enable trigger cuentas_base_inmutables;');
   await enTransaccionDePrueba(async (tx) => {
     await tx`set local session_replication_role = replica`;
     await tx`delete from public.cuentas where id in ${tx([n.admin, ocupado.admin])}`;
@@ -175,8 +180,9 @@ test('Fudo: lo que no sale de la caja va a Caja administración, la caja del loc
 
   // Control negativo 4, con Fudo: sin Caja administración entre los controles, el mes se podría cerrar en negativo.
   await conControlNegativo((tx) => expect(prepararSql(tx, n)).rejects.toMatchObject({
-    code: 'FZ409', message: 'Todavía no se puede cerrar: revisá caja administración.',
+    code: 'FZ409', constraint_name: 'cierre_fudo_controles', message: `Todavía no se puede cerrar: revisá caja administración. ${AVISO('14/11/2026')}`,
   }), (tx) => cambiarFuncion(tx, EXIGIR, "'caja', 'caja_admin',", "'caja',"));
+  await expect(preparar(n), 'el aviso llega entero a la persona').rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining(AVISO('14/11/2026')) });
 
   await mover(n, '2026-11-14', 1_200_000);
   expect(await consultarControlCierreFudo(app, n.libro, MES, 'caja'), 'no mueve la caja del local').toEqual(cajaLocal);
@@ -200,6 +206,14 @@ test('Fudo: un medio pendiente que después se asigna a la caja del local tampoc
     await medio(tx, n.caja);
     expect(await origenes(tx, n)).toEqual([n.admin, n.caja]);
   };
+  // Un medio de cuenta corriente de clientes vuelve a la caja del local, salvo lo que no sale de la caja.
+  const aCuentaCorriente = async (tx: Tx) => {
+    await importarSql(tx, n, filas);
+    await enSql(tx, 'configurar_medio_pago', { libro_id: n.libro, nombre: 'Efectivo', tipo_destino: 'cuenta_corriente_clientes', canal: 'salon' });
+    expect(await origenes(tx, n)).toEqual([n.admin, n.caja]);
+  };
+  await conControlNegativo(aCuentaCorriente, (tx) => cambiarFuncion(tx, MEDIO,
+    'finperz_privado.fuera_de_caja_local(p_libro, coalesce(v_caja_cta.id, cuenta_origen_id))', 'coalesce(v_caja_cta.id, cuenta_origen_id)'));
   // Control negativo 2: si se ignora «no sale de caja» al importar o al asignar el medio, se pone en rojo.
   await conControlNegativo(alImportar, (tx) => cambiarFuncion(tx, IMPORTAR, "b.detalle->>'de_caja' = 'false'", 'false'));
   await conControlNegativo(alAsignar, (tx) => cambiarFuncion(tx, MEDIO,
@@ -209,6 +223,65 @@ test('Fudo: un medio pendiente que después se asigna a la caja del local tampoc
     await importarSql(tx, n, [gastoSql(2, '100', 'Transferencia', false)]);
     expect(await origenes(tx, n), 'un gasto pagado por el banco sigue saliendo del banco').toEqual([banco.id]);
   });
+});
+
+test.each([['abierto', false], ['cerrado', true]])('Fudo: lo ya importado y pendiente pasa a Caja administración en la migración, con el mes %s', async (_, cerrado) => {
+  const n = await negocio();
+  const banco = await op('crear_cuenta', { libro_id: n.libro, tipo_cuenta: 'bancos', nombre: 'Banco Inventado', moneda: 'ARS' });
+  const apagada = await op('crear_cuenta', { cuenta_id: n.c['5.3'], nombre: 'Gasto que ya no se usa' });
+  const desde = 'alter table public.propuestas disable trigger propuestas_cuenta_resultado_activa;';
+  const hasta = 'alter table public.propuestas enable trigger propuestas_cuenta_resultado_activa;';
+  const bloque = tramo(desde, hasta);
+  const comprobar = (sql: string) => async (tx: Tx) => {
+    for (const [nombre, cuenta_id] of [['Efectivo', n.caja], ['Transferencia', banco.id]]) {
+      await enSql(tx, 'configurar_medio_pago', { libro_id: n.libro, nombre, tipo_destino: 'cuenta', canal: 'salon', cuenta_id });
+    }
+    await importarSql(tx, n, [
+      gastoSql(2, '1200000', 'Efectivo', false), gastoSql(3, '1300000', '', false), gastoSql(4, '800000', 'Efectivo', true),
+      gastoSql(5, '500000', 'Transferencia', false), gastoSql(6, '400000', 'Efectivo', false), gastoSql(7, '300000', 'Efectivo', false),
+      gastoSql(8, '200000', 'Medio sin asignar', false),
+    ]);
+    // Como quedaba antes de #514: todo lo que no tenía banco salía de la caja del local.
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.propuestas set cuenta_origen_id = ${n.caja} where libro_id = ${n.libro} and linea <> 5`;
+    await tx`set local session_replication_role = origin`;
+    const [{ id: confirmada }] = await tx<{ id: string }[]>`select id from public.propuestas where libro_id = ${n.libro} and linea = 7`;
+    await enSql(tx, 'corregir_propuesta', { propuesta_id: confirmada, contrapartida_id: n.c['5.3.02'] });
+    await enSql(tx, 'confirmar_propuestas', { libro_id: n.libro, propuestas: [confirmada] });
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.propuestas set descartada = true, motivo_descarte = 'Repetida' where libro_id = ${n.libro} and linea = 6`;
+    // Una propuesta vieja puede apuntar a una cuenta de gasto que ya está desactivada.
+    await tx`update public.cuentas set activa = false where id = ${apagada.id}`;
+    await tx`update public.propuestas set contrapartida_id = ${apagada.id} where libro_id = ${n.libro} and linea = 8`;
+    if (cerrado) {
+      await tx`insert into public.periodos (libro_id, mes, resultado_control, preparado_por, preparado_actor_tipo, preparado_canal, aprobado_por, nombre_aprobador, aprobado_en)
+        values (${n.libro}, ${`${MES}-01`}, 'ok', ${dueno.id}, 'persona', 'app', ${dueno.id}, 'Titular Ejemplo', now())`;
+    }
+    await tx`set local session_replication_role = origin`;
+    const foto = async () => ({
+      propuestas: [...await tx<{ linea: number; resto: object }[]>`select linea, to_jsonb(p) - 'cuenta_origen_id' as resto from public.propuestas p where libro_id = ${n.libro} order by linea`],
+      asientos: [...await tx`select to_jsonb(a) as a, to_jsonb(r) as r from public.asientos a join public.renglones r on r.asiento_id = a.id where a.libro_id = ${n.libro} order by a.numero, r.orden`],
+    });
+    const antes = await foto();
+    expect(antes.asientos.length).toBeGreaterThan(0);
+    for (let vez = 0; vez < 2; vez += 1) await tx.unsafe(sql);
+    // Pasan 2 (con medio asignado), 3 (sin medio) y 8 (medio sin asignar). Quedan igual: sale de caja, banco, descartada y confirmada.
+    expect(await origenes(tx, n)).toEqual([n.admin, n.admin, n.caja, banco.id, n.caja, n.caja, n.admin]);
+    expect(await foto(), 'solo cambia la cuenta de origen').toEqual(antes);
+    const [{ prendido }] = await tx`select tgenabled = 'O' as prendido from pg_trigger where tgrelid = 'public.propuestas'::regclass and tgname = 'propuestas_cuenta_resultado_activa'`;
+    expect(prendido).toBe(true);
+  };
+  const sin = (parte: string, por = '') => {
+    expect(bloque.split(parte)).toHaveLength(2);
+    return comprobar(bloque.replace(parte, por));
+  };
+  await enTransaccionDePrueba(comprobar(bloque));
+  // Controles negativos: sin el cambio, o si alcanza descartadas, gastos que salen de caja o confirmadas, se pone en rojo.
+  await enTransaccionDePrueba((tx) => expect(comprobar('select 1')(tx)).rejects.toMatchObject(enRojo));
+  await enTransaccionDePrueba((tx) => expect(sin(' and not p.descartada')(tx)).rejects.toMatchObject(enRojo));
+  await enTransaccionDePrueba((tx) => expect(sin(" and p.fudo_detalle->>'de_caja' = 'false'")(tx)).rejects.toMatchObject(enRojo));
+  await enTransaccionDePrueba((tx) => expect(sin('p.asiento_id is null and ')(tx)).rejects.toMatchObject({ constraint_name: 'propuestas_confirmadas_inmutables' }));
+  await enTransaccionDePrueba((tx) => expect(sin(desde)(tx)).rejects.toMatchObject({ constraint_name: 'cuenta_inactiva_en_propuesta' }));
 });
 
 test('Terceros: se paga y se cobra con Caja administración; la plata de los locales se rechaza por app, API y MCP', async () => {
@@ -281,7 +354,7 @@ test('un solo día en negativo frena preparar y aprobar, también sin Fudo; el a
     estado: 'advertencia', saldo_final_centavos: '3320000',
     dia_mas_bajo: { fecha: '2026-11-27', saldo_centavos: '-1180000' }, primer_dia_negativo: { fecha: '2026-11-27', saldo_centavos: '-1180000' },
   });
-  const rechazo = { code: 'FZ409', constraint_name: 'cierre_caja_admin_negativa', message: 'Todavía no se puede cerrar: Caja administración terminó en negativo el 27/11/2026.' };
+  const rechazo = { code: 'FZ409', constraint_name: 'cierre_caja_admin_negativa', message: `Todavía no se puede cerrar: ${AVISO('27/11/2026')}` };
   await expect(aprobarCierre(app, randomUUID(), periodo, { segundo_factor: dueno.segundoFactor() }))
     .rejects.toMatchObject({ codigo: 'conflicto', message: rechazo.message });
   expect(await consultarPeriodo(app, n.libro, MES)).toMatchObject({ estado: 'listo_para_cerrar', aprobado_por: null });
@@ -306,11 +379,31 @@ test('un solo día en negativo frena preparar y aprobar, también sin Fudo; el a
   expect(await aprobarCierre(app, randomUUID(), periodo, { segundo_factor: dueno.segundoFactor() })).toMatchObject({ estado: 'cerrado' });
 });
 
+test('por MCP, declarar «ok» con un día en negativo se rechaza y no crea el pedido de cierre', async () => {
+  const n = await conNoviembre([['2026-11-27', -3_000_000]]);
+  const periodos = () => conPostgres((bd) => bd`select mes from public.periodos where libro_id = ${n.libro}`);
+  const servidor = await servidorMcp();
+  try {
+    const { token } = await crearCredencialAsistente(app, randomUUID(), {
+      sujeto_id: n.sujeto, nombre: 'Asistente inventado', segundo_factor: dueno.segundoFactor(),
+    }) as { token: string };
+    const pedir = () => herramienta(servidor.url, token, 'preparar_cierre', { libro_id: n.libro, mes: MES, resultado_control: 'ok' });
+    expect(await pedir()).toEqual({ estado: 409, error: `Todavía no se puede cerrar: ${AVISO('27/11/2026')}` });
+    expect([...await periodos()]).toEqual([]);
+    // El mismo asistente sí puede cuando el día deja de estar en negativo: lo que frenaba era el saldo, no el permiso.
+    await mover(n, '2026-11-27', 1_180_000);
+    expect(await pedir()).toMatchObject({ id: expect.any(String) });
+    expect(await periodos()).toHaveLength(1);
+  } finally {
+    await servidor.cerrar();
+  }
+});
+
 test('G7: nadie llama por su cuenta a las funciones internas', async () => {
   const filas = await conPostgres((bd) => bd<{ f: string; r: string }[]>`
     select p.oid::regprocedure::text as f, r.rolname as r from pg_proc p cross join pg_roles r
-    where p.pronamespace = 'finperz_privado'::regnamespace and r.rolname in ('anon', 'authenticated', 'service_role')
-      and p.proname in ('codigo_al_reiniciar', 'fuera_de_caja_local', 'caja_admin_cierre', 'exigir_caja_admin_cierre')
+    where p.pronamespace = 'finperz_privado'::regnamespace and r.rolname in ('anon', 'authenticated', 'service_role', 'finperz_motor', 'finperz_mcp')
+      and p.proname in ('codigo_al_reiniciar', 'fuera_de_caja_local', 'caja_admin_cierre', 'aviso_caja_admin_cierre', 'exigir_caja_admin_cierre')
       and has_function_privilege(r.oid, p.oid, 'execute')`);
   expect([...filas]).toEqual([]);
 });
