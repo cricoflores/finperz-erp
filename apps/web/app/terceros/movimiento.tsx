@@ -43,8 +43,8 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
   const esCajaAdmin = !compra && Boolean(elegida?.es_caja_admin);
   const tipoCaja = tipo === 'cobro' ? 'cobro' : 'pago';
   const caja = esCajaAdmin && opciones.caja_admin ? proyectarCajaAdmin(opciones.caja_admin, tipoCaja, f.fecha, importe) : null;
-  const avisoCaja = caja?.diaMasBajo && caja.diaMasBajo.saldo < 0n
-    ? avisoCajaAdmin(caja.diaMasBajo.fecha, caja.diaMasBajo.saldo, f.fecha.slice(0, 7)) : '';
+  const avisoCaja = caja?.primerDiaNegativo
+    ? avisoCajaAdmin(caja.primerDiaNegativo.fecha, caja.primerDiaNegativo.saldo) : '';
   const parcial = !excede && t.parcial;
   const errores = {
     importe: importe <= 0n && 'Poné un importe mayor que cero.', cuenta: !f.cuenta && t.sinCuenta, fecha: !f.fecha && 'Elegí la fecha.',
@@ -73,7 +73,7 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
     evento.preventDefault();
     if (cerrojo.current || frenado || local) return;
     setIntento(true);
-    const campo = (['importe', 'cuenta', 'fecha'] as const).find((c) => errores[c]);
+    const campo = (compra ? (['importe', 'cuenta', 'fecha'] as const) : (['cuenta', 'importe', 'fecha'] as const)).find((c) => errores[c]);
     if (campo) { formulario.current?.querySelector<HTMLElement>(`[name="${campo}"]`)?.focus(); return; }
     cerrojo.current = true;
     setEnviando(true);
@@ -98,7 +98,7 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
           <input type="radio" name="cuenta" value="caja_local" checked={local} onChange={() => cambiar({ cuenta: 'caja_local' })} />
           <span className="caja"><strong>Caja local</strong><small>La caja que llevás en Fudo</small></span>
         </label>
-        {opciones.medios_disponibles.map((c) => (
+        {[...opciones.medios_disponibles].sort((a, b) => Number(b.es_caja_admin) - Number(a.es_caja_admin)).map((c) => (
           <label className="opcion" key={c.id}>
             <input type="radio" name="cuenta" value={c.id} checked={f.cuenta === c.id} onChange={() => cambiar({ cuenta: c.id })} />
             <span className="caja"><strong>{c.nombre}</strong>{c.es_caja_admin && <small>El efectivo que manejás fuera de Fudo</small>}</span>

@@ -1117,7 +1117,7 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .cierre-controles summary { cursor: pointer; }
 .cierre-controles details { min-inline-size: 0; }
 .cierre-controles table { min-inline-size: 30rem; }
-.cierre-controles .tabla-num { white-space: nowrap; }
+.cierre-controles .tabla-num, .cierre-controles .cl-fecha { white-space: nowrap; }
 .cierre-controles details > * + * { margin-block: var(--space-3); }
 .cierre-controles caption { text-align: start; }
 .cierre-controles > li > .cl-caminos { grid-column: 1 / -1; margin: 0; }

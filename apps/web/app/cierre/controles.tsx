@@ -72,14 +72,14 @@ function MovimientosCajaAdmin({ admin, moneda }: { admin: ControlesCierreFudo['c
   return (
     <details>
       <summary>Ver los movimientos del mes</summary>
+      <p>Movimientos de Caja administración en el mes</p>
       <div className="tabla-scroll" role="region" aria-label="Movimientos de Caja administración" tabIndex={0}>
-        <table className="tabla-fudo">
-          <caption>Movimientos de Caja administración en el mes</caption>
-          <thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col" className="tabla-num">Importe</th><th scope="col" className="tabla-num">Quedaba</th></tr></thead>
+        <table className="tabla-fudo" aria-label="Movimientos de Caja administración en el mes">
+          <thead><tr><th scope="col" className="cl-fecha">Fecha</th><th scope="col">Movimiento</th><th scope="col" className="tabla-num">Importe</th><th scope="col" className="tabla-num">Quedaba</th></tr></thead>
           <tbody>
             {admin.movimientos.map((m, indice) => (
               <tr key={`${m.asiento_id}-${m.fecha}-${indice}`} className={BigInt(m.saldo_despues_centavos) < 0n ? 'cl-fila-mala' : undefined}>
-                <td className="monto">{fechaCorta(m.fecha)}</td>
+                <td className="monto cl-fecha">{fechaCorta(m.fecha)}</td>
                 <td>{m.motivo}</td>
                 <td className="tabla-num monto">{formatearCentavos(m.importe_centavos, { moneda, conSigno: true })}</td>
                 <td className="tabla-num monto">{formatearCentavos(m.saldo_despues_centavos, { moneda })}</td>
@@ -97,10 +97,12 @@ function ExplicacionCajaAdmin({ admin, libro, mes, moneda }: {
 }) {
   if (admin.estado === 'ok') {
     const bajo = admin.dia_mas_bajo;
+    const arranque = BigInt(admin.saldo_inicial_centavos) <= BigInt(bajo?.saldo_centavos ?? '0');
     return (
       <>
         <p>{admin.sin_movimientos || !bajo ? 'Sin movimientos en el mes.'
-          : `El día con menos plata fue el ${diaMes(bajo.fecha)}, con ${formatearCentavos(bajo.saldo_centavos, { moneda })}. No hace falta contarla para cerrar.`}</p>
+          : arranque ? `El día con menos plata fue al arrancar el mes, el ${diaMes(`${mes}-01`)}, con ${formatearCentavos(admin.saldo_inicial_centavos, { moneda })}. No hace falta contarla para cerrar.`
+            : `El día con menos plata fue el ${diaMes(bajo.fecha)}, con ${formatearCentavos(bajo.saldo_centavos, { moneda })}. No hace falta contarla para cerrar.`}</p>
         <MovimientosCajaAdmin admin={admin} moneda={moneda} />
       </>
     );

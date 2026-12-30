@@ -78,15 +78,17 @@ test('492 · Cobro parcial: baja la deuda, no cambia el Resultado y un doble cli
     await importe(page).fill(malo);
     await enviar(page).click();
     await expect(page.locator('#mov-importe-error'), malo).toHaveText('Poné un importe mayor que cero.');
-    await expect(importe(page)).toBeFocused();
+    await expect(page.getByRole('radio', { name: /^Caja local/ }), 'El foco sigue el orden visual: primero el medio.').toBeFocused();
   }
   await expect(importe(page)).toHaveAccessibleDescription('Poné un importe mayor que cero. Podés poner un importe menor que la deuda: es un cobro parcial.');
   await expect(page.locator('#mov-cuenta-error')).toHaveText('Elegí dónde entró el cobro.');
   await revisarPantalla(page, '.terceros', 'estado-6-cobro-con-errores', info);
   expect(await cuantos(libro)).toBe(asientos);
 
-  await importe(page).fill('25.000,00');
   await medio(page, 'Banco Ejemplo').check();
+  await enviar(page).click();
+  await expect(importe(page), 'Después del medio, el foco va al importe.').toBeFocused();
+  await importe(page).fill('25.000,00');
   await fecha(page).fill('2026-11-25');
   await expect(page.getByText('Podés poner un importe menor que la deuda: es un cobro parcial.')).toBeVisible();
   await expect(error(page)).toHaveCount(0);

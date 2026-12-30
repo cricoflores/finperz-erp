@@ -87,8 +87,8 @@ export const textosMovimiento = {
   },
 } as const;
 
-export const avisoCajaAdmin = (fecha: string, saldo: bigint, mes: string) =>
-  `La caja administración queda en ${formatearCentavos(saldo)} el ${fechaCorta(fecha).slice(0, 5)}. No había tanta plata ese día. Podés anotarlo igual, pero ${nombreMes(mes).split(' ')[0]} no se cierra hasta que anotes de dónde salió.`;
+export const avisoCajaAdmin = (fecha: string, saldo: bigint) =>
+  `La caja administración queda en ${formatearCentavos(saldo)} el ${fechaCorta(fecha).slice(0, 5)}. No había tanta plata ese día. Podés anotarlo igual, pero ${nombreMes(fecha.slice(0, 7)).split(' ')[0]} no se cierra hasta que anotes de dónde salió.`;
 
 /** El aviso de éxito sale del asiento guardado y de la operación ya comprobada, no de lo que diga el enlace. */
 export function avisoRegistrado(

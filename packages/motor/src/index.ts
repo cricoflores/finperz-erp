@@ -2397,9 +2397,9 @@ function leerControlCierreFudo<C extends keyof ControlesCierreFudo>(
 
 export const consultarControlCierreFudo = <C extends keyof ControlesCierreFudo>(usuario: ActorOperacion, libro: string, mes: string, control: C) =>
   leerControlCierreFudo(usuario, libro, mes, control).catch((error: unknown) => {
-    // 22023/42883 al pedir un control: la base todavía no conoce ese control (migración pendiente). Sale tal cual para la pantalla.
+    // 22023/42883 al pedir caja administración: la base todavía no conoce ese control (migración pendiente). Sale tal cual para la pantalla.
     const codigo = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: unknown }).code : undefined;
-    if (codigo === '22023' || codigo === '42883') throw error;
+    if (control === 'caja_admin' && (codigo === '22023' || codigo === '42883')) throw error;
     return traducirErrorDb(error, 'preparar_cierre');
   });
 

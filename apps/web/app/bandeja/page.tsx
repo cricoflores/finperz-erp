@@ -99,7 +99,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const mes = fecha ? fecha.slice(0, 7) : typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
   const [{ avisos }, resumenFudo, propinasFrenan] = await Promise.all([
-    consultarDesvioMp(persona, activo.libroId, mes),
+    filtroCaja ? Promise.resolve({ avisos: [] as Aviso[] }) : consultarDesvioMp(persona, activo.libroId, mes),
     resueltos || filtroCaja ? Promise.resolve(null) : resumenBandejaFudo(activo.libroId, mes),
     resueltos ? Promise.resolve([] as string[]) : consultarPropinasFudoQueFrenan(persona, activo.libroId, bandeja.propuestas.map((p) => p.id)),
   ]);
@@ -226,6 +226,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             <p className="bandeja-filtro">Pendientes de la caja local{' '}
               <Link className="enlace" href={`/bandeja?${new URLSearchParams({ libro: activo.libroId })}`}>Ver toda la Bandeja</Link>
             </p>
+            {paginacion.total_paginas > 1 && <RangoVisible {...paginacion} />}
             <div className="bandeja-listado">
               {tarjetas.map((propuesta) =>
                 <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas}

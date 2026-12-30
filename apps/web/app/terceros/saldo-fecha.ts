@@ -40,21 +40,18 @@ export type CajaAdmin = {
 
 /**
  * Proyecta la caja administración con un cobro (suma) o un pago (resta) al cierre de su fecha.
- * Mira todos los cierres diarios: un día intermedio negativo avisa aunque el último termine en positivo.
+ * Mira solo los cierres desde la fecha elegida en adelante y devuelve el primer día en negativo.
  */
 export function proyectarCajaAdmin(caja: CajaAdmin, tipo: 'cobro' | 'pago', fecha: string, importe: bigint) {
   const actual = BigInt(caja.saldo_centavos);
   const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(fecha);
   const delta = fechaValida && importe > 0n ? (tipo === 'cobro' ? importe : -importe) : 0n;
   const queda = actual + delta;
-  if (importe <= 0n || !fechaValida) return { actual, movimiento: delta, queda, diaMasBajo: null };
+  if (importe <= 0n || !fechaValida) return { actual, movimiento: delta, queda, primerDiaNegativo: null };
   const orden = [...caja.saldos_diarios].sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const dias = orden.filter((d) => d.fecha < fecha).map((d) => ({ fecha: d.fecha, saldo: BigInt(d.saldo_centavos) }));
+  const previo = BigInt(orden.filter((d) => d.fecha < fecha).at(-1)?.saldo_centavos ?? '0');
   const mismo = orden.find((d) => d.fecha === fecha);
-  const previo = dias.at(-1)?.saldo ?? 0n;
-  dias.push({ fecha, saldo: (mismo ? BigInt(mismo.saldo_centavos) : previo) + delta });
+  const dias = [{ fecha, saldo: (mismo ? BigInt(mismo.saldo_centavos) : previo) + delta }];
   for (const d of orden) if (d.fecha > fecha) dias.push({ fecha: d.fecha, saldo: BigInt(d.saldo_centavos) + delta });
-  let diaMasBajo = dias[0];
-  for (const d of dias) if (d.saldo < diaMasBajo.saldo) diaMasBajo = d;
-  return { actual, movimiento: delta, queda, diaMasBajo };
+  return { actual, movimiento: delta, queda, primerDiaNegativo: dias.find((d) => d.saldo < 0n) ?? null };
 }

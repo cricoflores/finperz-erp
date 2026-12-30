@@ -42,7 +42,7 @@ export async function verificarControl<C extends keyof ControlesCierreFudo>(libr
   try {
     return await conPersona((persona) => consultarControlCierreFudo(persona, libro, mes, control));
   } catch (error) {
-    if (faltaControlCajaAdmin(error)) {
+    if (control === 'caja_admin' && faltaControlCajaAdmin(error)) {
       return { ok: false, error: 'Falta actualizar la base de datos para revisar la caja administración. Aplicá la actualización pendiente y probá de nuevo.' } as const;
     }
     throw error;

@@ -93,8 +93,19 @@ test('515 · Ficha: caja local y caja administración', async ({ page }, info) =
   const radios = await page.locator('.terceros form label.opcion').allTextContents();
   expect(radios[0]).toContain('Caja local');
   expect(radios[0]).toContain('La caja que llevás en Fudo');
-  const admin = radios.find((texto) => texto.includes('Caja administración'));
-  expect(admin).toContain('El efectivo que manejás fuera de Fudo');
+  expect(radios[1], 'Caja administración va justo después de Caja local.').toContain('Caja administración');
+  expect(radios[1]).toContain('El efectivo que manejás fuera de Fudo');
+
+  // Foco en orden visual al enviar con errores: medio, importe, fecha.
+  await fecha(page).fill('');
+  await enviar(page).click();
+  await expect(medio(page, 'Caja local')).toBeFocused();
+  await medio(page, 'Caja administración').check();
+  await enviar(page).click();
+  await expect(importe(page)).toBeFocused();
+  await importe(page).fill('1.000');
+  await enviar(page).click();
+  await expect(fecha(page)).toBeFocused();
 
   // Estado 4 · Caja local: no se escribe nada y lleva a la Bandeja filtrada.
   await medio(page, 'Caja local').check();
@@ -151,6 +162,20 @@ test('515 · Ficha: caja local y caja administración', async ({ page }, info) =
   await expect(page.locator('.terceros-local')).toContainText('Si ya lo confirmaste como venta, no lo cargues de nuevo en Fudo.');
   expect(await plano(panelCuenta.locator('dl'))).toBe('Te debe hoy$ 100.400,00');
   await revisarPantalla(page, '.terceros', 'estado-4-caja-local-cobro', info);
+
+  // Compra sin pagar: el foco va importe, cuenta, fecha.
+  await page.goto(`/proveedores/${proveedor.id}/compra?libro=${libro}`);
+  await page.waitForLoadState('networkidle');
+  await enviar(page).click();
+  await expect(importe(page)).toBeFocused();
+  await importe(page).fill('1.000');
+  await enviar(page).click();
+  await expect(page.locator('#mov-cuenta')).toBeFocused();
+  await page.locator('#mov-cuenta').selectOption({ index: 1 });
+  await fecha(page).fill('');
+  await expect(fecha(page)).toHaveValue('');
+  await enviar(page).click();
+  await expect(fecha(page)).toBeFocused();
 });
 
 test('515 · Bandeja filtrada a la caja local', async ({ page }, info) => {
@@ -204,6 +229,28 @@ test('515 · Bandeja filtrada a la caja local', async ({ page }, info) => {
   await expect(page.getByRole('link', { name: /Volver a la ficha/ })).toHaveCount(0);
   await expect(page.locator('.bandeja-filtro')).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(1);
+
+  // Con caja=local no se consulta el desvío de Mercado Pago: sin permiso en esa función la vista sigue.
+  await conPostgres((bd) => bd.unsafe('revoke execute on function public.consultar_desvio_mp(uuid, date, uuid) from authenticated'));
+  try {
+    await page.goto(`/bandeja?libro=${libro}&caja=local`);
+    await expect(page.locator('.bandeja-filtro')).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(1);
+  } finally {
+    await conPostgres((bd) => bd.unsafe('grant execute on function public.consultar_desvio_mp(uuid, date, uuid) to authenticated'));
+  }
+
+  // Con más de una página, el filtro muestra el rango visible.
+  await importarGastos(page, libro, Array.from({ length: 50 }, (_, i) => ({
+    id: `paginado-local-${i + 1}`, proveedor: 'Verdulería Ejemplo', categoria: 'Varios',
+    comentario: `Verdura paginada inventada ${i + 1}`, fecha: '28/11/2026', importe: '1.000,00', deCaja: 'Si',
+  })));
+  await page.goto(`/bandeja?libro=${libro}&caja=local`);
+  await expect(page.getByText('Mostrando 1–50 de 51', { exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Paginación' })).toContainText('Página 1 de 2');
+  await page.getByRole('navigation', { name: 'Paginación' }).getByRole('link', { name: 'Siguiente' }).click();
+  await expect(page).toHaveURL(/caja=local.*pagina=2/);
+  await expect(page.getByText('Mostrando 51–51 de 51', { exact: true })).toBeVisible();
 });
 
 test('515 · Cierre en orden con stock sin contar', async ({ page }, info) => {
@@ -227,7 +274,7 @@ test('515 · Cierre en orden con stock sin contar', async ({ page }, info) => {
   await expect(saldos).toContainText('$ 63.200,00');
   const control = page.locator('.cierre-controles li').filter({ hasText: 'Caja administración sin días en negativo' });
   await expect(control).toContainText('Completo');
-  await expect(control).toContainText('El día con menos plata fue el 26/11, con $ 18.200,00. No hace falta contarla para cerrar.');
+  await expect(control).toContainText('El día con menos plata fue al arrancar el mes, el 01/11, con $ 0,00. No hace falta contarla para cerrar.');
   await expect(page.getByText('Si esa plata ya la tenías cuando empezaste')).toHaveCount(0);
   await control.getByText('Ver los movimientos del mes').click();
   const tabla = control.getByRole('region', { name: 'Movimientos de Caja administración' });
@@ -236,7 +283,15 @@ test('515 · Cierre en orden con stock sin contar', async ({ page }, info) => {
   }
   await expect(tabla.locator('tbody tr')).toHaveCount(4);
   await expect(tabla.locator('tbody tr.cl-fila-mala')).toHaveCount(0);
+  await expect(tabla.locator('tbody td.cl-fecha')).toHaveText(['05/11/2026', '13/11/2026', '26/11/2026', '30/11/2026']);
+  for (const celda of await tabla.locator('thead th.cl-fecha, tbody td.cl-fecha').all()) {
+    expect(await celda.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('nowrap');
+  }
+  const tituloTabla = control.getByText('Movimientos de Caja administración en el mes', { exact: true });
+  await expect(tituloTabla).toBeVisible();
   await mirar(page, 'estado-13-cierre-en-orden', info);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await tituloTabla.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test('515 · Cierre con día negativo y nota del saldo inicial', async ({ page }, info) => {
@@ -294,10 +349,21 @@ test('515 · Cierre con día negativo y nota del saldo inicial', async ({ page }
 });
 
 test('515 · Cierre distingue la migración pendiente de un permiso rechazado', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const { libro } = await prepararCierre(page);
   const firma = 'public.consultar_control_cierre_fudo(uuid,date,text)';
   let original = '';
+  const redefinir = (cuerpo: string) => conPostgres((bd) => bd.unsafe(`create or replace function public.consultar_control_cierre_fudo(p_libro uuid, p_mes date, p_control text) returns jsonb language plpgsql security definer set search_path = '' as $$
+    begin
+      ${cuerpo}
+      return public.consultar_control_cierre_fudo_original(p_libro, p_mes, p_control);
+    end $$`));
+  const probar = async (cuerpo: string, esperado: string) => {
+    await redefinir(cuerpo);
+    await page.getByRole('button', { name: 'Cerrar noviembre', exact: true }).click();
+    await expect(page.locator('p.error[role="alert"]')).toHaveText(esperado);
+  };
+  const migracion = 'Falta actualizar la base de datos para revisar la caja administración. Aplicá la actualización pendiente y probá de nuevo.';
   try {
     await conPostgres(async (bd) => {
       const [fila] = await bd.unsafe(`select pg_get_functiondef('${firma}'::regprocedure) as def`) as unknown as { def: string }[];
@@ -305,22 +371,16 @@ test('515 · Cierre distingue la migración pendiente de un permiso rechazado', 
       await bd.unsafe(`alter function ${firma} rename to consultar_control_cierre_fudo_original`);
       await bd.unsafe(`create function public.consultar_control_cierre_fudo(p_libro uuid, p_mes date, p_control text) returns jsonb language plpgsql security definer set search_path = '' as $$
         begin
-          if p_control = 'caja_admin' then raise sqlstate '22023'; end if;
           return public.consultar_control_cierre_fudo_original(p_libro, p_mes, p_control);
         end $$`);
       await bd.unsafe(`grant execute on function ${firma} to authenticated, finperz_motor`);
     });
     await page.goto(`/cierre?libro=${libro}&mes=2026-11`);
-    await page.getByRole('button', { name: 'Cerrar noviembre', exact: true }).click();
-    await expect(page.locator('p.error[role="alert"]')).toHaveText('Falta actualizar la base de datos para revisar la caja administración. Aplicá la actualización pendiente y probá de nuevo.');
-
-    await conPostgres((bd) => bd.unsafe(`create or replace function public.consultar_control_cierre_fudo(p_libro uuid, p_mes date, p_control text) returns jsonb language plpgsql security definer set search_path = '' as $$
-      begin
-        if p_control = 'caja_admin' then raise sqlstate '42501'; end if;
-        return public.consultar_control_cierre_fudo_original(p_libro, p_mes, p_control);
-      end $$`));
-    await page.getByRole('button', { name: 'Cerrar noviembre', exact: true }).click();
-    await expect(page.locator('p.error[role="alert"]')).toHaveText('No tenés permiso para esta operación.');
+    await probar("if p_control = 'caja_admin' then raise sqlstate '22023'; end if;", migracion);
+    await probar("if p_control = 'caja_admin' then raise sqlstate '42501'; end if;", 'No tenés permiso para esta operación.');
+    await probar("if p_control = 'caja_admin' then raise sqlstate '42883'; end if;", migracion);
+    await probar("if p_control = 'ventas' then raise sqlstate '22023'; end if;", 'mes: indicá un mes válido.');
+    await probar("if p_control = 'ventas' then raise sqlstate '42883'; end if;", 'No pudimos terminar los controles. Probá de nuevo.');
   } finally {
     await conPostgres(async (bd) => {
       await bd.unsafe(`drop function if exists ${firma}`);
