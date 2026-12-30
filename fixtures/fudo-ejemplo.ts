@@ -198,7 +198,7 @@ export function fudoMovimientosCajaEjemplo(filas: MovimientoCaja[] = [
 }
 
 // Gastos pequeños para comparar proveedor, comentario y categoría por separado.
-export function fudoGastosBandeja(filas: { id: string; proveedor: string; comentario: string; categoria?: string; fecha?: string; importe?: string }[]) {
+export function fudoGastosBandeja(filas: { id: string; proveedor: string; comentario: string; categoria?: string; fecha?: string; importe?: string; deCaja?: 'Si' | 'No' }[]) {
   const { hojaGastos, hojaPagos, gastos, pagos } = ENCABEZADOS_FUDO.gastos;
   return armarXlsx({
     [hojaGastos]: [
@@ -209,7 +209,7 @@ export function fudoGastosBandeja(filas: { id: string; proveedor: string; coment
     [hojaPagos]: [
       ['Café Ejemplo · Pagos de gastos'],
       [pagos.gastoId, pagos.pagoId, pagos.fecha, pagos.importe, pagos.medioPago, pagos.deCaja, pagos.caja, pagos.cancelado],
-      ...filas.map((f) => [f.id, `pago-${f.id}`, f.fecha ?? '10/11/2026', f.importe ?? '320,50', 'Efectivo', 'Si', 'Caja Principal', 'No']),
+      ...filas.map((f) => [f.id, `pago-${f.id}`, f.fecha ?? '10/11/2026', f.importe ?? '320,50', 'Efectivo', f.deCaja ?? 'Si', 'Caja Principal', 'No']),
     ],
   });
 }

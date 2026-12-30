@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/terceros/movimiento.tsx b/apps/web/app/terceros/movimiento.tsx
+index 0437d249..16155b9d 100644
+--- a/apps/web/app/terceros/movimiento.tsx
++++ b/apps/web/app/terceros/movimiento.tsx
+@@ -181,7 +181,7 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
+               )}
+               {falla.error && !falla.exceso && <p className="aviso aviso--alerta" id="mov-error" role="alert" tabIndex={-1}>{falla.error}</p>}
+               <div className="acciones">
+-                <button type="submit" className="boton boton--tinta" disabled={enviando || frenado}>{enviando ? 'Guardando…' : `${t.boton}${excede ? ' igual' : ''}`}</button>
++                <button type="submit" className="boton boton--tinta" disabled={enviando || frenado || Boolean(avisoCaja)}>{enviando ? 'Guardando…' : `${t.boton}${excede ? ' igual' : ''}`}</button>
+                 <Link className="boton boton--secundario" href={enlaceTercero(rol, libro, id)}>Cancelar</Link>
+               </div>
+             </>

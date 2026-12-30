@@ -27,8 +27,26 @@ export async function elegirMesCierre(datos: FormData) {
   redirect(`/cierre?${new URLSearchParams({ libro, mes: esMesValido(mes) ? mes : mesArgentinoActual() })}`);
 }
 
+/** 22023/42883: la base todavía no conoce el control de caja administración. Permisos, conexión y red siguen su camino. */
+function faltaControlCajaAdmin(error: unknown): boolean {
+  let actual = error;
+  for (let nivel = 0; nivel <= 4 && typeof actual === 'object' && actual !== null; nivel += 1) {
+    const { code, cause } = actual as { code?: unknown; cause?: unknown };
+    if (code === '22023' || code === '42883') return true;
+    actual = cause;
+  }
+  return false;
+}
+
 export async function verificarControl<C extends keyof ControlesCierreFudo>(libro: string, mes: string, control: C) {
-  return conPersona((persona) => consultarControlCierreFudo(persona, libro, mes, control));
+  try {
+    return await conPersona((persona) => consultarControlCierreFudo(persona, libro, mes, control));
+  } catch (error) {
+    if (control === 'caja_admin' && faltaControlCajaAdmin(error)) {
+      return { ok: false, error: 'Falta actualizar la base de datos para revisar la caja administración. Aplicá la actualización pendiente y probá de nuevo.' } as const;
+    }
+    throw error;
+  }
 }
 
 // El stock avisa y no frena el cierre: un error real se registra (sin datos de nadie) y se muestra como «fallo».

@@ -9,12 +9,12 @@ test.use({ locale: 'es-AR', viewport: { width: 1280, height: 900 }, actionTimeou
 const saldo = (page: Page) => page.getByRole('region', { name: 'Saldo', exact: true });
 const error = (page: Page) => page.locator('.terceros [role="alert"]');
 const aviso = (page: Page) => page.locator('.terceros [role="status"]');
-const resumen = (page: Page) => page.locator('.terceros-previa');
+const resumen = (page: Page) => page.locator('.terceros [aria-labelledby="como-queda"]');
 const casilla = (page: Page) => page.locator('#mov-acepta');
 const importe = (page: Page) => page.locator('#mov-importe');
 const fecha = (page: Page) => page.locator('#mov-fecha');
 const enviar = (page: Page) => page.locator('.terceros form button[type="submit"]');
-const medio = (page: Page, nombre: string) => page.getByRole('radio', { name: nombre, exact: true });
+const medio = (page: Page, nombre: string) => page.getByRole('radio', { name: new RegExp(`^${nombre}`) });
 const falta = 'Todavía falta actualizar la base de datos para registrar movimientos desde acá.';
 const sinRed = 'No pudimos guardar el cambio. Probá de nuevo.';
 
@@ -68,6 +68,7 @@ test('492 · Cobro parcial: baja la deuda, no cambia el Resultado y un doble cli
   await expect(fecha(page)).toHaveValue(hoy);
 
   const medios = await page.getByRole('radio').evaluateAll((rs) => rs.map((r) => (r as HTMLInputElement).value));
+  expect(medios[0]).toBe('caja_local');
   expect(medios, 'Una cuenta a acreditar no se ofrece.').not.toContain(mp.cuenta_acreditar.id);
   expect(medios).toEqual(expect.arrayContaining([negocio.c['1.1.01.07'], banco.id, mp.cuenta_disponible.id]));
   for (const local of ['1.1.01.01', '1.1.01.04']) expect(medios, 'La plata de los locales no se ofrece.').not.toContain(negocio.c[local]);
@@ -77,15 +78,17 @@ test('492 · Cobro parcial: baja la deuda, no cambia el Resultado y un doble cli
     await importe(page).fill(malo);
     await enviar(page).click();
     await expect(page.locator('#mov-importe-error'), malo).toHaveText('Poné un importe mayor que cero.');
-    await expect(importe(page)).toBeFocused();
+    await expect(page.getByRole('radio', { name: /^Caja local/ }), 'El foco sigue el orden visual: primero el medio.').toBeFocused();
   }
   await expect(importe(page)).toHaveAccessibleDescription('Poné un importe mayor que cero. Podés poner un importe menor que la deuda: es un cobro parcial.');
   await expect(page.locator('#mov-cuenta-error')).toHaveText('Elegí dónde entró el cobro.');
   await revisarPantalla(page, '.terceros', 'estado-6-cobro-con-errores', info);
   expect(await cuantos(libro)).toBe(asientos);
 
-  await importe(page).fill('25.000,00');
   await medio(page, 'Banco Ejemplo').check();
+  await enviar(page).click();
+  await expect(importe(page), 'Después del medio, el foco va al importe.').toBeFocused();
+  await importe(page).fill('25.000,00');
   await fecha(page).fill('2026-11-25');
   await expect(page.getByText('Podés poner un importe menor que la deuda: es un cobro parcial.')).toBeVisible();
   await expect(error(page)).toHaveCount(0);
@@ -138,7 +141,7 @@ test('492 · Cobro mayor que la deuda: alerta, casilla obligatoria y saldo a fav
   await casilla(page).check();
   await revisarPantalla(page, '.terceros', 'estado-7-cobro-mayor-confirmado', info);
   await enviar(page).click();
-  await expect(aviso(page)).toHaveText('Cobro registrado: $ 120.000,00 en Caja administración. La cuenta de Coworking Ejemplo queda con saldo a favor del cliente por $ 19.600,00. La próxima venta a cuenta lo descuenta sola, sin asiento aparte. No se crea una venta nueva.');
+  await expect(aviso(page)).toHaveText('Cobro registrado: $ 120.000,00 en Caja administración. La cuenta de Coworking Ejemplo queda con saldo a favor del cliente por $ 19.600,00. La próxima venta a cuenta lo descuenta sola, sin asiento aparte. No se crea una venta nueva. En la caja administración deberían quedar $ 120.000,00.');
   await expect(saldo(page)).toContainText('Saldo a favor del cliente');
   await expect(saldo(page)).toContainText('$ 19.600,00');
   expect(await plano(saldo(page)) + await plano(aviso(page)) + await plano(page.locator('.terceros tbody tr').last().locator('td').last()), 'El saldo nunca es un negativo suelto.').not.toMatch(/[-−]\s?\$|\$\s?[-−]/);
@@ -200,17 +203,17 @@ test('492 · Fecha anterior a la deuda: avisa sin frenar, en cobros y en pagos',
     await importe(page).fill('25.000');
     await medio(page, 'Caja administración').check();
     await fecha(page).fill('2026-11-20');
-    await expect(aviso(page), 'El mismo día de la deuda no avisa.').toBeEmpty();
+    await expect(aviso(page), 'El mismo día de la deuda no avisa.').not.toContainText('Con esta fecha');
     await fecha(page).fill('2026-11-10');
     const texto = `Con esta fecha, la cuenta de ${quien} queda con $ 25.000,00 a favor ${favor} al 10/11/2026. Si fue un adelanto, podés registrarlo igual. Si te equivocaste de fecha, corregila antes de guardar.`;
-    await expect(aviso(page), 'La fecha anterior a la deuda se avisa.').toHaveText(texto);
+    await expect(aviso(page), 'La fecha anterior a la deuda se avisa.').toContainText(texto);
     await expect(enviar(page), 'El aviso por fecha no frena el guardado.').toBeEnabled();
     await expect(casilla(page)).toHaveCount(0);
     await revisarPantalla(page, '.terceros', `aviso-por-fecha-${boton}`, info);
 
     // Si además supera la deuda, el aviso va adentro del otro y hay una sola casilla.
     await importe(page).fill('200.000');
-    await expect(aviso(page)).toBeEmpty();
+    await expect(aviso(page)).not.toContainText('Con esta fecha');
     await expect(error(page)).toContainText(`queda con $ 200.000,00 a favor ${favor} al 10/11/2026`);
     await expect(page.getByRole('checkbox')).toHaveCount(1);
     await revisarPantalla(page, '.terceros', `aviso-por-fecha-y-exceso-${boton}`, info);

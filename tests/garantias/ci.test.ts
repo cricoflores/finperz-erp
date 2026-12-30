@@ -39,7 +39,7 @@ test('«acceso» corre en paralelo con las mismas condiciones que «completo» y
 
 test('«acceso» tiene tope con margen y apaga el Postgres de prueba siempre', () => {
   const acceso = bloqueDeJob('acceso');
-  expect(acceso).toMatch(/^ {4}timeout-minutes: 45$/m);
+  expect(acceso).toMatch(/^ {4}timeout-minutes: 75$/m);
   expect(acceso).toMatch(/if: always\(\)\n {8}run: pnpm db:stop/);
   expect(acceso).toMatch(/if: always\(\)\n {8}uses: actions\/upload-artifact@/);
 });
@@ -53,13 +53,13 @@ test('las capturas de acceso se guardan en artefactos distintos por job', () => 
   expect(artefactos.every(({ ruta }) => ruta === '.cache/acceso-e2e/**/*.png')).toBe(true);
 });
 
-test('los 99 controles negativos del acceso siguen enteros y cada uno tiene su parche', () => {
+test('los 103 controles negativos del acceso siguen enteros y cada uno tiene su parche', () => {
   const nombres = [...controles.matchAll(/^probar_control (\S+)/gm)].map(([, nombre]) => nombre);
   const parches = readdirSync(new URL('tests/acceso/controles/', raiz))
     .filter((archivo) => archivo.endsWith('.patch'))
     .map((archivo) => archivo.slice(0, -'.patch'.length));
-  expect(nombres).toHaveLength(99);
-  expect(new Set(nombres).size).toBe(99);
+  expect(nombres).toHaveLength(103);
+  expect(new Set(nombres).size).toBe(103);
   expect([...nombres].sort()).toEqual([...parches].sort());
 });
 

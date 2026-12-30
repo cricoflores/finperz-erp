@@ -202,4 +202,8 @@ probar_control stock-mes-sin-enviar '508 · Empezar a llevar stock' 'Se guarda e
 probar_control stock-mes-saldo-de-hoy '508 · Cervezas desde el mes' 'El disponible es el del mes elegido, no el de hoy.'
 probar_control stock-mes-sin-aviso-compras '508 · Empezar a llevar stock' 'Avisa qué compras anteriores quedan como costo.'
 probar_control stock-mes-sin-freno '508 · Empezar a llevar stock' 'Sin contar el mes anterior no se pasa stock.'
+probar_control terceros-caja-local-deja-cargar '515 · Ficha: caja local y caja administración' 'Con Caja local no se escribe el importe.'
+probar_control terceros-caja-admin-frena-negativo '515 · Ficha: caja local y caja administración' 'El aviso de caja administración no frena el guardado.'
+probar_control bandeja-filtro-caja-local '515 · Bandeja filtrada a la caja local' 'El filtro de caja local oculta los movimientos de la caja administración.'
+probar_control cierre-caja-admin-sin-control '515 · Cierre con día negativo y nota del saldo inicial' 'El cierre controla la caja administración sin días en negativo.'
 comprobar_arbol_limpio

@@ -1493,9 +1493,15 @@ export async function consultarTercero(usuario: ActorOperacion, libro: string, t
 export const fichaTercero = consultarTercero;
 
 export type CuentaParaMovimiento = { id: string; codigo: string; nombre: string };
+export type ResumenCajaAdmin = {
+  cuenta_id: string;
+  saldo_centavos: string;
+  saldos_diarios: { fecha: string; saldo_centavos: string }[];
+};
 export type OpcionesMovimientoTercero = {
   medios_disponibles: (CuentaParaMovimiento & { es_caja_admin: boolean; es_mercado_pago: boolean })[];
   cuentas_egreso: (CuentaParaMovimiento & { cuenta_stock_id: string | null })[];
+  caja_admin: ResumenCajaAdmin | null;
 };
 
 /** Qué se puede elegir al registrar un movimiento. Decide la base al guardar: acá va la misma regla, para no ofrecer lo que rechaza. */
@@ -1528,7 +1534,25 @@ export async function listarOpcionesMovimientoTercero(usuario: ActorOperacion, l
         and not exists (select 1 from public.cuentas m join public.cuentas rubro on rubro.id = m.padre_id
           where m.libro_id = c.libro_id and m.rol = 'mercaderias' and starts_with(c.codigo, rubro.codigo || '.'))
       order by c.codigo`.execute(tx);
-    return { medios_disponibles: medios, cuentas_egreso: egresos };
+    const { rows: [caja] } = await sql<{ cuenta_id: string | null; saldo_centavos: string; saldos_diarios: ResumenCajaAdmin['saldos_diarios'] }>`
+      with cuenta as (
+        select id from public.cuentas where libro_id = ${libroId}::uuid and rol = 'caja_admin' limit 1
+      ), mov as (
+        select a.fecha, sum(r.debe - r.haber) as neto
+        from public.renglones r join public.asientos a on a.id = r.asiento_id
+        where r.cuenta_id = (select id from cuenta)
+        group by a.fecha
+      ), diarios as (
+        select fecha, sum(neto) over (order by fecha) as saldo from mov
+      )
+      select (select id::text from cuenta) as cuenta_id,
+        coalesce((select saldo from diarios order by fecha desc limit 1), 0)::text as saldo_centavos,
+        coalesce((select jsonb_agg(jsonb_build_object('fecha', to_char(fecha, 'YYYY-MM-DD'), 'saldo_centavos', saldo::text) order by fecha) from diarios), '[]'::jsonb) as saldos_diarios
+    `.execute(tx);
+    return {
+      medios_disponibles: medios, cuentas_egreso: egresos,
+      caja_admin: caja?.cuenta_id ? { cuenta_id: caja.cuenta_id, saldo_centavos: caja.saldo_centavos, saldos_diarios: caja.saldos_diarios } : null,
+    };
   });
 }
 
@@ -2375,7 +2399,12 @@ function leerControlCierreFudo<C extends keyof ControlesCierreFudo>(
 }
 
 export const consultarControlCierreFudo = <C extends keyof ControlesCierreFudo>(usuario: ActorOperacion, libro: string, mes: string, control: C) =>
-  leerControlCierreFudo(usuario, libro, mes, control).catch((error: unknown) => traducirErrorDb(error, 'preparar_cierre'));
+  leerControlCierreFudo(usuario, libro, mes, control).catch((error: unknown) => {
+    // 22023/42883 al pedir caja administración: la base todavía no conoce ese control (migración pendiente). Sale tal cual para la pantalla.
+    const codigo = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: unknown }).code : undefined;
+    if (control === 'caja_admin' && (codigo === '22023' || codigo === '42883')) throw error;
+    return traducirErrorDb(error, 'preparar_cierre');
+  });
 
 // Da null solo si no hay qué avisar: la base todavía no tiene el conteo, o el mes es anterior al inicio del libro. Otro error sigue.
 export const consultarAvisoStock = (usuario: ActorOperacion, libro: string, mes: string) =>
@@ -2719,7 +2748,7 @@ type Bandeja = {
   lotes_planilla?: LotePlanillaBandeja[];
 };
 
-type SoloDeAUno = { excluir_grupos_regla?: boolean };
+type SoloDeAUno = { excluir_grupos_regla?: boolean; solo_caja_local?: boolean };
 // Sin página devuelve la lista entera. Con página, solo esas filas; los contadores siguen siendo los del libro.
 // excluir_grupos_regla saca de la lista lo que ya se muestra «Por regla»: lo decide la misma función de la base que arma los grupos.
 export function consultarBandeja(
@@ -2735,11 +2764,16 @@ export function consultarBandeja(
   const filtro = validar(z.enum(['pendiente', 'confirmada']), estado, 'estado');
   const pedida = 'pagina' in opciones ? paginaPedida(opciones.pagina) : undefined;
   const paginar = pedida !== undefined;
-  const excluir = filtro === 'pendiente' && opciones.excluir_grupos_regla === true;
+  const soloLocal = filtro === 'pendiente' && opciones.solo_caja_local === true;
+  const excluir = filtro === 'pendiente' && opciones.excluir_grupos_regla === true && !soloLocal;
   const deAUno = excluir ? sql`and p.id not in (select a.id from agrupadas a)` : sql``;
+  const soloCaja = soloLocal
+    ? sql`and p.fudo_tipo in ('gasto', 'movimiento_caja') and exists (
+        select 1 from public.cuentas co where co.id = p.cuenta_origen_id and co.libro_id = ${libroId}::uuid and co.rol = 'caja')`
+    : sql``;
   const agrupadas = excluir ? sql`with agrupadas as materialized (select g.id from public.propuestas_en_grupos_regla(${libroId}::uuid) g(id))` : sql``;
   const ubicacion = paginar ? sql`${excluir ? sql`,` : sql`with`} ${ubicarPagina(sql`select count(*)::int as total from public.propuestas p
-    where p.libro_id = ${libroId}::uuid and p.estado = ${filtro}::text and not p.descartada ${deAUno}`, pedida)}` : sql``;
+    where p.libro_id = ${libroId}::uuid and p.estado = ${filtro}::text and not p.descartada ${deAUno} ${soloCaja}`, pedida)}` : sql``;
   return comoUsuario(usuario, async (tx) => {
     const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -2757,7 +2791,7 @@ export function consultarBandeja(
             where p.libro_id = ${libroId}::uuid
               and not p.descartada
               and p.estado = ${filtro}::text
-              ${deAUno}
+              ${deAUno} ${soloCaja}
             order by p.fecha, p.importacion_id, p.linea, p.id
             ${paginar ? recorte : sql``}
           ) x
@@ -2779,7 +2813,7 @@ export function consultarBandeja(
                 p.comun_confirmado, p.motivo_comun) order by p.id)::text) as huella
             from public.propuestas p join public.importaciones i on i.id = p.importacion_id
             where p.libro_id = ${libroId}::uuid and p.estado = 'pendiente' and not p.descartada
-              and i.libro_id = ${libroId}::uuid and i.formato = 'planilla_generica' and ${filtro}::text = 'pendiente'
+              and i.libro_id = ${libroId}::uuid and i.formato = 'planilla_generica' and ${filtro}::text = 'pendiente' ${soloCaja}
             group by p.importacion_id, i.nombre_archivo, i.importado_en
           ) l) as lotes_planilla
         ${paginar ? sql`, ${datosPagina}` : sql``}

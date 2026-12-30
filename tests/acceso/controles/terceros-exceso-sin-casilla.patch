@@ -1,12 +1,13 @@
 diff --git a/apps/web/app/terceros/movimiento.tsx b/apps/web/app/terceros/movimiento.tsx
+index 0437d249..f0207f29 100644
 --- a/apps/web/app/terceros/movimiento.tsx
 +++ b/apps/web/app/terceros/movimiento.tsx
-@@ -32,7 +32,7 @@
+@@ -33,7 +33,7 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
    const importe = (/\d/.test(f.importe) && parsearImporteArgentino(f.importe)) || 0n;
    const { actual, queda, excedente } = proyectarCuenta(cuenta, tipo, importe);
    const excede = excedente > 0n || falla.exceso;
 -  const frenado = excede && !f.acepta;
 +  const frenado = false;
+   const local = !compra && f.cuenta === 'caja_local';
    const porFecha = compra ? null : aFavorPorFecha(cuenta, f.fecha, importe);
    const avisoFecha = porFecha && `Con esta fecha, la cuenta de ${nombre} queda con ${absoluto(porFecha.monto)} a favor ${textos[rol].favorDe} al ${fechaCorta(porFecha.fecha)}. Si fue un adelanto, podés registrarlo igual. Si te equivocaste de fecha, corregila antes de guardar.`;
-   const elegida = opciones.cuentas_egreso.find((c) => c.id === f.cuenta);

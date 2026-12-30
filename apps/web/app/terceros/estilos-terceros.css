@@ -23,6 +23,8 @@
 .terceros-estado, .terceros-estado > div { display: grid; justify-items: start; gap: var(--space-3); }
 .terceros-estado { margin-block-start: var(--space-2); }
 .terceros-alta { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .9fr); align-items: start; gap: var(--space-4); }
+.terceros-lado { display: grid; gap: var(--space-4); align-content: start; min-inline-size: 0; }
+.terceros-local { display: grid; gap: var(--space-3); }
 .terceros-alta .campo { display: grid; min-inline-size: 0; }
 .terceros-alta :is(input, select) { inline-size: 100%; }
 .terceros-alta .acciones { margin: 0; }
@@ -74,7 +76,7 @@ a.terceros-fila:hover { background: var(--piedra); }
   .terceros-inicio { padding: var(--space-4); }
   .terceros-alta, .terceros-par { grid-template: none / minmax(0, 1fr); }
   .terceros-par { gap: var(--space-4); }
-  .terceros-movimiento .terceros-previa { order: -1; }
+  .terceros-movimiento .terceros-lado { order: -1; }
   .terceros-elegida { display: block; overflow-wrap: anywhere; }
   .terceros-par .campo { grid-row: auto; grid-template-rows: none; }
   .terceros-fila { grid-template-columns: minmax(0, 1fr) auto; }

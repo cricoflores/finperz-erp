@@ -1,6 +1,6 @@
 import type { CuentaGeneralTerceros, DetalleAsientoLeido, FichaTercero, ListaTerceros, SentidoSaldoTercero, TerceroLeido } from '@finperz/motor';
 
-import { formatearCentavos } from '../formato-dinero';
+import { formatearCentavos, nombreMes } from '../formato-dinero';
 import type { TipoMovimiento } from './saldo-fecha';
 
 export type Rol = TerceroLeido['rol'];
@@ -52,6 +52,10 @@ export const textosMovimiento = {
     titulo: 'Registrar cobro', boton: 'Registrar cobro', miga: 'Cobro', importe: 'Importe que te paga', este: 'Este cobro', fecha: 'Fecha',
     parcial: 'Podés poner un importe menor que la deuda: es un cobro parcial.', queda: 'Queda por cobrar',
     cuenta: '¿Dónde entró el cobro?', sinCuenta: 'Elegí dónde entró el cobro.',
+    cajaLocal: 'La caja que llevás en Fudo', cajaAdmin: 'El efectivo que manejás fuera de Fudo',
+    enFudo: 'Cargá el cobro en Fudo como entrada de caja.',
+    yaEsta: 'Si ya lo confirmaste como venta, no lo cargues de nuevo en Fudo.',
+    baja: 'lo que te debe',
     nota: 'Entra en el medio elegido y baja la deuda. No se cuenta otra vez como venta.',
     notaFavor: 'Entra entero en la misma cuenta. La próxima venta a cuenta descuenta el saldo a favor sola, sin asiento aparte. Si le devolvés esa plata, no es un gasto ni cambia tus ventas: solo baja el saldo a favor.',
     exceso: (nombre: string, deuda: bigint, importe: bigint, favor: bigint) =>
@@ -62,6 +66,10 @@ export const textosMovimiento = {
     titulo: 'Registrar pago', boton: 'Registrar pago', miga: 'Pago', importe: 'Importe que le pagás', este: 'Este pago', fecha: 'Fecha',
     parcial: 'Podés poner un importe menor que la deuda: es un pago parcial.', queda: 'Queda por pagar',
     cuenta: '¿De dónde salió el pago?', sinCuenta: 'Elegí de dónde salió el pago.',
+    cajaLocal: 'La caja que llevás en Fudo', cajaAdmin: 'El efectivo que manejás fuera de Fudo',
+    enFudo: 'Cargá el pago en Fudo como salida de caja.',
+    yaEsta: 'Si ya lo confirmaste como gasto, no lo cargues de nuevo en Fudo.',
+    baja: 'lo que le debés',
     nota: 'Sale entero de la misma cuenta y baja la deuda. No se cuenta otra vez como gasto.',
     notaFavor: 'Queda entero en la cuenta del proveedor como saldo a favor nuestro. La próxima compra sin pagar lo descuenta sola. Si te devuelve esa plata, no es una venta ni un ingreso: solo baja el saldo a favor.',
     exceso: (nombre: string, deuda: bigint, importe: bigint, favor: bigint) =>
@@ -79,23 +87,30 @@ export const textosMovimiento = {
   },
 } as const;
 
+export const avisoCajaAdmin = (fecha: string, saldo: bigint) =>
+  `La caja administración queda en ${formatearCentavos(saldo)} el ${fechaCorta(fecha).slice(0, 5)}. No había tanta plata ese día. Podés anotarlo igual, pero ${nombreMes(fecha.slice(0, 7)).split(' ')[0]} no se cierra hasta que anotes de dónde salió.`;
+
 /** El aviso de éxito sale del asiento guardado y de la operación ya comprobada, no de lo que diga el enlace. */
 export function avisoRegistrado(
   { nombre, cuenta_id: cuenta, saldo_centavos: saldo, sentido, movimientos }: FichaTercero, tipo: TipoMovimiento, asiento: DetalleAsientoLeido,
+  cajaAdmin?: string | null,
 ): string | null {
   const movimiento = movimientos.find((m) => m.asiento_id === asiento.id);
-  const otra = asiento.renglones.find((r) => r.cuenta_id !== cuenta)?.cuenta;
+  const otro = asiento.renglones.find((r) => r.cuenta_id !== cuenta);
+  const otra = otro?.cuenta;
   if (!movimiento || !otra || asiento.revertido_por) return null;
   const importe = absoluto(movimiento.importe_centavos);
+  const enCaja = otro.rol === 'caja_admin' && cajaAdmin ? ` En la caja administración deberían quedar ${formatearCentavos(cajaAdmin)}.` : '';
   if (tipo === 'cobro') {
     const queda = sentido === 'debe' ? `La deuda de ${nombre} baja a ${absoluto(saldo)}.` : sentido === 'al_dia' ? `La cuenta de ${nombre} queda al día.`
       : `La cuenta de ${nombre} queda con saldo a favor del cliente por ${absoluto(saldo)}. La próxima venta a cuenta lo descuenta sola, sin asiento aparte.`;
-    return `Cobro registrado: ${importe} en ${otra}. ${queda} No se crea una venta nueva.`;
+    return `Cobro registrado: ${importe} en ${otra}. ${queda} No se crea una venta nueva.${enCaja}`;
   }
   const compra = tipo === 'compra_sin_pagar';
   const queda = sentido === 'saldo_a_favor' ? `Queda un saldo a favor nuestro de ${absoluto(saldo)} con ${nombre}.`
     : sentido === 'al_dia' ? `La cuenta de ${nombre} queda al día.` : `La deuda con ${nombre} ${compra ? 'queda en' : 'baja a'} ${absoluto(saldo)}.`;
-  return compra ? `Compra o servicio sin pagar registrado: ${importe} en ${otra}. ${queda}` : `Pago registrado: ${importe} desde ${otra}. ${queda} No se crea un gasto nuevo.`;
+  return compra ? `Compra o servicio sin pagar registrado: ${importe} en ${otra}. ${queda}`
+    : `Pago registrado: ${importe} desde ${otra}. ${queda} No se crea un gasto nuevo.${enCaja}`;
 }
 
 /** Nunca un negativo suelto: el saldo a favor se dice en palabras. */
