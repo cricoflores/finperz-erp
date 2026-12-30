@@ -27,7 +27,7 @@ const NO_COPIADAS = [...`asientos renglones renglones_dimensiones renglones_pers
   sal_origen_mcp uso_mcp`.split(/\s+/).map((t) => `finperz_privado.${t}`)];
 
 const $ = (pesos: number) => String(pesos * 100);
-const HOY = hoyEnArgentina(), CAJA = '1.1.01.01', CAJA_ADMIN = '1.1.01.07', VENTAS = '4.1.01';
+const HOY = hoyEnArgentina(), CAJA = '1.1.01.07', CAJA_ADMIN = '1.1.01.07', VENTAS = '4.1.01';
 const CLONAR = 'finperz_privado.clonar_configuracion(uuid,uuid,uuid,uuid)', COMANDO = 'finperz_privado.reiniciar_empresa(jsonb)';
 const REVISAR = 'finperz_privado.revisar_reinicio_empresa(uuid)', PERSONA = 'finperz_privado.exigir_persona_reinicio(uuid)', REGLA = 'finperz_privado.verificar_regla()';
 const APP = () => ({ actor_tipo: 'persona', canal: 'app', segundo_factor_en: Math.floor(Date.now() / 1000) });

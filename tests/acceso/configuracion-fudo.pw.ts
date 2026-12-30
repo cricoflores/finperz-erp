@@ -206,11 +206,11 @@ test('2 · guía por tipo de cuenta, aviso de disponible y cambiar destino no to
   await expect(formTransf.getByRole('alert')).toHaveCount(0);
   await formTransf.getByLabel('Destino').selectOption(banco.id);
 
-  const caja = n.cuentas.find((c) => c.rol === 'caja')!;
+  const cajaAdmin = n.cuentas.find((c) => c.rol === 'caja_admin')!;
   const ventas = n.cuentas.find((c) => c.codigo === '4.1.01')!;
   await n.operar('registrar_asiento', {
     libro_id: n.libro_id, fecha: '2026-11-05', tipo: 'manual', motivo: 'Asiento inventado para configuración',
-    renglones: [{ cuenta_id: caja.id, debe: '10000' }, { cuenta_id: ventas.id, haber: '10000' }],
+    renglones: [{ cuenta_id: cajaAdmin.id, debe: '10000' }, { cuenta_id: ventas.id, haber: '10000' }],
   });
   const antes = await fotoAsientos(n.libro_id);
 

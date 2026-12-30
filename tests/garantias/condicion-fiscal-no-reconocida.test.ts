@@ -22,7 +22,7 @@ const TOTAL = { modo: 'total', total_centavos: '1210000' };
 const DESPUES = { modo: 'despues' };
 const APERTURA = { fecha_arranque: FECHA, saldos: [{ fila: 'caja', centavos: '100000' }], tarjetas: [], otras: [] };
 const ESTRUCTURA = {
-  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+  locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
 const PREDICADO = 'finperz_privado.contribuyente_tiene_condicion_no_reconocida(uuid)';

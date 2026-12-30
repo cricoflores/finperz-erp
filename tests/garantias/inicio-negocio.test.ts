@@ -102,6 +102,7 @@ let sujetoPanaderiaId: string;
 let libroPanaderiaId: string;
 let tokenMcp: string;
 let cuentaCajaId: string;
+let cuentaCajaAdminId: string;
 let cuentaQrId: string;
 let cuentaPedidosYaId: string;
 let cuentaGastoId: string;
@@ -161,6 +162,7 @@ beforeAll(async () => {
   // 4. Ubicar cuentas del plan base de Café Ejemplo.
   const cuentas = await conEstado(listarCuentas(solicitud(dueno.token, `/libros/${libroCafeId}/cuentas`), contexto(libroCafeId)), 200);
   cuentaCajaId = cuentas.find((c: { codigo: string }) => c.codigo === '1.1.01.01').id;
+  cuentaCajaAdminId = cuentas.find((c: { codigo: string }) => c.codigo === '1.1.01.07').id;
   cuentaQrId = cuentas.find((c: { codigo: string; imputable: boolean }) => c.codigo.startsWith('1.1.04.') && c.imputable)?.id
     ?? cuentaCajaId;
   cuentaPedidosYaId = cuentas.find((c: { codigo: string; imputable: boolean; id: string }) =>
@@ -249,13 +251,13 @@ beforeAll(async () => {
     libro_id: libroCafeId, fecha: '2026-11-06', tipo: 'manual', motivo: 'Gasto inventado de cafetería',
     renglones: [
       { cuenta_id: cuentaGastoId, debe: '500000' },
-      { cuenta_id: cuentaCajaId, haber: '500000' },
+      { cuenta_id: cuentaCajaAdminId, haber: '500000' },
     ],
   });
   await ejecutarComando(actorDueno, 'registrar_asiento', randomUUID(), {
     libro_id: libroCafeId, fecha: '2026-11-06', tipo: 'manual', motivo: 'Propina cobrada inventada',
     renglones: [
-      { cuenta_id: cuentaCajaId, debe: '100000' },
+      { cuenta_id: cuentaCajaAdminId, debe: '100000' },
       { cuenta_id: cuentaPropinasId, haber: '100000' },
     ],
   });
@@ -263,7 +265,7 @@ beforeAll(async () => {
     libro_id: libroCafeId, fecha: '2026-11-07', tipo: 'manual', motivo: 'Reparto de propina inventado',
     renglones: [
       { cuenta_id: cuentaPropinasId, debe: '40000' },
-      { cuenta_id: cuentaCajaId, haber: '40000' },
+      { cuenta_id: cuentaCajaAdminId, haber: '40000' },
     ],
   });
 }, 60_000);

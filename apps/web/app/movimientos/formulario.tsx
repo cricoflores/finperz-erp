@@ -77,6 +77,7 @@ export function FormularioMovimientoManual({
   turnos = [],
   cerrados = [],
   hayDimensiones = false,
+  usaFudo = false,
 }: {
   libroId: string;
   sujetoId: string;
@@ -90,6 +91,7 @@ export function FormularioMovimientoManual({
   turnos?: DimensionOpcion[];
   cerrados?: string[];
   hayDimensiones?: boolean;
+  usaFudo?: boolean;
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
@@ -424,6 +426,9 @@ export function FormularioMovimientoManual({
               {cuentas.some((c) => esExtranjera(c)) && (
                 <p className="ayuda">Las cuentas en dólares no se ofrecen acá: la salida a una persona va en pesos.</p>
               )}
+              {usaFudo && (
+                <p className="ayuda">Para salidas desde la caja local, cargalas en Fudo y asignalas en la Bandeja.</p>
+              )}
 
               <div className="campo">
                 <label htmlFor="salida-motivo">Motivo (opcional)</label>
@@ -460,6 +465,7 @@ export function FormularioMovimientoManual({
           </div>
 
           {mesCerrado && <p className="aviso aviso--alerta" role="alert">{mesCapital(mesFecha)} está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>}
+          {usaFudo && <p className="ayuda">La caja local solo se mueve desde Fudo y la Bandeja, o por arqueo.</p>}
 
           {haySalidaBloqueada && (
             <div className="aviso aviso--alerta" role="alert" aria-label="Salida de dólares no disponible">

@@ -331,12 +331,12 @@ test('R1-E · Inicio del negocio modular: métricas de Fudo y personalización p
     expect(res.status(), await res.text()).toBe(201);
   };
   await asiento('2026-10-05', 'Ingreso inventado 243', [
-    { cuenta_id: cuenta('1.1.01.01'), debe: '200000000,00' },
+    { cuenta_id: cuenta('1.1.01.07'), debe: '200000000,00' },
     { cuenta_id: cuenta('4.1.01'), haber: '200000000,00' },
   ]);
   await asiento('2026-10-06', 'Egreso inventado 243', [
     { cuenta_id: cuenta('5.3.01'), debe: '50000000,00' },
-    { cuenta_id: cuenta('1.1.01.01'), haber: '50000000,00' },
+    { cuenta_id: cuenta('1.1.01.07'), haber: '50000000,00' },
   ]);
 
   await page.goto(`/?sujeto=${encodeURIComponent(negocio.sujeto_id)}&mes=2026-11`);

@@ -70,7 +70,7 @@ function registrar(persona: Sesion, libro: string, motivo: string, renglones: ob
 
 async function prepararApertura(persona: Sesion, sujeto: string, libro: string) {
   await conEstado(estructura(solicitud(persona.token, `/sujetos/${sujeto}/estructura`, 'PUT', { estructura: {
-    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
     bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
   } }), contexto(sujeto)), 200);
   return conEstado(mapa(solicitud(persona.token, `/libros/${libro}/mapa`, 'PUT', {}), contexto(libro)), 200);

@@ -49,7 +49,7 @@ const faltaCotizacion = (fecha: string) => `Falta la cotización BNA vendedor pa
   enArgentino(sumarDias(fecha, -7))} y el ${enArgentino(sumarDias(fecha, -1))} (los 7 días antes del arranque). Cargala automática o manual y volvé a abrir el libro.`;
 
 const estructura = {
-  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+  locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
   bancos: ['Banco Norte', 'Banco Sur'], billeteras: ['Mercado Pago'], tarjetas: ['Visa Banco Norte'],
   cobros: ['efectivo', 'mercado_pago_qr', 'payway'], ecommerce: [], delivery: ['rappi', 'glovo'],
 };

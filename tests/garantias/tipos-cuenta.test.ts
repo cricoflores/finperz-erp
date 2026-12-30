@@ -212,7 +212,7 @@ test('R1-A4 · par MP en un solo comando crea las dos cuentas y la billetera, o 
     sujeto_id: sujeto,
     estructura: {
       locales: { cantidad: 1, detalle: [] },
-      punto_venta: 'fudo',
+      punto_venta: null,
       quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'],
       billeteras: ['Mercado Pago'],
@@ -557,7 +557,7 @@ test('R1-A4 (B1) · alta genérica por padre cerrada en rubros con tipo (activos
   await conEstado(app(solicitud(personaM1.token, '/app/operaciones/guardar_estructura', 'POST', {
     sujeto_id: negM1.sujeto_id,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
       cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
     },
@@ -631,7 +631,7 @@ test('R1-A4 (B2) · la billetera Mercado Pago de la apertura se crea por alta po
     await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
       sujeto_id: neg.sujeto_id,
       estructura: {
-        locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+        locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
         bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
         cobros, ecommerce: [], delivery: [],
       },
@@ -758,7 +758,7 @@ test('R1-A4 (B3) · filas_de_apertura toma la cuenta del nodo QR del mapa o bill
   await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
     sujeto_id: neg.sujeto_id,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
       cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
     },
@@ -860,7 +860,7 @@ test('R1-A4 (B4) · en la apertura solo Mercado Pago va por el par MP; Ualá u o
   await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
     sujeto_id: neg.sujeto_id,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'], billeteras: ['Ualá', 'Mercado Pago'], tarjetas: [],
       cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
     },
@@ -949,7 +949,7 @@ test('R1-A4 · cobertura de ramas :491 (hija base sin tipo en convertir_en_agrup
   await conEstado(app(solicitud(p2.token, '/app/operaciones/guardar_estructura', 'POST', {
     sujeto_id: neg2.sujeto_id,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'], billeteras: [], tarjetas: [],
       cobros: ['efectivo', 'payway', 'mercado_pago_qr'], ecommerce: [], delivery: [],
     },
@@ -1003,7 +1003,7 @@ test('R1-A4 (B5) · en un libro migrado con mapa MP QR y sin billetera, la migra
   await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
     sujeto_id: neg.sujeto_id,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
       cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
     },
@@ -1113,7 +1113,7 @@ test('R1-A4 (B6) · una pasarela propia que no es MP dada de alta antes del mapa
   await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
     sujeto_id: neg.sujeto_id,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
       cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
     },
@@ -1236,7 +1236,7 @@ test('R1-A4 (B7 y M10) · la migración no tipa cuentas ambiguas en el nodo QR (
   await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
     sujeto_id: neg.sujeto_id,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
       cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
     },
@@ -1357,7 +1357,7 @@ test('R1-A4 (B8) · cambiar Tu estructura y volver a guardar el mapa reutiliza l
   const libro = neg.libro_id as string;
 
   const estructuraBase = {
-    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
     bancos: ['Banco Norte Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
     cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
   };
@@ -1418,7 +1418,7 @@ test('R1-A4 (B9) · libro con mapa previo a A4, migración, invalidación y re-g
   const libro = neg.libro_id as string;
 
   const estructuraBase = {
-    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
     bancos: ['Banco Norte Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
     cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
   };
@@ -1499,7 +1499,7 @@ test('R1-A4 (M11) · aviso en bandeja para nodo QR sin resolver advierte sobre s
     await conEstado(app(solicitud(persona.token, '/app/operaciones/guardar_estructura', 'POST', {
       sujeto_id: neg.sujeto_id,
       estructura: {
-        locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+        locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
         bancos: ['Banco Inventado'], billeteras: ['Mercado Pago'], tarjetas: [],
         cobros: ['efectivo', 'mercado_pago_qr'], ecommerce: [], delivery: [],
       },

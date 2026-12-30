@@ -480,7 +480,7 @@ test('4: la protección de las ventas se abre solo dentro del comando y para ese
     await rechaza(tx, soltar(principal), { constraint_name: 'propuestas_confirmadas_inmutables' });
     expect(await pendientes(tx, libro)).toEqual([4]);
     // Un asiento cualquiera no se deshace por acá.
-    const [cuenta, otra] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${libro} and activa and imputable and codigo in ('1.1.01.01', '4.1.01') order by codigo`;
+    const [cuenta, otra] = await tx<{ id: string }[]>`select id from public.cuentas where libro_id = ${libro} and activa and imputable and codigo in ('1.1.01.07', '4.1.01') order by codigo`;
     const manual = (await comando(tx, 'registrar_asiento', { libro_id: libro, fecha: fecha(2), tipo: 'manual', motivo: 'Prueba',
       renglones: [{ cuenta_id: cuenta.id, debe: '100' }, { cuenta_id: otra.id, haber: '100' }] })).respuesta;
     await rechaza(tx, (sp) => deshacer(sp, String(manual.id), 2), { code: 'P0002' });

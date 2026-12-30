@@ -38,7 +38,7 @@ async function preparar(page: Page) {
   await operar('guardar_estructura', {
     sujeto_id: sujeto,
     estructura: {
-      locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+      locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
       bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
     },
   });

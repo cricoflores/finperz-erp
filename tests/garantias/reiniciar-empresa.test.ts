@@ -16,7 +16,7 @@ type Bd = TransaccionPrueba;
 type Persona = { sesion: Sesion; actor: UsuarioAutenticado };
 type Operacion = Parameters<typeof ejecutarComando>[1];
 
-const CAJA = '1.1.01.01', VENTAS = '4.1.01';
+const CAJA = '1.1.01.07', VENTAS = '4.1.01';
 const $ = (pesos: number) => String(pesos * 100);
 const HOY = hoyEnArgentina();
 const HUELLA = 'c'.repeat(64);

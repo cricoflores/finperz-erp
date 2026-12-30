@@ -31,7 +31,7 @@ async function negocio() {
     nombre: 'Café Ejemplo', lleva_negocio: true, tipo_negocio: 'gastronomia', forma: 'persona_humana', datos_fiscales: 'ahora',
     fiscal: { cuit: '20-12345678-6', razon_social: 'Titular Ejemplo', condicion_iva: 'monotributo', categoria: 'D',
       actividad: 'venta_de_bienes', regimen_iibb: 'simplificado_cordoba' } });
-  await operar('guardar_estructura', { sujeto_id: sujeto, estructura: { locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo',
+  await operar('guardar_estructura', { sujeto_id: sujeto, estructura: { locales: { cantidad: 1, detalle: [] }, punto_venta: null,
     quiere_probar_punto_venta: false, bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [] } });
   await operar('guardar_mapa_cobro', { libro_id: libro });
   await conPostgres((bd) => bd`update public.condiciones_fiscales f set desde = '2026-09-01' from public.sujetos s

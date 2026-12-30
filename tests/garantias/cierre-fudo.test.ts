@@ -103,6 +103,25 @@ function partidaEntreCuentas(debe: string, haber: string, fechaAsiento: string) 
   });
 }
 
+// Asiento manual histórico (anterior a #519) para probar la guarda del cierre sobre datos ya cargados.
+async function asientoLegado(tx: TransaccionPrueba, fechaAsiento: string, debe: string, haber: string, monto: string, motivo: string) {
+  await tx`reset role`;
+  const [{ id }] = await tx<{ id: string }[]>`
+    insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+    values (${libro}, ${fechaAsiento}::date, 'manual', ${motivo}, ${dueno.id}, 'persona', 'api') returning id`;
+  await tx`insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda)
+    values (${id}, 1, ${debe}, ${monto}::bigint, 0, 'ARS'), (${id}, 2, ${haber}, 0, ${monto}::bigint, 'ARS')`;
+  return id;
+}
+
+async function partidaLegadaEntreCuentas(debe: string, haber: string, fechaAsiento: string) {
+  await conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      await asientoLegado(tx as unknown as TransaccionPrueba, fechaAsiento, debe, haber, '1', 'Ajuste de un centavo de prueba');
+    });
+  });
+}
+
 test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bloquear', async () => {
   const clave = randomUUID();
   const preparar = () => prepararCierre(dueno, clave, { libro_id: libro, mes, resultado_control: 'ok' });
@@ -140,10 +159,14 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
     await enTransaccionDePrueba(async (tx) => {
       if (mutante) await cambiarFuncion(tx, SQL_USA_FUDO, "e.estructura->>'punto_venta' = 'fudo'", 'false');
       await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
-      await enSql(tx, 'registrar_asiento', {
-        libro_id: libro, fecha: '2026-12-02', tipo: 'manual', motivo: 'Gasto de prueba sin importar',
-        renglones: [{ cuenta_id: gastos, debe: '1000' }, { cuenta_id: caja, haber: '1000' }],
-      });
+      if (!mutante) {
+        await expect(tx.savepoint((sp) => enSql(sp, 'registrar_asiento', {
+          libro_id: libro, fecha: '2026-12-02', tipo: 'manual', motivo: 'Gasto de prueba sin importar',
+          renglones: [{ cuenta_id: gastos, debe: '1000' }, { cuenta_id: caja, haber: '1000' }],
+        }))).rejects.toMatchObject({ code: 'FZ400', constraint_name: 'caja_local_solo_fudo' });
+      }
+      await asientoLegado(tx, '2026-12-02', gastos, caja, '1000', 'Gasto de prueba sin importar');
+      await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
       const comprobar = () => expect(prepararEnSql(tx, '2026-12-01')).rejects.toMatchObject({
         code: 'FZ409', message: 'Todavía no se puede cerrar: revisá caja.',
       });
@@ -218,11 +241,8 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
   for (const sinValidarMotivo of [false, true]) {
     await enTransaccionDePrueba(async (tx) => {
       if (sinValidarMotivo) await tx`alter table public.arqueos_caja disable trigger arqueos_caja_motivo_fudo`;
+      await asientoLegado(tx, '2026-11-20', gastos, caja, '1000', 'Gasto manual de prueba');
       await comoUsuarioSQL(tx, dueno.id, { actor_tipo: 'persona', canal: 'api' });
-      await enSql(tx, 'registrar_asiento', {
-        libro_id: libro, fecha: '2026-11-20', tipo: 'manual', motivo: 'Gasto manual de prueba',
-        renglones: [{ cuenta_id: gastos, debe: '1000' }, { cuenta_id: caja, haber: '1000' }],
-      });
       const datos = { libro_id: libro, fecha: '2026-11-20', saldo_contado_centavos: '105500' };
       const registrar = () => tx.savepoint((sp) => enSql(sp, 'registrar_arqueo_caja', datos));
       const exigirMotivo = () => expect(registrar()).rejects.toMatchObject({
@@ -296,7 +316,7 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
   const autorizar = () => aprobarCierre(dueno, randomUUID(), periodo, { segundo_factor: factor() });
   await expect(aprobarCierre(dueno, randomUUID(), periodo, {})).rejects.toMatchObject({ codigo: 'prohibido' });
 
-  await partidaEntreCuentas(caja, ventas, '2026-11-27');
+  await partidaLegadaEntreCuentas(caja, ventas, '2026-11-27');
   expect(await control('caja')).toMatchObject({ estado: 'advertencia', primer_dia: { fecha: '2026-11-27', diferencia_centavos: '1' } });
   expect(await control('ventas')).toMatchObject({ estado: 'advertencia', diferencia_centavos: '1' });
   await expect(autorizar()).rejects.toMatchObject({ codigo: 'conflicto', message: expect.stringContaining('caja, ventas') });
@@ -315,7 +335,7 @@ test('cuadra caja diaria y ventas, resuelve la bandeja y verifica de nuevo al bl
     await expect(comprobarCentavo()).rejects.toThrow(/to match object/);
   });
 
-  await partidaEntreCuentas(ventas, caja, '2026-11-28');
+  await partidaLegadaEntreCuentas(ventas, caja, '2026-11-28');
   expect(await control('caja')).toMatchObject({
     estado: 'advertencia', diferencia_centavos: '0', primer_dia: { fecha: '2026-11-27', diferencia_centavos: '1' },
   });

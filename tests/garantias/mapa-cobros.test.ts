@@ -242,7 +242,7 @@ test('C2 · PedidosYa sola conserva .05 y el orden Uber Eats / Mercado Pago no c
     expect(listado.some(({ codigo }) => ['1.1.01.06.01', '1.1.01.06.02', '1.1.01.06.03'].includes(codigo))).toBe(false);
     if (delivery.length === 1) {
       const pedidos = listado.find(({ codigo }) => codigo === '1.1.01.06.05')!.id;
-      const caja = listado.find(({ codigo }) => codigo === '1.1.01.01')!.id;
+      const caja = listado.find(({ codigo }) => codigo === '1.1.01.07')!.id;
       await conEstado(crearAsiento(persona, libro, '2090-01-08', [
         { cuenta_id: caja, debe: '2,35' }, { cuenta_id: pedidos, haber: '2,35' },
       ]), 201);

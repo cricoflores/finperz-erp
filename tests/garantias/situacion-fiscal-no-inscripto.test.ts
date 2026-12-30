@@ -24,7 +24,7 @@ const MSG_DESPUES = 'Falta tu condición fiscal. Mientras tanto registramos por 
 const MSG_STOCK_RI = 'Tu stock inicial se cargó por el total pagado. Como responsable inscripto puede corresponder otro valor: revisalo con tu contador. No lo cambiamos solo.';
 const ARCHIVO_MIGRACION = new URL('../../supabase/migrations/20270123120000_situacion_fiscal_no_inscripto.sql', import.meta.url);
 const ESTRUCTURA = {
-  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+  locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
 const IVA = ['1.1.05.04', '1.1.05.05', '1.1.05.06', '2.1.04.04', '2.1.04.05'];

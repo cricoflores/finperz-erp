@@ -331,8 +331,16 @@ test('un mes con controles de Fudo vuelve a calcularlos al prepararlo otra vez',
 
   const primero = await preparar(b, '2026-11');
   expect(await descartar(b, '2026-11', primero.id)).toMatchObject({ descartado: true });
-  await b.op('registrar_asiento', { libro_id: b.libro, fecha: '2026-11-27', tipo: 'manual', motivo: 'Diferencia inventada',
-    renglones: [{ cuenta_id: gastos, debe: '100' }, { cuenta_id: caja, haber: '100' }] });
+  // Asiento manual histórico contra la caja local (anterior a #519) para probar el recálculo del control de cierre.
+  await conPostgres(async (bd) => {
+    await bd.begin(async (tx) => {
+      const [{ id }] = await tx<{ id: string }[]>`
+        insert into public.asientos (libro_id, fecha, tipo, motivo, registrado_por, actor_tipo, canal)
+        values (${b.libro}, '2026-11-27', 'manual', 'Diferencia inventada', ${b.sesion.id}, 'persona', 'app') returning id`;
+      await tx`insert into public.renglones (asiento_id, orden, cuenta_id, debe, haber, moneda) values
+        (${id}, 1, ${gastos}, 100, 0, 'ARS'), (${id}, 2, ${caja}, 0, 100, 'ARS')`;
+    });
+  });
   await expect(preparar(b, '2026-11')).rejects.toMatchObject({
     codigo: 'conflicto', message: 'Todavía no se puede cerrar: revisá caja.',
   });

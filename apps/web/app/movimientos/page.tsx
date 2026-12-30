@@ -165,7 +165,8 @@ export default async function PaginaMovimientos({
   if (asientoEncontrado && asientoEncontrado.libro_id === activo.libroId) asientoAbierto = asientoEncontrado;
 
   const cuentasImputables = cuentasLibro.filter((c) => c.activa && c.imputable);
-  const cuentasManuales = cuentasImputables.filter((c) => activo.propinasActivadas || c.rol !== 'propinas');
+  const cuentasManuales = cuentasImputables.filter((c) =>
+    (activo.propinasActivadas || c.rol !== 'propinas') && (!activo.usaFudo || c.rol !== 'caja'));
   const cuentasMedioSalida = cuentasManuales.filter((c) =>
     c.moneda === activo.monedaBase && c.tipo === 'activo' && (c.rol === 'caja_admin' || /^1\.1\.01\.(01|02|03|04)(\.|$)/.test(c.codigo)));
   const hayFiltros = Object.keys(filtros).length > 0;
@@ -191,6 +192,7 @@ export default async function PaginaMovimientos({
             fechaPorDefecto={hoyArgentino()}
             cuentas={cuentasManuales}
             cuentasMedio={cuentasMedioSalida}
+            usaFudo={activo.usaFudo}
             personas={personasSalida}
             sucursales={sucursales}
             turnos={turnos}
