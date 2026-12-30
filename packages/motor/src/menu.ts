@@ -60,6 +60,7 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
       fudo: number;
       planilla: number;
       financieros: number;
+      pagos_socios: number;
       tenencias: Record<string, { saldo_centavos: string; cantidad_movimientos: number }> | null;
     }>`
       with libro as (
@@ -92,7 +93,25 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
               and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
               and (select count(*) from public.renglones r where r.asiento_id = a.id) = 2
               and exists (select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id
-                where r.asiento_id = a.id and c.rol = 'caja')) as financieros
+                where r.asiento_id = a.id and c.rol = 'caja')) as financieros,
+          (select count(*)::int from public.asientos a
+            join public.libros l on l.id = a.libro_id
+            where a.libro_id = (select id from libro) and a.revierte_a is null
+              and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
+              and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2
+              and (
+                exists (select 1 from public.auditoria au
+                  where au.sujeto_id = l.sujeto_id and au.accion = 'registrar_pago_socio'
+                    and au.detalle->>'libro_id' = a.libro_id::text and au.detalle->>'asiento_id' = a.id::text)
+                or (not public.es_dueno(l.sujeto_id)
+                  and exists (select 1 from public.renglones rh join public.cuentas ch on ch.id = rh.cuenta_id
+                    left join public.cuentas ph on ph.id = ch.padre_id
+                    where rh.asiento_id = a.id and rh.haber > 0
+                      and (ch.rol = 'capital' or ph.rol in ('socios', 'cuentas_particulares')))
+                  and exists (select 1 from public.renglones rd join public.cuentas cd on cd.id = rd.cuenta_id
+                    where rd.asiento_id = a.id and rd.debe > 0
+                      and (cd.tipo in ('egreso', 'pasivo') or cd.rol = 'caja_admin')))
+              )) as pagos_socios
       ), tenencias as (
         select coalesce(jsonb_object_agg(t.clave, jsonb_build_object(
           'saldo_centavos', t.saldo::text, 'cantidad_movimientos', t.movimientos)), '{}'::jsonb) as por_item
@@ -119,7 +138,7 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
           group by v.clave
         ) as t
       )
-      select o.items as items_ocultos, c.asientos, c.arqueos, c.fudo, c.planilla, c.financieros, t.por_item as tenencias
+      select o.items as items_ocultos, c.asientos, c.arqueos, c.fudo, c.planilla, c.financieros, c.pagos_socios, t.por_item as tenencias
       from libro l, ocultos o, conteos c, tenencias t
     `.execute(tx);
     if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
@@ -146,7 +165,7 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
       } else if (clave === 'importar-planilla') {
         uso[clave] = desdeConteo(fila.planilla);
       } else if (clave === 'financieros-varios') {
-        uso[clave] = desdeConteo(fila.financieros);
+        uso[clave] = desdeConteo(fila.financieros + fila.pagos_socios);
       } else {
         uso[clave] = desdeConteo(0);
       }
