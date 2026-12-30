@@ -1,5 +1,5 @@
 import {
-  consultarBandeja, consultarDesvioMp, consultarFrenosFudo, consultarPermiso, consultarPropinasFudoQueFrenan, consultarVentasDiaFudo, ErrorOperacion,
+  consultarBandeja, consultarDesvioMp, consultarFrenosFudo, consultarPermiso, consultarPropinasFudoQueFrenan, consultarTercero, consultarVentasDiaFudo, ErrorOperacion,
   listarCuentas, listarGruposRegla, listarMediosPago, listarPersonasParaSalida, listarSucursales, listarTurnos,
 } from '@finperz/motor';
 import Link from 'next/link';
@@ -20,6 +20,7 @@ import { PreguntaRegla } from './pregunta-regla';
 import { LoteImportado, type FilaLotePlanilla, type GrupoCuentas } from './lote-planilla';
 import { importe, TarjetaPropuesta, type Propuesta } from './tarjeta-propuesta';
 import { VistaDia, VistaFrenado, VistaPropinas } from './ventas-fudo';
+import { enlaceTercero } from '../terceros/textos';
 
 type Aviso = Awaited<ReturnType<typeof consultarDesvioMp>>['avisos'][number];
 
@@ -63,10 +64,10 @@ function AvisosMercadoPago({ avisos, libro, mes }: { avisos: Aviso[]; libro: str
 const esFecha = (valor: string) => /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(`${valor}T00:00:00Z`))
   && new Date(`${valor}T00:00:00Z`).toISOString().startsWith(valor);
 
-export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string; dia?: string; pagina?: string }> }) {
+export default async function PaginaBandeja({ searchParams }: { searchParams: Promise<{ libro?: string; mes?: string; vista?: string; dia?: string; pagina?: string; caja?: string; desde_tercero?: string }> }) {
   const persona = await leerPersona();
   if (!persona) redirect('/entrar');
-  const { libro, mes: mesPedido, vista, dia: diaPedido, pagina } = await searchParams;
+  const { libro, mes: mesPedido, vista, dia: diaPedido, pagina, caja, desde_tercero: desdeTercero } = await searchParams;
   const libros = await listarLibrosVisibles(persona);
   const activo = libro ? libros.find((l) => l.libroId === libro) : libros[0];
   if (!activo) redirect('/');
@@ -74,10 +75,18 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const resueltos = vista === 'resueltos';
   const fecha = vista === 'dia' && typeof diaPedido === 'string' && esFecha(diaPedido) ? diaPedido : null;
   const vistaFudo = fecha ? 'dia' : vista === 'frenado' || vista === 'propinas' ? vista : null;
+  const filtroCaja = caja === 'local' && !resueltos && !vistaFudo;
+  const [rolTercero, idTercero] = typeof desdeTercero === 'string' ? desdeTercero.split(':') : [];
+  const tercero = filtroCaja && (rolTercero === 'cliente' || rolTercero === 'proveedor') && idTercero
+    ? await consultarTercero(persona, activo.libroId, idTercero).catch((error: unknown) => {
+      if (error instanceof ErrorOperacion && (error.codigo === 'entrada' || error.codigo === 'no_encontrado')) return null;
+      throw error;
+    }) : null;
+  const ficha = tercero && tercero.rol === rolTercero ? tercero : null;
   // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
   const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos, grupos] = await Promise.all([
     consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente',
-      { pagina, ...(!resueltos && { excluir_grupos_regla: true }) }),
+      { pagina, ...(!resueltos && !filtroCaja && { excluir_grupos_regla: true }), ...(filtroCaja && { solo_caja_local: true }) }),
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -85,13 +94,13 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
     }),
     listarPersonasParaSalida(persona, activo.libroId).then((r) => r.personas).catch(() => []),
     listarSucursales(persona, activo.libroId), listarTurnos(persona, activo.libroId),
-    resueltos || vistaFudo ? [] : listarGruposRegla(persona, activo.libroId),
+    resueltos || vistaFudo || filtroCaja ? [] : listarGruposRegla(persona, activo.libroId),
   ]);
   const mes = fecha ? fecha.slice(0, 7) : typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) && !mesPedido.startsWith('0000')
     ? mesPedido : (bandeja.ultimo_mes ?? mesArgentino());
   const [{ avisos }, resumenFudo, propinasFrenan] = await Promise.all([
     consultarDesvioMp(persona, activo.libroId, mes),
-    resueltos ? Promise.resolve(null) : resumenBandejaFudo(activo.libroId, mes),
+    resueltos || filtroCaja ? Promise.resolve(null) : resumenBandejaFudo(activo.libroId, mes),
     resueltos ? Promise.resolve([] as string[]) : consultarPropinasFudoQueFrenan(persona, activo.libroId, bandeja.propuestas.map((p) => p.id)),
   ]);
   const frenan = new Set(propinasFrenan);
@@ -127,6 +136,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   // La pantalla no recalcula la regla de propinas: la base decide por venta cuáles frenan.
   const propinaFrena = (propuesta: Propuesta) => frenan.has(propuesta.id);
   const ruta = `/bandeja?${new URLSearchParams({ libro: activo.libroId, mes })}`;
+  const rutaFiltro = `/bandeja?libro=${encodeURIComponent(activo.libroId)}&caja=local${ficha ? `&desde_tercero=${ficha.rol}:${ficha.id}` : ''}`;
   const base = { libroId: activo.libroId, mes, puedeResolver };
   async function verFudo(resumen: ResumenBandejaFudo) {
     if (fecha) {
@@ -202,12 +212,30 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             ))}
           </nav>
         )}
+        {filtroCaja && ficha && (
+          <Link className="enlace" href={enlaceTercero(ficha.rol, activo.libroId, ficha.id)}>← Volver a la ficha de {ficha.nombre}</Link>
+        )}
         <p className="etiqueta">{activo.negocio}</p>
         <h1 className="titulo">Bandeja</h1>
         {!puedeResolver && <p className="ayuda">Podés ver las propuestas. Para resolverlas necesitás permiso para confirmar.</p>}
         {hayCuentasEnDolares && (
           <p className="ayuda">Las cuentas en dólares no se ofrecen en la bandeja: las propuestas solo se imputan a cuentas en pesos.</p>
         )}
+        {filtroCaja ? (
+          <PreguntaRegla key={activo.libroId}>
+            <p className="bandeja-filtro">Pendientes de la caja local{' '}
+              <Link className="enlace" href={`/bandeja?${new URLSearchParams({ libro: activo.libroId })}`}>Ver toda la Bandeja</Link>
+            </p>
+            <div className="bandeja-listado">
+              {tarjetas.map((propuesta) =>
+                <TarjetaPropuesta key={propuesta.id} propuesta={propuesta} libro={activo.libroId} cuentas={cuentas}
+                  personas={personasSalida} puedeResolver={puedeResolver} propinaFrena={propinaFrena(propuesta)}
+                  propinasActivadas={activo.propinasActivadas} />)}
+              {filas.length === 0 && <p className="tarjeta">No queda nada para revisar.</p>}
+            </div>
+            <Paginacion {...paginacion} enlace={(n) => (n > 1 ? `${rutaFiltro}&pagina=${n}` : rutaFiltro)} />
+          </PreguntaRegla>
+        ) : (
         <PreguntaRegla key={activo.libroId}>
           <nav className="acciones bandeja-menu" aria-label="Qué mostrar">
             <Link className={`boton boton--${resueltos ? 'secundario' : 'tinta'}`} href={ruta}
@@ -223,6 +251,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
             ) : resto}
           </EstadoFudo>
         </PreguntaRegla>
+        )}
       </VistaDeSesion>
     </DisposicionLibro>
   );

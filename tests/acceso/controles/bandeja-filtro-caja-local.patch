@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/bandeja/page.tsx b/apps/web/app/bandeja/page.tsx
+index 429a70d9..c0aa9e44 100644
+--- a/apps/web/app/bandeja/page.tsx
++++ b/apps/web/app/bandeja/page.tsx
+@@ -86,7 +86,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
+   // Las tarjetas y las planillas comparten la misma página acotada a 50 que valida guardarYConfirmarLote.
+   const [bandeja, cuentasLibro, puedeResolver, personasSalida, sucursales, turnos, grupos] = await Promise.all([
+     consultarBandeja(persona, activo.libroId, resueltos ? 'confirmada' : 'pendiente',
+-      { pagina, ...(!resueltos && !filtroCaja && { excluir_grupos_regla: true }), ...(filtroCaja && { solo_caja_local: true }) }),
++      { pagina, ...(!resueltos && !filtroCaja && { excluir_grupos_regla: true }), ...(filtroCaja && { solo_caja_local: false }) }),
+     listarCuentas(persona, activo.libroId),
+     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
+       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;

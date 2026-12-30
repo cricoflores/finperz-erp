@@ -760,6 +760,8 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .bandeja-menu {
   margin-block-end: var(--space-4);
 }
+.bandeja-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); color: var(--ink-muted); font-size: .875rem; }
+.bandeja-filtro .enlace { min-block-size: 0; }
 
 .bandeja-renglon {
   display: grid;
@@ -1118,6 +1120,11 @@ a.boton { display: inline-flex; align-items: center; justify-content: center; te
 .cierre-controles .tabla-num { white-space: nowrap; }
 .cierre-controles details > * + * { margin-block: var(--space-3); }
 .cierre-controles caption { text-align: start; }
+.cierre-controles > li > .cl-caminos { grid-column: 1 / -1; margin: 0; }
+.cl-caminos { display: grid; gap: var(--space-3); padding: 0; list-style: none; }
+.cl-caminos li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
+.cl-caminos li > span:first-child { flex: 1 1 16rem; }
+.cl-fila-mala td, .cierre-controles .cl-fila-mala .monto { color: var(--negativo); font-weight: 500; }
 .cierre-aprobar { max-inline-size: 30rem; }
 .aviso + .cierre-aprobar { margin-block-start: var(--space-4); }
 dialog.cierre-dialogo { inline-size: min(34rem, calc(100vw - 24px)); max-block-size: calc(100svh - 24px); padding: 24px; overflow: auto; }

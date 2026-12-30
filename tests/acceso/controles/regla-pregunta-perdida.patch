@@ -1,9 +1,11 @@
+diff --git a/apps/web/app/bandeja/page.tsx b/apps/web/app/bandeja/page.tsx
+index 429a70d9..1bc2b27c 100644
 --- a/apps/web/app/bandeja/page.tsx
 +++ b/apps/web/app/bandeja/page.tsx
-@@ -337,7 +337,7 @@
-         {hayCuentasEnDolares && (
-           <p className="ayuda">Las cuentas en dólares no se ofrecen en la bandeja: las propuestas solo se imputan a cuentas en pesos.</p>
-         )}
+@@ -236,7 +236,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
+             <Paginacion {...paginacion} enlace={(n) => (n > 1 ? `${rutaFiltro}&pagina=${n}` : rutaFiltro)} />
+           </PreguntaRegla>
+         ) : (
 -        <PreguntaRegla key={activo.libroId}>
 +        <PreguntaRegla key={`${activo.libroId}:${bandeja.pendientes_total}`}>
            <nav className="acciones bandeja-menu" aria-label="Qué mostrar">

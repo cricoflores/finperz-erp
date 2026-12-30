@@ -12,6 +12,7 @@ import { claveDeDescarte, type IntentoDescarte } from './descarte';
 
 const controles = [
   ['caja', 'Caja del libro contra Fudo, día por día'],
+  ['caja_admin', 'Caja administración sin días en negativo'],
   ['ventas', 'Ventas del libro contra Fudo, sin propinas'],
   ['bandeja', 'Bandeja de revisión vacía'],
   ['arqueos', 'Arqueos con motivo'],
@@ -19,6 +20,11 @@ const controles = [
 
 const estadoControl = { ok: 'Completo', advertencia: 'Revisar', esperando: 'Esperando' };
 const fechaCorta = (fecha: string) => fecha.split('-').reverse().join('/');
+const diaMes = (fecha: string) => fechaCorta(fecha).slice(0, 5);
+const ultimoDiaMes = (mes: string) => {
+  const [anio, numero] = mes.split('-').map(Number);
+  return `${mes}-${String(new Date(Date.UTC(anio, numero, 0)).getUTCDate()).padStart(2, '0')}`;
+};
 const nombreMesTitulo = (mes: string) => {
   const nombre = nombreMes(mes);
   return nombre[0].toUpperCase() + nombre.slice(1);
@@ -58,6 +64,66 @@ function ExplicacionCaja({ caja, libro, mes, moneda }: {
       </div>
       {caja.cuenta_id && <Link className="enlace" href={`/mayor?${new URLSearchParams({ libro, mes, cuenta: caja.cuenta_id })}`}>Ver el mayor de Caja</Link>}
     </details>
+  );
+}
+
+function MovimientosCajaAdmin({ admin, moneda }: { admin: ControlesCierreFudo['caja_admin']; moneda: string }) {
+  if (admin.movimientos.length === 0) return null;
+  return (
+    <details>
+      <summary>Ver los movimientos del mes</summary>
+      <div className="tabla-scroll" role="region" aria-label="Movimientos de Caja administración" tabIndex={0}>
+        <table className="tabla-fudo">
+          <caption>Movimientos de Caja administración en el mes</caption>
+          <thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col" className="tabla-num">Importe</th><th scope="col" className="tabla-num">Quedaba</th></tr></thead>
+          <tbody>
+            {admin.movimientos.map((m, indice) => (
+              <tr key={`${m.asiento_id}-${m.fecha}-${indice}`} className={BigInt(m.saldo_despues_centavos) < 0n ? 'cl-fila-mala' : undefined}>
+                <td className="monto">{fechaCorta(m.fecha)}</td>
+                <td>{m.motivo}</td>
+                <td className="tabla-num monto">{formatearCentavos(m.importe_centavos, { moneda, conSigno: true })}</td>
+                <td className="tabla-num monto">{formatearCentavos(m.saldo_despues_centavos, { moneda })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function ExplicacionCajaAdmin({ admin, libro, mes, moneda }: {
+  admin: ControlesCierreFudo['caja_admin']; libro: string; mes: string; moneda: string;
+}) {
+  if (admin.estado === 'ok') {
+    const bajo = admin.dia_mas_bajo;
+    return (
+      <>
+        <p>{admin.sin_movimientos || !bajo ? 'Sin movimientos en el mes.'
+          : `El día con menos plata fue el ${diaMes(bajo.fecha)}, con ${formatearCentavos(bajo.saldo_centavos, { moneda })}. No hace falta contarla para cerrar.`}</p>
+        <MovimientosCajaAdmin admin={admin} moneda={moneda} />
+      </>
+    );
+  }
+  const dia = admin.primer_dia_negativo ?? admin.dia_mas_bajo;
+  const diario = `/movimientos?${new URLSearchParams({
+    libro, desde: `${mes}-01`, hasta: ultimoDiaMes(mes), ...(admin.cuenta_id ? { cuenta_id: admin.cuenta_id } : {}),
+  })}`;
+  const bandeja = `/bandeja?${new URLSearchParams({ libro, caja: 'local' })}`;
+  return (
+    <>
+      {dia && <p><strong>El {diaMes(dia.fecha)} quedó en {formatearCentavos(dia.saldo_centavos, { moneda })}.</strong> De una caja no puede salir más plata de la que tiene. No se puede cerrar igual explicando un motivo: primero hay que corregir el saldo.</p>}
+      <ul className="cl-caminos">
+        <li><span>Si falta anotar plata que vino de la caja local:</span>
+          <Link className="boton boton--secundario boton--chico" href={bandeja}>Ir a la Bandeja</Link></li>
+        <li><span>Si un socio puso plata en esta caja:</span>
+          <span className="ayuda">Se anota en «Movimientos financieros varios», que llega en la próxima ficha.</span></li>
+        <li><span>Si un pago tiene mal la caja, la fecha o el importe, corregilo con una reversa de la misma fecha del pago:</span>
+          <Link className="boton boton--secundario boton--chico" href={diario}>Libro diario</Link></li>
+      </ul>
+      <p className="ayuda">Si esa plata ya la tenías cuando empezaste, cargala en el Libro diario con la fecha de inicio (si ese mes está cerrado, el primer día abierto): Caja administración contra Resultados acumulados. Si llegó después, no va ahí: anotala como lo que fue (un pase, plata de un socio, una extracción del banco o un cobro).</p>
+      <MovimientosCajaAdmin admin={admin} moneda={moneda} />
+    </>
   );
 }
 
@@ -204,6 +270,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
   }
 
   const caja = resultados.caja;
+  const cajaAdmin = resultados.caja_admin;
   const ventas = resultados.ventas;
   const listaCompleta = controles.every(([control]) => resultados[control]);
   const faltan = controles.filter(([control]) => resultados[control]?.estado !== 'ok');
@@ -250,11 +317,16 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
 
   return (
     <>
-      {caja && caja.cuenta_id && (
+      {(caja?.cuenta_id || cajaAdmin?.cuenta_id) && (
         <div className="cierre-saldos" aria-label="Saldos de caja al terminar el mes">
-          <div className="tarjeta"><span>Caja del libro</span><strong className="monto">{dinero(caja.libro_centavos)}</strong></div>
-          <div className="tarjeta"><span>Caja según Fudo o arqueo</span><strong className="monto">{dinero(caja.fudo_centavos)}</strong></div>
-          <div className="tarjeta"><span>Diferencia</span><strong className="monto">{dinero(caja.diferencia_centavos)}</strong></div>
+          {caja?.cuenta_id && <>
+            <div className="tarjeta"><span>Caja del libro</span><strong className="monto">{dinero(caja.libro_centavos)}</strong></div>
+            <div className="tarjeta"><span>Caja según Fudo o arqueo</span><strong className="monto">{dinero(caja.fudo_centavos)}</strong></div>
+            <div className="tarjeta"><span>Diferencia</span><strong className="monto">{dinero(caja.diferencia_centavos)}</strong></div>
+          </>}
+          {cajaAdmin?.cuenta_id && (
+            <div className="tarjeta"><span>Caja administración al {diaMes(ultimoDiaMes(mes))}</span><strong className="monto">{dinero(cajaAdmin.saldo_final_centavos)}</strong></div>
+          )}
         </div>
       )}
       <section className="bloque-tinta" aria-labelledby="cierre-estado">
@@ -296,6 +368,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
             <strong>{titulo}</strong>
             <span role="status">{corriendo === control ? 'En curso' : resultados[control] ? estadoControl[resultados[control].estado] : 'Por correr'}</span>
             {control === 'caja' && caja && <ExplicacionCaja caja={caja} libro={libro} mes={mes} moneda={moneda} />}
+            {control === 'caja_admin' && cajaAdmin && <ExplicacionCajaAdmin admin={cajaAdmin} libro={libro} mes={mes} moneda={moneda} />}
             {control === 'ventas' && ventas && (
               <>
                 <p>Libro: {dinero(ventas.libro_centavos)} · Fudo: {dinero(ventas.fudo_centavos)}</p>

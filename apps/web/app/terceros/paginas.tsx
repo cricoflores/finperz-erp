@@ -97,7 +97,10 @@ export function PaginaFicha({ rol, params, searchParams }: { rol: Rol } & Pagina
     // El enlace solo dice qué asiento mirar. Si no se comprueba que es un movimiento de esta ficha, no se anuncia nada.
     const tipo = registrado ? await siSePuede(consultarTipoMovimientoTercero(persona, libro.libroId, ficha.id, registrado), 'entrada') : null;
     const asiento = registrado && tipo ? await siSePuede(consultarAsiento(persona, registrado), 'no_encontrado') : null;
-    return <FichaDeTercero ficha={ficha} esDueno={libro.esDueno} puedeAsentar={puedeAsentar} registrado={tipo && asiento && avisoRegistrado(ficha, tipo, asiento)} />;
+    const otra = asiento?.renglones.find((r) => r.cuenta_id !== ficha.cuenta_id);
+    const cajaAdmin = otra?.rol === 'caja_admin' ? (await listarOpcionesMovimientoTercero(persona, libro.libroId)).caja_admin?.saldo_centavos : null;
+    return <FichaDeTercero ficha={ficha} esDueno={libro.esDueno} puedeAsentar={puedeAsentar}
+      registrado={tipo && asiento && avisoRegistrado(ficha, tipo, asiento, cajaAdmin)} />;
   });
 }
 

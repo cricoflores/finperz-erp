@@ -4,6 +4,19 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.42 — 30/12/2026
+
+Caja local, Caja administración en la ficha, la Bandeja filtrada y el Cierre (ficha #515).
+
+### Ficha de clientes y proveedores
+- Al registrar un pago o un cobro, primero se elige de dónde sale o dónde entra la plata. «Caja local» explica que se mueve desde Fudo y lleva a la Bandeja filtrada a los pendientes de la caja local, con un enlace para volver a la ficha.
+- «Caja administración» muestra al costado cómo queda la caja con los movimientos del día. Si algún día queda en negativo avisa, pero deja guardar igual.
+- El aviso de éxito informa también cuánto debería quedar en la caja administración.
+
+### Cierre del mes
+- El Cierre suma la tarjeta de Caja administración al último día del mes y el control obligatorio «Caja administración sin días en negativo».
+- Si un día del mes quedó negativo, el cierre frena sin aceptar un motivo, muestra los movimientos del mes y los caminos para corregirlo con una reversa en la misma fecha.
+
 ## 0.0.41 — 29/12/2026
 
 Elegir desde qué mes se cuenta el stock de una cuenta (ficha #508).

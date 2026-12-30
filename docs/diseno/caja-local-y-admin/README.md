@@ -96,7 +96,7 @@ En las tres primeras está dibujada la opción recomendada. La cuarta va como no
 ## Queda a mano, sin dibujar
 
 - Un movimiento de Fudo ya confirmado contra otra cuenta: se corrige con un asiento a mano de reclasificación, sin tocar la caja (Debe Proveedor, Haber la cuenta donde quedó). No va una reversa: devolvería la plata a la caja local, Fudo la seguiría mostrando como salida y el cierre no cuadraría.
-- El saldo inicial de la caja administración: se carga a mano en el Libro diario (Debe Caja administración, Haber Capital). El Inicio del libro no sirve para esto: solo mueve el inicio a una fecha anterior, pide declarar otra vez todos los saldos y no se puede usar con un mes cerrado.
+- El saldo inicial de la caja administración: se carga a mano en el Libro diario (Debe Caja administración, Haber 3.2.01 Resultados acumulados), con la fecha de inicio del libro o, si ese mes está cerrado, el primer día abierto. El Inicio del libro no sirve para esto: solo mueve el inicio a una fecha anterior, pide declarar otra vez todos los saldos y no se puede usar con un mes cerrado.
 - El arqueo de la caja administración.
 - Los préstamos formales, los dólares y los pases con bancos.
 - Lo que un socio paga con tarjeta o en dólares.

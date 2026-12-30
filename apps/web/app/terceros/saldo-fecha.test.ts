@@ -1,6 +1,6 @@
 // #492 · Cómo queda la cuenta y en qué fecha pasa a favor. Datos inventados, siempre en centavos enteros.
 import { describe, expect, test } from 'vitest';
-import { aFavorPorFecha, proyectarCuenta, type CuentaDeTercero } from './saldo-fecha';
+import { aFavorPorFecha, proyectarCajaAdmin, proyectarCuenta, type CuentaDeTercero } from './saldo-fecha';
 
 const cuenta = (rol: CuentaDeTercero['rol'], ...movimientos: [string, bigint][]): CuentaDeTercero => ({
   id: 'inventado', rol, nombre: 'Ejemplo', saldo_centavos: movimientos.reduce((suma, [, importe]) => suma + importe, 0n).toString(),
@@ -53,6 +53,64 @@ describe('aFavorPorFecha', () => {
     expect(aFavorPorFecha(coworking, '', 100n)).toBeNull();
     expect(aFavorPorFecha(coworking, '2026-11-01', 0n)).toBeNull();
     expect(aFavorPorFecha(cuenta('cliente'), '2026-11-01', 100n)).toBeNull();
+  });
+});
+
+describe('proyectarCajaAdmin', () => {
+  const caja = {
+    saldo_centavos: '1820000',
+    saldos_diarios: [
+      { fecha: '2026-11-05', saldo_centavos: '10000000' },
+      { fecha: '2026-11-13', saldo_centavos: '6320000' },
+      { fecha: '2026-11-26', saldo_centavos: '1820000' },
+    ],
+  };
+
+  test('un pago resta y un cobro suma, todo en centavos enteros', () => {
+    expect(proyectarCajaAdmin(caja, 'pago', '2026-11-27', 3000000n)).toEqual({
+      actual: 1820000n, movimiento: -3000000n, queda: -1180000n,
+      diaMasBajo: { fecha: '2026-11-27', saldo: -1180000n },
+    });
+    expect(proyectarCajaAdmin(caja, 'cobro', '2026-11-27', 3000000n)).toEqual({
+      actual: 1820000n, movimiento: 3000000n, queda: 4820000n,
+      diaMasBajo: { fecha: '2026-11-26', saldo: 1820000n },
+    });
+  });
+
+  test('avisa un día intermedio en negativo aunque el último termine en positivo', () => {
+    const conFinal = {
+      saldo_centavos: '3320000',
+      saldos_diarios: [
+        ...caja.saldos_diarios,
+        { fecha: '2026-11-30', saldo_centavos: '3320000' },
+      ],
+    };
+    const r = proyectarCajaAdmin({ ...conFinal, saldo_centavos: '6320000', saldos_diarios: conFinal.saldos_diarios.map((d) => (
+      d.fecha === '2026-11-30' ? { ...d, saldo_centavos: '6320000' } : d
+    )) }, 'pago', '2026-11-27', 3000000n);
+    expect(r.queda).toBe(3320000n);
+    expect(r.diaMasBajo).toEqual({ fecha: '2026-11-27', saldo: -1180000n });
+  });
+
+  test('dos movimientos el mismo día miran el cierre: si queda en cero o más, no avisa', () => {
+    const mismoDia = {
+      saldo_centavos: '6000000',
+      saldos_diarios: [{ fecha: '2026-11-26', saldo_centavos: '4000000' }, { fecha: '2026-11-27', saldo_centavos: '6000000' }],
+    };
+    const r = proyectarCajaAdmin(mismoDia, 'pago', '2026-11-27', 6000000n);
+    expect(r.queda).toBe(0n);
+    expect(r.diaMasBajo).toEqual({ fecha: '2026-11-27', saldo: 0n });
+    expect(r.diaMasBajo!.saldo < 0n).toBe(false);
+  });
+
+  test('sin importe o con fecha inválida no proyecta aviso y conserva el saldo', () => {
+    expect(proyectarCajaAdmin(caja, 'pago', '2026-11-27', 0n)).toMatchObject({ queda: 1820000n, diaMasBajo: null });
+    expect(proyectarCajaAdmin(caja, 'pago', '', 3000000n)).toMatchObject({ queda: 1820000n, diaMasBajo: null });
+  });
+
+  test('importes más grandes que un decimal exacto no pierden centavos', () => {
+    const grande = { saldo_centavos: '900719925474099301', saldos_diarios: [{ fecha: '2026-11-01', saldo_centavos: '900719925474099301' }] };
+    expect(proyectarCajaAdmin(grande, 'pago', '2026-11-02', 900719925474099300n).queda).toBe(1n);
   });
 });
 

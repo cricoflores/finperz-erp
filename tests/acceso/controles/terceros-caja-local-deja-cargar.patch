@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/terceros/movimiento.tsx b/apps/web/app/terceros/movimiento.tsx
+index 0437d249..aedda1ba 100644
+--- a/apps/web/app/terceros/movimiento.tsx
++++ b/apps/web/app/terceros/movimiento.tsx
+@@ -123,7 +123,7 @@ export function MovimientoDeTercero({ tipo, libro, cuenta, opciones, habitual, h
+       <div className="terceros-alta terceros-movimiento">
+         <form className="tarjeta" ref={formulario} noValidate onSubmit={enviar}>
+           {pregunta}
+-          {!local && (
++          {true && (
+             <div className="campo">
+               <label htmlFor="mov-importe">{t.importe}</label>
+               <div className="terceros-importe"><span aria-hidden="true">$</span>
