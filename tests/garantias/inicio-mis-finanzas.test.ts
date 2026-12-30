@@ -53,7 +53,7 @@ async function negocio({ stock = stockDe(30_000) as object, apertura = aperturaV
       actividad: 'venta_de_bienes', regimen_iibb: 'simplificado_cordoba' },
   });
   await operar(p, 'guardar_estructura', { sujeto_id, estructura: {
-    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
     bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
   } });
   await operar(p, 'guardar_mapa_cobro', { libro_id });

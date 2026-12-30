@@ -152,6 +152,7 @@ afterAll(() => liberarMotor());
 test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo interno real, propinas Fudo bloqueadas, cortesía/descuentos, cuenta corriente y controles C9/C13', async () => {
   const { persona, sujeto, libro } = await libroR1B();
   const caja = await cuentaDe(persona, libro, '1.1.01.01');
+  const cajaAdmin = await cuentaDe(persona, libro, '1.1.01.07');
   const qr = await cuentaDe(persona, libro, '1.1.01.06.50');
   const pedidosYa = await cuentaDe(persona, libro, '1.1.01.06.05');
   const ventasSalon = await cuentaDe(persona, libro, '4.1.01');
@@ -522,7 +523,7 @@ test('R1-B (#84 B.1, B.2, B.5) · resumen diario desde xlsx de Fudo, consumo int
   await conEstado(registrarAsiento(solicitud(persona.token, `/libros/${libro}/asientos`, 'POST', {
     fecha: '2026-11-11', tipo: 'manual', motivo: 'Cobro cuenta corriente Juan Perez Ejemplo',
     renglones: [
-      { cuenta_id: caja.id, debe: '500' },
+      { cuenta_id: cajaAdmin.id, debe: '500' },
       { cuenta_id: clienteJuan.id, haber: '500' },
     ],
   }), contexto(libro)), 201);
@@ -1323,7 +1324,7 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
   expect(qr.tipo_cuenta).toBe('pasarela_cobro');
 
   // 2. M13: cuenta ambigua con saldo != 0 sigue avisando en mapa y bandeja aunque se vuelva a guardar el mapa; con saldo 0 no avisa.
-  const caja = await cuentaDe(persona, libro, '1.1.01.01');
+  const cajaAdmin = await cuentaDe(persona, libro, '1.1.01.07');
   const ventas = await cuentaDe(persona, libro, '4.1.01');
   await conPostgres(async (bd) => {
     await bd`insert into public.cuentas_qr_ambiguas (libro_id, cuenta_id, codigo_anterior)
@@ -1349,7 +1350,7 @@ test('R1-B (mejoras de PR #104) · tipo_cuenta en GET /cuentas, drop migrar_tipo
   const ccRubro = await cuentaDe(persona, libro, '1.1.03.01');
   await conEstado(registrarAsiento(solicitud(persona.token, `/libros/${libro}/asientos`, 'POST', {
     fecha: '2026-11-06', tipo: 'manual', motivo: 'Saldo inicial en rubro clientes',
-    renglones: [{ cuenta_id: ccRubro.id, debe: '250' }, { cuenta_id: caja.id, haber: '250' }],
+    renglones: [{ cuenta_id: ccRubro.id, debe: '250' }, { cuenta_id: cajaAdmin.id, haber: '250' }],
   }), contexto(libro)), 201);
   await conEstado(convertir(solicitud(persona.token, `/cuentas/${ccRubro.id}/agrupadora`, 'POST', {
     fecha: '2026-11-07', motivo: 'Sin tipo', subcuentas: [{ nombre: 'Cliente A', importe: '25000' }],

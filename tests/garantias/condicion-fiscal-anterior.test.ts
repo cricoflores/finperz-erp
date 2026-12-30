@@ -18,7 +18,7 @@ type FilaFiscal = { condicion: string; categoria: string | null; desde: string; 
 const CARGAR = 'finperz_privado.cargar_condicion_fiscal_anterior(uuid,text,text,date,date)';
 const REVISAR = 'finperz_privado.revisar_cambio_inicio(public.libros,jsonb,jsonb)';
 const ESTRUCTURA = {
-  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+  locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
 

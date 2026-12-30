@@ -4,6 +4,14 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.43 — 30/12/2026
+
+La caja local solo se mueve desde Fudo en los negocios con Fudo (ficha #519).
+
+### Mis finanzas, Libro diario y cierre
+- En un negocio con Fudo, «Mis finanzas», «Salida a una persona» y el Libro diario ya no mueven la caja local: para el efectivo fuera de Fudo, usá Caja administración.
+- En Movimientos, la caja local deja de ofrecerse para cargar a mano en negocios con Fudo, pero sigue en el filtro para consultar el historial.
+
 ## 0.0.42 — 30/12/2026
 
 Caja local, Caja administración en la ficha, la Bandeja filtrada y el Cierre (ficha #515).

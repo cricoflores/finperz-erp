@@ -10,7 +10,6 @@ import { POST as finanzas } from '../../apps/web/app/api/v1/cuestionario/finanza
 import { POST as negocio } from '../../apps/web/app/api/v1/cuestionario/negocio/route';
 import { POST as vos } from '../../apps/web/app/api/v1/cuestionario/vos/route';
 import { POST as registrarArqueo } from '../../apps/web/app/api/v1/libros/[id]/arqueos/route';
-import { POST as registrarAsiento } from '../../apps/web/app/api/v1/libros/[id]/asientos/route';
 import { POST as altaPorTipo } from '../../apps/web/app/api/v1/libros/[id]/cuentas/alta/route';
 import { GET as listarCuentas } from '../../apps/web/app/api/v1/libros/[id]/cuentas/route';
 import { GET as desvios } from '../../apps/web/app/api/v1/libros/[id]/desvios-mp/route';
@@ -156,9 +155,8 @@ async function cobros(n: Libro, semillaCaja = false): Promise<Cobros> {
   await medio(n, 'Mercado Pago QR', par.acreditar);
   await medio(n, 'Transferencia MP', par.disponible);
   if (semillaCaja) {
-    await conEstado(registrarAsiento(solicitud(n.persona.token, `/libros/${n.libro}/asientos`, 'POST', {
-      fecha: '2026-11-01', tipo: 'manual', motivo: 'Fondo de caja inicial ejemplo',
-      renglones: [{ cuenta_id: caja, debe: '100000' }, { cuenta_id: ventas, haber: '100000' }],
+    await conEstado(registrarArqueo(solicitud(n.persona.token, `/libros/${n.libro}/arqueos`, 'POST', {
+      fecha: '2026-11-01', saldo_contado_centavos: '1000000', motivo: 'Fondo de caja inicial ejemplo',
     }), contexto(n.libro)), 201);
   }
   return { ...n, ...par, caja, ventas };

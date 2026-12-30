@@ -1004,6 +1004,7 @@ export type LibroVisible = {
   esDueno: boolean; pendientes: number; itemsOcultos: string[];
   propinasActivadas: boolean; propinasEstado: 'sin_responder' | 'activadas' | 'desactivadas';
   propinasOrigen: 'detectada' | 'dueno' | null;
+  fudoPuntoVenta: boolean;
 };
 
 // Lectura única de contexto para la navegación: libros visibles, dueño y pendientes por libro.
@@ -1013,7 +1014,7 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
       libro_id: string; sujeto_id: string; negocio: string; tipo_negocio: string | null; moneda_base: string;
       es_dueno: boolean; pendientes: number; items_ocultos: string[] | null;
       propinas_activadas: boolean; propinas_estado: 'sin_responder' | 'activadas' | 'desactivadas';
-      propinas_origen: 'detectada' | 'dueno' | null;
+      propinas_origen: 'detectada' | 'dueno' | null; fudo_punto_venta: boolean;
     }>`
       select l.id as libro_id, s.id as sujeto_id, s.nombre as negocio, s.tipo_negocio, l.moneda_base,
         exists (select 1 from public.membresias m
@@ -1022,7 +1023,9 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
           where p.libro_id = l.id and p.estado = 'pendiente' and not p.descartada) as pendientes,
         coalesce((select me.items_ocultos from public.menu_empresa me where me.libro_id = l.id), '{}'::text[]) as items_ocultos,
         public.propinas_activadas(l.id) as propinas_activadas,
-        l.propinas_estado, l.propinas_origen
+        l.propinas_estado, l.propinas_origen,
+        exists (select 1 from public.estructuras_negocio e
+          where e.sujeto_id = s.id and e.estructura->>'punto_venta' = 'fudo') as fudo_punto_venta
       from public.sujetos s
         join lateral (
           select b.id, b.moneda_base, b.propinas_estado, b.propinas_origen from public.libros b
@@ -1037,6 +1040,7 @@ export function listarLibrosVisibles(usuario: ActorOperacion): Promise<LibroVisi
       monedaBase: fila.moneda_base === 'USD' ? 'USD' as const : 'ARS' as const,
       esDueno: fila.es_dueno, pendientes: fila.pendientes, itemsOcultos: fila.items_ocultos ?? [],
       propinasActivadas: fila.propinas_activadas, propinasEstado: fila.propinas_estado, propinasOrigen: fila.propinas_origen,
+      fudoPuntoVenta: fila.fudo_punto_venta,
     }));
   });
 }
@@ -2400,6 +2404,21 @@ export function listarMesesCerrados(usuario: ActorOperacion, id: string): Promis
     if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     return (await leerPeriodos(tx).where('libro_id', '=', libroId)
       .where('aprobado_por', 'is not', null).orderBy('mes').execute()).map((p) => p.mes);
+  });
+}
+
+export function listarMesesFudo(usuario: ActorOperacion, id: string): Promise<string[]> {
+  const libroId = validar(identificador, id, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const libro = await tx.selectFrom('libros').select('id').where('id', '=', libroId).executeTakeFirst();
+    if (!libro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows } = await sql<{ meses: string[] }>`
+      select coalesce(array_agg(distinct to_char(p.fecha, 'YYYY-MM') order by to_char(p.fecha, 'YYYY-MM')), '{}'::text[]) as meses
+      from public.propuestas p
+      where p.libro_id = ${libroId}::uuid
+        and p.fudo_tipo in ('venta', 'anulacion', 'gasto', 'movimiento_caja', 'consumo_interno')
+    `.execute(tx);
+    return rows[0]?.meses ?? [];
   });
 }
 

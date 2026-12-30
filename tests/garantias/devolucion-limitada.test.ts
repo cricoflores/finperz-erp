@@ -13,7 +13,7 @@ type Respuesta = Record<string, string>;
 const $ = (pesos: number) => String(pesos * 100);
 const CAJA = '1.1.01.01', PROVEEDORES = '2.1.01.01', CAPITAL = '3.1.01', VENTAS = '4.1.01';
 const ESTRUCTURA = {
-  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+  locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
 

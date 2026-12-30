@@ -157,7 +157,7 @@ beforeAll(async () => {
 afterAll(liberarMotor);
 
 test('ejemplo 20 · negocio: apertura vieja y reversa se anulan, la nueva cuadra y los días sumados llegan a la vieja', async () => {
-  const n = await negocio();
+  const n = await negocio({ estructura: { punto_venta: null } });
   const antes = await fotoFuera(n) as { asientos: object[]; renglones: object[] };
   await conPostgres(async (bd) => expect(await renglones(bd as unknown as Bd, n.vieja)).toEqual([
     [CAJA, $(80_000), '0'], [STOCK, $(30_000), '0'], [BANCO, $(200_000), '0'], [USD, $(104_000), '0'], [CAPITAL, '0', $(414_000)],
@@ -615,7 +615,7 @@ test('el control de caja con Fudo arranca de la apertura nueva y no cuenta la re
 });
 
 test('si con los saldos nuevos el capital no alcanza para lo ya devuelto al titular, no se confirma', async () => {
-  const n = await negocio();
+  const n = await negocio({ estructura: { punto_venta: null } });
   await operar(n, 'registrar_operacion_vinculada', { tipo: 'retiro', negocio_libro_id: n.libro, cuenta_negocio_id: n.cuenta(CAJA), fecha: '2026-09-20',
     monto_centavos: $(50_000), monto_ganancia_centavos: '0', monto_devolucion_centavos: $(50_000) });
   const pobre = { ...cambio, saldos: [{ fila: 'caja', centavos: $(10_000) }], stock: total(0),
@@ -634,7 +634,7 @@ test('si el préstamo nuevo no alcanza para lo ya devuelto, no se confirma: del 
   const prestamos = (base: typeof cambio | typeof aperturaVieja, deuda: number, prestado: number) => ({
     ...base, otras: [...base.otras, { cuenta_codigo: DEUDA, centavos: $(deuda) }, { cuenta_codigo: PRESTADO, centavos: $(prestado) }],
   });
-  const n = await negocio({ apertura: prestamos(aperturaVieja, 40_000, 40_000) });
+  const n = await negocio({ apertura: prestamos(aperturaVieja, 40_000, 40_000), estructura: { punto_venta: null } });
   const tipos = ['devolucion_prestamo_a_negocio', 'devolucion_prestamo_de_negocio'];
   for (const tipo of tipos) {
     await operar(n, 'registrar_operacion_vinculada', { tipo, negocio_libro_id: n.libro, cuenta_negocio_id: n.cuenta(CAJA), fecha: '2026-09-20', monto_centavos: $(30_000) });

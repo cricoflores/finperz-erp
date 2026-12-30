@@ -1,6 +1,6 @@
 import {
   consultarAsiento, consultarPermiso, ErrorOperacion, listarAsientosPagina, listarCuentas, listarMesesCerrados,
-  listarPersonasParaSalida, listarSucursales, listarTurnos, type AsientoLeido, type DetalleAsientoLeido,
+  listarMesesFudo, listarPersonasParaSalida, listarSucursales, listarTurnos, type AsientoLeido, type DetalleAsientoLeido,
 } from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -129,7 +129,7 @@ export default async function PaginaMovimientos({
     ...filtros, ...(filtros.comun_confirmado ? { comun_confirmado: filtros.comun_confirmado === 'true' ? true : filtros.comun_confirmado === 'false' ? false : filtros.comun_confirmado } : {}),
   };
 
-  const [cuentasLibro, puedeRegistrar, personasSalida, sucursales, turnos, cerrados, resultadoAsientos, asientoEncontrado] = await Promise.all([
+  const [cuentasLibro, puedeRegistrar, personasSalida, sucursales, turnos, cerrados, resultadoAsientos, asientoEncontrado, mesesFudo] = await Promise.all([
     listarCuentas(persona, activo.libroId),
     consultarPermiso(persona, activo.sujetoId, 'confirmar_propuestas').then(() => true).catch((error: unknown) => {
       if (error instanceof ErrorOperacion && error.codigo === 'prohibido') return false;
@@ -155,6 +155,7 @@ export default async function PaginaMovimientos({
           throw error;
         })
       : Promise.resolve(null),
+    activo.fudoPuntoVenta ? Promise.resolve([]) : listarMesesFudo(persona, activo.libroId),
   ]);
   const hayDimensiones = sucursales.length > 0 || turnos.length > 0;
   const { asientos, error: errorFiltro, ultimo_mes: ultimoMes, ...paginado } = resultadoAsientos;
@@ -191,6 +192,8 @@ export default async function PaginaMovimientos({
             fechaPorDefecto={hoyArgentino()}
             cuentas={cuentasManuales}
             cuentasMedio={cuentasMedioSalida}
+            fudoPuntoVenta={activo.fudoPuntoVenta}
+            mesesFudo={mesesFudo}
             personas={personasSalida}
             sucursales={sucursales}
             turnos={turnos}

@@ -9,7 +9,7 @@ test.use({ locale: 'es-AR' });
 type CuentaApi = { id: string; codigo: string; nombre: string };
 type AsientoApi = { id: string; renglones: { debe_centavos: string; haber_centavos: string }[] };
 const ESTRUCTURA = {
-  locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+  locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
   bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
 };
 const usuarioDeToken = (token: string) =>

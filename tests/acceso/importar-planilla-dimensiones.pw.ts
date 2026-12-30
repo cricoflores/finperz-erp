@@ -62,7 +62,7 @@ async function preparar(page: Page, dims: Dims = VARIOS, profesional?: string) {
     lleva_negocio: true, tipo_negocio: 'gastronomia', nombre: 'Café Ejemplo', forma: 'persona_humana', datos_fiscales: 'despues',
   }) as { sujeto_id: string; libro_id: string };
   await operar('guardar_estructura', { sujeto_id: sujeto, estructura: {
-    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
     bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
   } });
   await operar('guardar_mapa_cobro', { libro_id: libro });

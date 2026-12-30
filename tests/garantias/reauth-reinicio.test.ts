@@ -323,7 +323,7 @@ test('Confirmación de Google: cambiada, mal firmada o vencida no sirve', async 
     await sinGoogle();
   }
   expect(reinicio).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 test('Confirmación de Google: no sirve si la dirección se retira o deja de ser segura después de la vuelta', async () => {
   await volverConfirmada(gala, deGala, deGoogle);

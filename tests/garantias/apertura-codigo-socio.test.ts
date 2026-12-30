@@ -37,7 +37,7 @@ async function sociedad() {
     socios: [{ nombre: 'Socia Ejemplo', cuit: '20123456786', porcentaje_centesimos: 6000 }, { nombre: 'Otro Socio Ejemplo', cuit: '20111111112', porcentaje_centesimos: 4000 }],
   });
   await operar('guardar_estructura', { sujeto_id: sujeto, estructura: {
-    locales: { cantidad: 1, detalle: [] }, punto_venta: 'fudo', quiere_probar_punto_venta: false,
+    locales: { cantidad: 1, detalle: [] }, punto_venta: null, quiere_probar_punto_venta: false,
     bancos: [], billeteras: [], tarjetas: [], cobros: ['efectivo'], ecommerce: [], delivery: [],
   } });
   await operar('guardar_mapa_cobro', { libro_id: libro });
