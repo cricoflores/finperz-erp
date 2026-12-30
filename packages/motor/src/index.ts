@@ -106,6 +106,16 @@ export const comandosTerceros = {
   }),
 };
 export const datosConfirmarPaseCaja = z.strictObject({ libro_id: identificador, propuesta_id: identificador });
+export const datosPagoSocio = z.strictObject({
+  libro_id: identificador, destino_tipo: z.enum(['gasto', 'proveedor', 'efectivo']),
+  importe_centavos: z.string().regex(/^\d{1,18}$/, 'debe ser un importe en centavos enteros de hasta 18 dígitos'),
+  fecha: z.iso.date().optional(), motivo: z.string().trim().min(1).max(300).optional(),
+  socio_id: identificador.optional(), beneficiario_retiro_id: identificador.optional(),
+  cuenta_id: identificador.optional(), tercero_id: identificador.optional(), confirmar_exceso: z.boolean().optional(),
+  sucursal_id: identificador.optional(), turno_id: identificador.optional(),
+  comun_confirmado: z.boolean().optional(), motivo_comun: z.string().trim().min(1).max(300).optional(),
+  cuenta_personal_id: identificador.optional(),
+});
 const tipoCotizacion = z.string().trim().min(1).max(80).default(tipoCotizacionPredeterminado);
 const pedidoCotizacion = z.strictObject({ sujeto_id: identificador, fecha: z.iso.date(), tipo: tipoCotizacion });
 const solicitudCotizacion = z.discriminatedUnion('origen', [
@@ -740,6 +750,7 @@ const datosComando = {
   llevar_stock_cuenta: comandosCuentasCompra.llevar_stock_cuenta.transform(conDiaDeInicio),
   registrar_conteo_stock: datosConteoStock.transform((d) => ({ ...d, mes: `${d.mes}-01` })),
   ...comandosTerceros,
+  registrar_pago_socio: datosPagoSocio,
   guardar_cotizacion_manual: pedidoCotizacion.extend({
     valor_millonesimas: z.string().regex(/^\d{1,19}$/, 'debe ser un entero en millonésimas de hasta 19 dígitos'),
   }),
@@ -831,7 +842,7 @@ function traducirErrorDb(
     if (comando === 'desactivar_tercero' || comando === 'reactivar_tercero') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el cliente o proveedor.');
     }
-    if (comando === 'registrar_movimiento_tercero') {
+    if (comando === 'registrar_movimiento_tercero' || comando === 'registrar_pago_socio') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro o el cliente o proveedor.');
     }
     if (comando === 'preparar_cierre' || comando === 'descartar_cierre_preparado'
@@ -1554,6 +1565,54 @@ export async function listarOpcionesMovimientoTercero(usuario: ActorOperacion, l
       caja_admin: caja?.cuenta_id ? { cuenta_id: caja.cuenta_id, saldo_centavos: caja.saldo_centavos, saldos_diarios: caja.saldos_diarios } : null,
     };
   });
+}
+
+export type OpcionesPagoSocio = {
+  tipo_sujeto: string;
+  personas: { id: string; nombre: string; es_titular: boolean }[];
+  cuentas_gasto: CuentaParaMovimiento[];
+  proveedores: { id: string; nombre: string; saldo_centavos: string }[];
+  sucursales: { id: string; nombre: string }[];
+  turnos: { id: string; nombre: string }[];
+  caja_admin: CuentaParaMovimiento | null;
+  es_titular_con_mis_finanzas: boolean;
+  fecha_arranque_personal: string | null;
+  cuentas_personales_ars: CuentaParaMovimiento[];
+};
+
+/** Qué se puede elegir en «Un socio puso plata». Lo personal lo resuelve la base, y solo para la persona titular (G5). */
+export async function listarOpcionesPagoSocio(usuario: ActorOperacion, libro: string): Promise<OpcionesPagoSocio> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const { cuentas_egreso } = await listarOpcionesMovimientoTercero(usuario, libroId);
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [fila] } = await sql<Omit<OpcionesPagoSocio, 'cuentas_gasto' | 'es_titular_con_mis_finanzas' | 'fecha_arranque_personal' | 'cuentas_personales_ars'>
+      & { personal: { fecha_arranque: string; cuentas: CuentaParaMovimiento[] } | null }>`
+      select s.tipo as tipo_sujeto,
+        case when s.tipo = 'persona_juridica' then (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'nombre', x.nombre, 'es_titular', false) order by x.orden), '[]')
+            from public.socios x where x.contribuyente_id = s.contribuyente_id)
+          else (select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'nombre', b.nombre, 'es_titular', b.orden = 0) order by b.orden), '[]')
+            from public.beneficiarios_retiros b where b.sujeto_id = s.id) end as personas,
+        (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'nombre', t.nombre, 'saldo_centavos',
+            (select coalesce(sum(r.debe) - sum(r.haber), 0)::text from public.renglones r where r.cuenta_id = t.cuenta_id)) order by t.nombre), '[]')
+          from public.terceros t where t.libro_id = l.id and t.rol = 'proveedor' and t.activa) as proveedores,
+        (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'nombre', x.nombre) order by x.orden), '[]') from public.sucursales x where x.libro_id = l.id and x.activa) as sucursales,
+        (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'nombre', x.nombre) order by x.orden), '[]') from public.turnos x where x.libro_id = l.id and x.activa) as turnos,
+        (select jsonb_build_object('id', c.id, 'codigo', c.codigo, 'nombre', c.nombre) from public.cuentas c
+          where c.libro_id = l.id and c.rol = 'caja_admin' and c.activa and c.imputable) as caja_admin,
+        public.opciones_personales_pago_socio(l.id) as personal
+      from public.libros l join public.sujetos s on s.id = l.sujeto_id where l.id = ${libroId}::uuid and l.plan = 'negocio'`.execute(tx);
+    if (!fila) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { personal, ...negocio } = fila;
+    return {
+      ...negocio, cuentas_gasto: cuentas_egreso.map(({ id, codigo, nombre }) => ({ id, codigo, nombre })),
+      es_titular_con_mis_finanzas: personal !== null, fecha_arranque_personal: personal?.fecha_arranque ?? null,
+      cuentas_personales_ars: personal?.cuentas ?? [],
+    };
+  });
+}
+
+export function registrarPagoSocio(usuario: ActorOperacion, clave: unknown, entrada: unknown) {
+  return ejecutarComando(usuario, 'registrar_pago_socio', clave, entrada);
 }
 
 export type TipoMovimientoTercero = 'cobro' | 'pago' | 'compra_sin_pagar';

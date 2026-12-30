@@ -1,10 +1,10 @@
 import {
   aprobarCierre, consultarDescalceEspejo, comandosCuentasCompra, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, importarPlanilla, listarAgentes, otorgarPermisoAgente, renombrarAgente,
   revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarMisFinanzas, consultarPendientesCierre,
-  consultarCuenta, consultarDesvioMp, consultarEstadoResultados, consultarInicioNegocio, consultarLotePropinasMp, consultarMenuEmpresa, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarStockMes, consultarSujeto, crearCredencialAsistente, datosAdelantarInicio, datosApertura, datosConteoStock, datosGuardarMenuEmpresa, datosStockInicial,
+  consultarCuenta, consultarDesvioMp, consultarEstadoResultados, consultarInicioNegocio, consultarLotePropinasMp, consultarMenuEmpresa, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarStockMes, consultarSujeto, crearCredencialAsistente, datosAdelantarInicio, datosApertura, datosConteoStock, datosGuardarMenuEmpresa, datosPagoSocio, datosStockInicial,
   datosConfirmarPaseCaja, ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarMenuEmpresa, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarPersonasParaSalida, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
-  prepararCierre, proponerMovimientoPersonalPorChat, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
+  prepararCierre, proponerMovimientoPersonalPorChat, rechazarCambioDeAsiento, registrarAsiento, registrarPagoSocio, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
 } from '@finperz/motor';
 import { z } from 'zod';
@@ -426,6 +426,7 @@ const operacionesApp = {
     (actor, d, clave) => renombrarAgente(actor, clave, d), true),
   adelantar_fecha_arranque: operacion(datosAdelantarInicio,
     (actor, d, clave) => ejecutarComando(actor, 'adelantar_fecha_arranque', clave, d), true),
+  registrar_pago_socio: operacion(datosPagoSocio, (actor, d, clave) => registrarPagoSocio(actor, clave, d), true),
   cargar_condicion_fiscal_anterior: operacion(z.object({}).passthrough(),
     (actor, d, clave) => ejecutarComando(actor, 'cargar_condicion_fiscal_anterior', clave, d), true),
 };
