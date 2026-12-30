@@ -308,7 +308,7 @@ test('Criterio 3: saldo inicial con caja local y saldo inicial mezclado con novi
   expect(control).toMatchObject({ estado: 'ok', libro_centavos: '69000', fudo_centavos: '69000', diferencia_centavos: '0' });
 }, 60_000);
 
-test('G7/G8: el rechazo es el mismo por API y MCP, incluida la propuesta de salida de la IA', async () => {
+test('G7/G8: la propuesta de salida por API y MCP se rechaza por la caja local; el asiento por MCP se rechaza por permisos (403)', async () => {
   const cafe = await nuevoNegocio('cc519-g7', { personas: ['Persona D'] });
   const asientosAntes = await contar('asientos', cafe.libro);
   const actorApi = await UsuarioAutenticado.desdeToken(cafe.sesion.token, 'api');
@@ -326,6 +326,7 @@ test('G7/G8: el rechazo es el mismo por API y MCP, incluida la propuesta de sali
     renglones: [{ cuenta_id: cafe.caja, debe: '100' }, { cuenta_id: cafe.c['4.1.01'], haber: '100' }],
   });
   expect(mcpAsiento.result.isError).toBe(true);
+  expect(mcpAsiento.result.structuredContent).toMatchObject({ estado: 403 });
   expect(await contar('asientos', cafe.libro)).toBe(asientosAntes);
 
   const mcpPropuesta = await llamarMcp(cred.token, 'proponer_salida_persona', {

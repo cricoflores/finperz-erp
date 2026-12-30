@@ -77,7 +77,8 @@ export function FormularioMovimientoManual({
   turnos = [],
   cerrados = [],
   hayDimensiones = false,
-  usaFudo = false,
+  fudoPuntoVenta = false,
+  mesesFudo = [],
 }: {
   libroId: string;
   sujetoId: string;
@@ -91,7 +92,8 @@ export function FormularioMovimientoManual({
   turnos?: DimensionOpcion[];
   cerrados?: string[];
   hayDimensiones?: boolean;
-  usaFudo?: boolean;
+  fudoPuntoVenta?: boolean;
+  mesesFudo?: string[];
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
@@ -99,6 +101,7 @@ export function FormularioMovimientoManual({
   const [clave, setClave] = useState(() => crypto.randomUUID());
   const [clavePersona, setClavePersona] = useState(() => crypto.randomUUID());
   const [personaClave, setPersonaClave] = useState('');
+  const [medioSalida, setMedioSalida] = useState('');
   const [clasificacion, setClasificacion] = useState('');
   const [fecha, setFecha] = useState(fechaPorDefecto);
   const [fechaSalida, setFechaSalida] = useState(fechaPorDefecto);
@@ -123,6 +126,10 @@ export function FormularioMovimientoManual({
   const fechaCorta = (f: string) => f.split('-').reverse().join('/');
   const hayUsd = filas.some((f) => esExtranjera(cuentasPorId.get(f.cuentaId)));
   const mesFecha = fecha.slice(0, 7), mesSalida = fechaSalida.slice(0, 7);
+  const ocultaCajaLocal = (mes: string) => fudoPuntoVenta || mesesFudo.includes(mes);
+  const sinCajaLocalCuentas = ocultaCajaLocal(mesFecha), sinCajaLocalSalida = ocultaCajaLocal(mesSalida);
+  const cuentasDelMes = cuentas.filter((c) => !(sinCajaLocalCuentas && c.rol === 'caja'));
+  const mediosDelMes = cuentasMedio.filter((c) => !(sinCajaLocalSalida && c.rol === 'caja'));
   const mesCerrado = cerrados.includes(mesFecha), mesCerradoSalida = cerrados.includes(mesSalida);
   const varias = sucursales.filter((s) => s.activa).length > 1;
 
@@ -168,6 +175,7 @@ export function FormularioMovimientoManual({
       setAbierto(false);
       setClavePersona(crypto.randomUUID());
       setPersonaClave('');
+      setMedioSalida('');
       setClasificacion('');
       setFechaSalida(fechaPorDefecto);
       router.push(`/movimientos?${new URLSearchParams({ libro: libroId, asiento: estadoPersona.asientoId })}`);
@@ -253,6 +261,19 @@ export function FormularioMovimientoManual({
   }
   function cambiarDimension(id: number, campo: 'sucursalId' | 'turnoId' | 'motivoComun', valor: string) {
     setFilas((actual) => actual.map((f) => (f.id === id ? { ...f, [campo]: valor } : f)));
+  }
+
+  function cambiarFechaCuentas(nueva: string) {
+    setFecha(nueva);
+    if (!ocultaCajaLocal(nueva.slice(0, 7))) return;
+    setFilas((actual) => actual.map((f) => cuentas.some((c) => c.id === f.cuentaId && c.rol === 'caja')
+      ? { ...f, cuentaId: '' } : f));
+  }
+
+  function cambiarFechaSalida(nueva: string) {
+    setFechaSalida(nueva);
+    if (!ocultaCajaLocal(nueva.slice(0, 7)) || !cuentasMedio.some((c) => c.id === medioSalida && c.rol === 'caja')) return;
+    setMedioSalida('');
   }
 
   function agregarFila() {
@@ -361,7 +382,7 @@ export function FormularioMovimientoManual({
               <div className="mov-campos-cabecera">
                 <div className="campo">
                   <label htmlFor="salida-fecha">Fecha</label>
-                  <input id="salida-fecha" name="fecha" type="date" value={fechaSalida} onChange={(e) => setFechaSalida(e.target.value)} required />
+                  <input id="salida-fecha" name="fecha" type="date" value={fechaSalida} onChange={(e) => cambiarFechaSalida(e.target.value)} required />
                 </div>
                 <div className="campo">
                   <label htmlFor="salida-persona">Persona</label>
@@ -409,9 +430,10 @@ export function FormularioMovimientoManual({
               <div className="mov-campos-cabecera">
                 <div className="campo">
                   <label htmlFor="salida-medio">Sale de (Caja o Banco)</label>
-                  <select id="salida-medio" name="cuenta_medio_id" defaultValue="" required>
+                  <select id="salida-medio" name="cuenta_medio_id" value={medioSalida}
+                    onChange={(e) => setMedioSalida(e.target.value)} required>
                     <option value="">Elegí una cuenta</option>
-                    {cuentasMedio.map((c) => (
+                    {mediosDelMes.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.moneda ?? monedaBase} · {c.codigo} {c.nombre}
                       </option>
@@ -426,7 +448,7 @@ export function FormularioMovimientoManual({
               {cuentas.some((c) => esExtranjera(c)) && (
                 <p className="ayuda">Las cuentas en dólares no se ofrecen acá: la salida a una persona va en pesos.</p>
               )}
-              {usaFudo && (
+              {sinCajaLocalSalida && (
                 <p className="ayuda">Para salidas desde la caja local, cargalas en Fudo y asignalas en la Bandeja.</p>
               )}
 
@@ -455,7 +477,7 @@ export function FormularioMovimientoManual({
           <div className="mov-campos-cabecera">
             <div className="campo">
               <label htmlFor="manual-fecha">Fecha</label>
-              <input id="manual-fecha" name="fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required />
+              <input id="manual-fecha" name="fecha" type="date" value={fecha} onChange={(e) => cambiarFechaCuentas(e.target.value)} required />
             </div>
             <div className="campo">
               <label htmlFor="manual-motivo">Motivo</label>
@@ -465,7 +487,7 @@ export function FormularioMovimientoManual({
           </div>
 
           {mesCerrado && <p className="aviso aviso--alerta" role="alert">{mesCapital(mesFecha)} está cerrado: no acepta movimientos ni cambios de sucursal o turno. Elegí una fecha de un mes abierto.</p>}
-          {usaFudo && <p className="ayuda">La caja local solo se mueve desde Fudo y la Bandeja, o por arqueo.</p>}
+          {sinCajaLocalCuentas && <p className="ayuda">La caja local solo se mueve desde Fudo y la Bandeja, o por arqueo.</p>}
 
           {haySalidaBloqueada && (
             <div className="aviso aviso--alerta" role="alert" aria-label="Salida de dólares no disponible">
@@ -494,7 +516,7 @@ export function FormularioMovimientoManual({
                     required
                   >
                     <option value="">Elegí una cuenta</option>
-                    {cuentas.map((c) => (
+                    {cuentasDelMes.map((c) => (
                       <option key={c.id} value={c.id}>
                         {monedaDe(c)} · {c.codigo} {c.nombre}
                       </option>
