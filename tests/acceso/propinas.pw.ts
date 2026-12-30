@@ -104,15 +104,17 @@ async function cuentasDe(page: Page, n: Negocio) {
   const cuentas = await respuesta.json() as { id: string; codigo: string; nombre: string; rol: string | null }[];
   return {
     caja: cuentas.find((c) => c.rol === 'caja')!.id,
+    cajaAdmin: cuentas.find((c) => c.codigo === '1.1.01.07')!.id,
     propinas: cuentas.find((c) => c.rol === 'propinas')!.id,
   };
 }
 
-async function asientoPropinas(page: Page, n: Negocio, motivo: string, desdePropinas = false) {
-  const { caja, propinas } = await cuentasDe(page, n);
+async function asientoPropinas(page: Page, n: Negocio, motivo: string, desdePropinas = false, conCajaAdmin = false) {
+  const { caja, cajaAdmin, propinas } = await cuentasDe(page, n);
+  const cuentaCaja = conCajaAdmin ? cajaAdmin : caja;
   const renglones = desdePropinas
-    ? [{ cuenta_id: propinas, debe: '1200,00' }, { cuenta_id: caja, haber: '1200,00' }]
-    : [{ cuenta_id: caja, debe: '1200,00' }, { cuenta_id: propinas, haber: '1200,00' }];
+    ? [{ cuenta_id: propinas, debe: '1200,00' }, { cuenta_id: cuentaCaja, haber: '1200,00' }]
+    : [{ cuenta_id: cuentaCaja, debe: '1200,00' }, { cuenta_id: propinas, haber: '1200,00' }];
   await n.operar('registrar_asiento', { libro_id: n.libro_id, fecha: '2026-11-05', tipo: 'manual', motivo, renglones });
 }
 
@@ -426,8 +428,8 @@ test('386-7 · Con propinas apagadas se oculta en Inicio, Resultado y selectores
   await page.context().clearCookies();
   const conHistoria = await prepararNegocio(page, { propinas: true });
   await ventaFudo(conHistoria.libro_id);
-  await asientoPropinas(page, conHistoria, 'Cobro inventado de propinas');
-  await asientoPropinas(page, conHistoria, 'Reparto inventado de propinas', true);
+  await asientoPropinas(page, conHistoria, 'Cobro inventado de propinas', false, true);
+  await asientoPropinas(page, conHistoria, 'Reparto inventado de propinas', true, true);
   await operar(page, conHistoria.token, 'configurar_propinas', { libro_id: conHistoria.libro_id, activar: false });
   await page.goto(`/?sujeto=${encodeURIComponent(conHistoria.sujeto_id)}&mes=2026-11`);
   await expect(page.locator('[data-bloque="k_propinas"]')).toBeVisible();
