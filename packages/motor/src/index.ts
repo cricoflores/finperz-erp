@@ -105,6 +105,7 @@ export const comandosTerceros = {
     motivo: z.string().trim().min(1).max(300).optional(), confirmar_exceso: z.boolean().optional(),
   }),
 };
+export const datosConfirmarPaseCaja = z.strictObject({ libro_id: identificador, propuesta_id: identificador });
 const tipoCotizacion = z.string().trim().min(1).max(80).default(tipoCotizacionPredeterminado);
 const pedidoCotizacion = z.strictObject({ sujeto_id: identificador, fecha: z.iso.date(), tipo: tipoCotizacion });
 const solicitudCotizacion = z.discriminatedUnion('origen', [
@@ -703,6 +704,7 @@ const datosComando = {
     }
   }),
   confirmar_propuestas: z.strictObject({ libro_id: identificador, propuestas: z.array(identificador).min(1).max(500) }),
+  confirmar_pase_caja: datosConfirmarPaseCaja,
   cambiar_llave_ia: z.strictObject({ libro_id: identificador, modo: z.enum(['modo_aprobacion', 'reglas_aprobadas']) }),
   configurar_propinas: z.strictObject({ libro_id: identificador, activar: z.boolean() }),
   preparar_cierre: z.strictObject({
@@ -771,7 +773,7 @@ const parametrosRechazados = {
 
 function traducirErrorDb(
   error: unknown,
-  comando?: keyof typeof datosComando | 'aprobar_cierre' | 'crear_credencial_asistente' | 'cotizacion_automatica',
+  comando?: keyof typeof datosComando | 'aprobar_cierre' | 'crear_credencial_asistente' | 'cotizacion_automatica' | 'listar_pases_caja_pendientes',
 ): never {
   const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
   const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
@@ -845,6 +847,7 @@ function traducirErrorDb(
       || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo' || comando === 'confirmar_lote_propinas_mp'
       || comando === 'resolver_propinas_mp'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
+      || comando === 'listar_pases_caja_pendientes'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
@@ -852,7 +855,7 @@ function traducirErrorDb(
     if (comando === 'aplicar_regla_pendientes') throw new ErrorOperacion('no_encontrado', 'No se encontró la regla en el libro.');
     if (comando === 'reclasificar_dimension_renglon') throw new ErrorOperacion('no_encontrado', 'No se encontró el renglón en el libro.');
     if (comando === 'corregir_propuesta' || comando === 'confirmar_propuestas' || comando === 'descartar_propuesta_planilla'
-      || comando === 'descartar_propina_mp') {
+      || comando === 'descartar_propina_mp' || comando === 'confirmar_pase_caja') {
       throw new ErrorOperacion('no_encontrado', 'No se encontró la propuesta en el libro.');
     }
     const entidad = comando === 'cambiar_permisos_contador' ? 'la membresía'
@@ -3650,6 +3653,88 @@ export function consultarGrupoRegla(
 /** Confirma los elegidos en un solo paso: si uno falla o el grupo cambió, no se confirma ninguno. */
 export async function confirmarGrupoRegla(usuario: ActorOperacion, clave: string, datos: z.input<typeof datosComando.confirmar_grupo_regla>) {
   return await ejecutarComando(usuario, 'confirmar_grupo_regla', clave, datos) as unknown as RespuestaConfirmarGrupoRegla;
+}
+
+export type PaseCajaPendiente = {
+  id: string; fecha: string; concepto: string; comentario: string | null; sentido: 'entrada' | 'salida';
+  importe_centavos: string; motivo_bloqueo: string | null;
+};
+export type SaldoDiarioCajaAdmin = { fecha: string; saldo_centavos: string };
+export type PasesCajaPendientes = {
+  pendientes: PaseCajaPendiente[];
+  hay_de_terceros: boolean;
+  caja_admin: { cuenta_id: string; saldo_actual_centavos: string; saldos_diarios: SaldoDiarioCajaAdmin[] } | null;
+};
+
+export function listarPasesCajaPendientes(usuario: ActorOperacion, libro: string): Promise<PasesCajaPendientes> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [{ resultado }] } = await sql<{ resultado: PasesCajaPendientes }>`
+      select public.listar_pases_caja_pendientes(${libroId}::uuid) as resultado`.execute(tx);
+    return resultado;
+  }).catch((error: unknown) => traducirErrorDb(error, 'listar_pases_caja_pendientes'));
+}
+
+export type RespuestaConfirmarPaseCaja = {
+  id: string; numero: number; propuesta_id: string; sentido: 'entrada' | 'salida'; fecha: string;
+  importe_centavos: string; saldo_caja_admin_centavos: string;
+};
+
+export async function confirmarPaseCaja(usuario: ActorOperacion, clave: unknown, datos: unknown) {
+  return await ejecutarComando(usuario, 'confirmar_pase_caja', clave, datos) as unknown as RespuestaConfirmarPaseCaja;
+}
+
+export type MovimientoFinancieroVario = {
+  asiento_id: string; numero: number; fecha: string; tipo: 'pase_caja'; sentido: 'entrada' | 'salida';
+  concepto: string; importe_centavos: string;
+};
+export type MovimientosFinancierosVarios = {
+  libro_id: string; mes: string; moneda: string; movimientos: MovimientoFinancieroVario[];
+  saldo_caja_admin_fin_mes_centavos: string; tiene_movimientos_mes: boolean;
+};
+
+/** Movimientos del mes de «Movimientos financieros varios»: en esta ficha, los pases activos entre cajas. */
+export function listarMovimientosFinancierosVarios(
+  usuario: ActorOperacion, libro: string, mes: string,
+): Promise<MovimientosFinancierosVarios> {
+  const libroId = validar(identificador, libro, 'libro_id');
+  const periodo = mes === '' ? hoyEnArgentina().slice(0, 7) : validar(mesContable, mes, 'mes');
+  const inicioMes = `${periodo}-01`;
+  return comoUsuario(usuario, async (tx) => {
+    const registro = await tx.selectFrom('libros').select(['id', 'moneda_base']).where('id', '=', libroId).executeTakeFirst();
+    if (!registro) throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
+    const { rows: [saldo] } = await sql<{ saldo_fin_mes: string }>`
+      with cuenta as (select c.id from public.cuentas c where c.libro_id = ${libroId}::uuid and c.rol = 'caja_admin')
+      select coalesce((
+        select sum(r.debe - r.haber) from public.renglones r join public.asientos a on a.id = r.asiento_id
+        where r.cuenta_id = (select id from cuenta) and a.libro_id = ${libroId}::uuid
+          and a.fecha < (${inicioMes}::date + interval '1 month')::date
+      ), 0)::text as saldo_fin_mes
+    `.execute(tx);
+    const { rows: movimientos } = await sql<MovimientoFinancieroVario>`
+      select a.id::text as asiento_id, a.numero, a.fecha::text as fecha, 'pase_caja'::text as tipo,
+        case when max(case when c.rol = 'caja_admin' then r.debe - r.haber end) > 0
+          then 'salida' else 'entrada' end as sentido,
+        a.motivo as concepto,
+        abs(max(case when c.rol = 'caja_admin' then r.debe - r.haber end))::text as importe_centavos
+      from public.asientos a
+      join public.renglones r on r.asiento_id = a.id
+      join public.cuentas c on c.id = r.cuenta_id and c.libro_id = a.libro_id
+      where a.libro_id = ${libroId}::uuid
+        and a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
+        and a.revierte_a is null
+        and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
+        and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2
+        and c.rol in ('caja', 'caja_admin')
+      group by a.id, a.numero, a.fecha, a.motivo
+      having count(*) = 2 and count(distinct c.rol) = 2
+      order by a.fecha desc, a.numero desc
+    `.execute(tx);
+    return {
+      libro_id: libroId, mes: periodo, moneda: registro.moneda_base, movimientos,
+      saldo_caja_admin_fin_mes_centavos: saldo.saldo_fin_mes, tiene_movimientos_mes: movimientos.length > 0,
+    };
+  });
 }
 
 /** Por qué «Mis finanzas» no coincide con el negocio. Solo lee, y solo para la persona titular. */
