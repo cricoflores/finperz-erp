@@ -39,7 +39,7 @@ test('«acceso» corre en paralelo con las mismas condiciones que «completo» y
 
 test('«acceso» tiene tope con margen y apaga el Postgres de prueba siempre', () => {
   const acceso = bloqueDeJob('acceso');
-  expect(acceso).toMatch(/^ {4}timeout-minutes: 45$/m);
+  expect(acceso).toMatch(/^ {4}timeout-minutes: 75$/m);
   expect(acceso).toMatch(/if: always\(\)\n {8}run: pnpm db:stop/);
   expect(acceso).toMatch(/if: always\(\)\n {8}uses: actions\/upload-artifact@/);
 });
