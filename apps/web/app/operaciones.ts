@@ -2,7 +2,7 @@ import {
   aprobarCierre, consultarDescalceEspejo, comandosCuentasCompra, comandosMisFinanzas, comandosProducto, comandosSalidaPersona, darBajaAgente, importarFudo, importarPlanilla, listarAgentes, otorgarPermisoAgente, renombrarAgente,
   revertirResumenVentasFudo, revocarPermisoAgente, costearVentaFudo, consultarApertura, consultarAsiento, consultarCuestionario, consultarEstructura, consultarMapaCobro, consultarMayor, consultarMisFinanzas, consultarPendientesCierre,
   consultarCuenta, consultarDesvioMp, consultarEstadoResultados, consultarInicioNegocio, consultarLotePropinasMp, consultarMenuEmpresa, consultarResultadoMes, consultarSaldo, consultarStockInicial, consultarStockMes, consultarSujeto, crearCredencialAsistente, datosAdelantarInicio, datosApertura, datosConteoStock, datosGuardarMenuEmpresa, datosStockInicial,
-  ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarMenuEmpresa, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
+  datosConfirmarPaseCaja, ejecutarComando, ErrorOperacion, fijarToleranciaDesvioMp, guardarMenuEmpresa, guardarTableroInicio, importarArchivo, importarMovimientosMp, importarProductosFudo, importarVentasMp, listarAsientos, listarBilleterasMp, listarCredencialesAsistente,
   listarCostosFudoPendientes, listarMovimientosMp, listarPersonasParaSalida, listarProductos, listarPropuestas, listarTiposCuenta, pedidoCatalogoFudo, pedidoCostoFudo,
   prepararCierre, proponerMovimientoPersonalPorChat, rechazarCambioDeAsiento, registrarAsiento, responderNegocio, registrarCotizacion, revocarCredencialAsistente,
   validarClaveIdempotencia, validarEntrada, type ActorOperacion,
@@ -419,6 +419,8 @@ const operacionesApp = {
   revertir_resumen_ventas_fudo: operacion(z.strictObject({
     asiento_id: id, fecha: z.iso.date(), motivo: z.string().optional(), segundo_factor: segundoFactor.optional(),
   }), (actor, d, clave) => revertirResumenVentasFudo(actor, clave, d), true),
+  confirmar_pase_caja: operacion(datosConfirmarPaseCaja,
+    (actor, d, clave) => ejecutarComando(actor, 'confirmar_pase_caja', clave, d), true),
   dar_baja_agente: operacion(z.strictObject({ agente_id: id }), (actor, d, clave) => darBajaAgente(actor, clave, d), true),
   renombrar_agente: operacion(z.strictObject({ agente_id: id, nombre: z.string() }),
     (actor, d, clave) => renombrarAgente(actor, clave, d), true),
