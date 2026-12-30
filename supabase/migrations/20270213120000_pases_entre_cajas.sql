@@ -1,59 +1,70 @@
 -- #516 · Pases entre la caja local y la caja administración: movimientos de Fudo sin resolver que no nombran
 -- a un tercero, confirmación atómica de personas con permiso y saldo diario de la caja administración.
 
--- 1. Un tercero activo nombrado en el texto normalizado bloquea el pase. Los nombres de hasta dos letras no cuentan.
--- Se compara el nombre completo y también sus palabras de cuatro letras o más («Cobro Coworking» nombra a «Coworking Ejemplo»).
+-- 1. Un tercero activo nombrado en el texto bloquea el pase. Se comparan palabras enteras:
+-- el nombre completo siempre cuenta; una palabra suelta solo si tiene 4 letras o más y no es genérica.
 create function finperz_privado.texto_nombra_tercero(p_libro uuid, p_texto text)
 returns boolean language sql stable set search_path = '' as $$
-  with texto as (select public.normalizar_nombre(coalesce(p_texto, '')) as t)
-  select exists (
-    select 1 from public.terceros te cross join texto
+  with texto as (
+    select ' ' || btrim(regexp_replace(regexp_replace(public.normalizar_nombre(coalesce(p_texto, '')),
+      '[^a-z0-9]+', ' ', 'g'), '\s+', ' ', 'g')) || ' ' as t
+  ), genericas(palabra) as (
+    values ('caja'), ('administracion'), ('local'), ('plata'), ('cambio'), ('retiro'), ('efectivo'),
+      ('pago'), ('cobro'), ('deposito'), ('comercial'), ('distribuidora'), ('servicios'), ('cafe'), ('para')
+  ), terceros as (
+    select btrim(regexp_replace(regexp_replace(public.normalizar_nombre(te.nombre),
+      '[^a-z0-9]+', ' ', 'g'), '\s+', ' ', 'g')) as nombre
+    from public.terceros te
     where te.libro_id = p_libro and te.activa
-      and char_length(public.normalizar_nombre(te.nombre)) > 2
-      and (
-        position(public.normalizar_nombre(te.nombre) in texto.t) > 0
-        or exists (
-          select 1 from regexp_split_to_table(public.normalizar_nombre(te.nombre), '[^a-z0-9]+') as w(palabra)
-          where char_length(w.palabra) >= 4 and position(w.palabra in texto.t) > 0
-        )
+  )
+  select exists (
+    select 1 from terceros te cross join texto
+    where char_length(te.nombre) > 2 and (
+      position(' ' || te.nombre || ' ' in texto.t) > 0
+      or exists (
+        select 1 from regexp_split_to_table(te.nombre, ' ') as w(palabra)
+        where char_length(w.palabra) >= 4
+          and not exists (select 1 from genericas g where g.palabra = w.palabra)
+          and position(' ' || w.palabra || ' ' in texto.t) > 0
       )
+    )
   );
 $$;
 
--- 2. Regla única de propuestas elegibles para pase. Devuelve también las bloqueadas por fecha con su motivo.
+-- 2. Regla única de propuestas elegibles para pase. Devuelve también las que nombran terceros y las bloqueadas por fecha.
 create function finperz_privado.propuestas_pase_caja(p_libro uuid)
 returns table (
   id uuid, fecha date, importacion_id uuid, linea integer, concepto text, comentario text,
-  sentido text, importe bigint, motivo_bloqueo text
+  sentido text, importe bigint, es_de_tercero boolean, motivo_bloqueo text
 ) language sql stable set search_path = '' as $$
   with libro as (
     select l.id, l.fecha_arranque from public.libros l where l.id = p_libro
   ), caja as (
     select c.id from public.cuentas c join libro l on l.id = c.libro_id where c.rol = 'caja'
   ), base as (
-    select p.*, libro.fecha_arranque
-    from public.propuestas p join libro on true
+    select p.*, libro.fecha_arranque,
+      (p.cliente_cuenta_id is not null
+        or exists (select 1 from public.cuentas cp
+          where cp.id = p.contrapartida_id
+            and (cp.tipo_cuenta in ('cc_clientes', 'proveedores') or cp.rol in ('cc_clientes', 'proveedores')))
+        or finperz_privado.texto_nombra_tercero(p.libro_id,
+          coalesce(nullif(btrim(p.fudo_detalle->>'comentario'), ''), p.concepto, ''))) as es_de_tercero
+    from public.propuestas p join libro on libro.id = p.libro_id
     where p.estado = 'pendiente'
       and p.asiento_id is null
       and not p.descartada
       and p.fudo_tipo = 'movimiento_caja'
       and p.cuenta_origen_id = (select id from caja)
       and not (p.sentido = 'salida'
-        and lower(coalesce(p.fudo_detalle->>'comentario', p.concepto, '')) like '%propina%')
+        and lower(coalesce(nullif(btrim(p.fudo_detalle->>'comentario'), ''), p.concepto, '')) like '%propina%')
       and not exists (select 1 from public.cuentas cp where cp.id = p.contrapartida_id and cp.rol = 'propinas')
       and p.socio_id is null
       and p.beneficiario_retiro_id is null
       and p.clasificacion_retiro is null
-      and p.cliente_cuenta_id is null
-      and not exists (select 1 from public.cuentas cp
-        where cp.id = p.contrapartida_id
-          and (cp.tipo_cuenta in ('cc_clientes', 'proveedores') or cp.rol in ('cc_clientes', 'proveedores')))
-      and not finperz_privado.texto_nombra_tercero(p.libro_id,
-        coalesce(p.fudo_detalle->>'comentario', p.concepto, ''))
   )
   select b.id, b.fecha, b.importacion_id, b.linea, b.concepto,
     nullif(btrim(b.fudo_detalle->>'comentario'), '') as comentario,
-    b.sentido, b.importe,
+    b.sentido, b.importe, b.es_de_tercero,
     case
       when b.fecha < b.fecha_arranque then
         format('La fecha es anterior al inicio del libro (%s).', to_char(b.fecha_arranque, 'DD/MM/YYYY'))
@@ -81,18 +92,11 @@ begin
         'sentido', pp.sentido, 'importe_centavos', pp.importe::text, 'motivo_bloqueo', pp.motivo_bloqueo
       ) order by pp.fecha, pp.importacion_id, pp.linea, pp.id)
       from finperz_privado.propuestas_pase_caja(v_libro.id) pp
+      where not pp.es_de_tercero
     ), '[]'::jsonb),
     'hay_de_terceros', exists (
-      select 1 from public.propuestas p
-      join public.cuentas c on c.id = p.cuenta_origen_id
-      where p.libro_id = v_libro.id and p.estado = 'pendiente' and p.asiento_id is null
-        and not p.descartada and p.fudo_tipo = 'movimiento_caja' and c.rol = 'caja'
-        and (p.cliente_cuenta_id is not null
-          or exists (select 1 from public.cuentas cp
-            where cp.id = p.contrapartida_id
-              and (cp.tipo_cuenta in ('cc_clientes', 'proveedores') or cp.rol in ('cc_clientes', 'proveedores')))
-          or finperz_privado.texto_nombra_tercero(p.libro_id,
-            coalesce(p.fudo_detalle->>'comentario', p.concepto, '')))
+      select 1 from finperz_privado.propuestas_pase_caja(v_libro.id) pp
+      where pp.es_de_tercero
     ),
     'caja_admin', (
       select jsonb_build_object(
@@ -176,7 +180,8 @@ begin
     where id = v_propuesta_id_txt::uuid and libro_id = v_libro.id for update;
   if not found then raise no_data_found; end if;
 
-  select * into v_elegible from finperz_privado.propuestas_pase_caja(v_libro.id) pp where pp.id = v_propuesta.id;
+  select * into v_elegible from finperz_privado.propuestas_pase_caja(v_libro.id) pp
+    where pp.id = v_propuesta.id and not pp.es_de_tercero;
   if not found then
     raise sqlstate 'FZ409' using constraint = 'pase_caja_no_elegible',
       message = 'El movimiento ya no se puede confirmar como pase entre cajas.';
@@ -186,6 +191,7 @@ begin
   end if;
 
   update public.propuestas set contrapartida_id = v_caja_admin.id, regla_id = null,
+      comun_confirmado = false, motivo_comun = null,
       corregida_por = auth.uid(), corregida_en = now()
     where id = v_propuesta.id;
   v_confirmadas := finperz_privado.confirmar_propuestas(v_libro.id, jsonb_build_array(v_propuesta.id));

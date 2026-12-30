@@ -773,7 +773,7 @@ const parametrosRechazados = {
 
 function traducirErrorDb(
   error: unknown,
-  comando?: keyof typeof datosComando | 'aprobar_cierre' | 'crear_credencial_asistente' | 'cotizacion_automatica',
+  comando?: keyof typeof datosComando | 'aprobar_cierre' | 'crear_credencial_asistente' | 'cotizacion_automatica' | 'listar_pases_caja_pendientes',
 ): never {
   const codigo = error instanceof Error && 'code' in error ? error.code : undefined;
   const restriccion = error instanceof Error && 'constraint_name' in error ? error.constraint_name : undefined;
@@ -847,6 +847,7 @@ function traducirErrorDb(
       || comando === 'confirmar_resumenes_ventas_fudo_lote' || comando === 'confirmar_lote_fudo' || comando === 'confirmar_lote_propinas_mp'
       || comando === 'resolver_propinas_mp'
       || comando === 'registrar_arqueo_caja' || comando === 'importar_planilla' || comando === 'confirmar_lote_planilla'
+      || comando === 'listar_pases_caja_pendientes'
       || (comando && Object.hasOwn(comandosProducto, comando))) {
       throw new ErrorOperacion('no_encontrado', 'No se encontró el libro.');
     }
@@ -3671,7 +3672,7 @@ export function listarPasesCajaPendientes(usuario: ActorOperacion, libro: string
     const { rows: [{ resultado }] } = await sql<{ resultado: PasesCajaPendientes }>`
       select public.listar_pases_caja_pendientes(${libroId}::uuid) as resultado`.execute(tx);
     return resultado;
-  }).catch((error: unknown) => traducirErrorDb(error, 'confirmar_pase_caja'));
+  }).catch((error: unknown) => traducirErrorDb(error, 'listar_pases_caja_pendientes'));
 }
 
 export type RespuestaConfirmarPaseCaja = {

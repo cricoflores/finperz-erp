@@ -83,14 +83,16 @@ export function consultarMenuEmpresa(usuario: ActorOperacion, libro: string): Pr
             join public.importaciones i on i.id = p.importacion_id
             where p.libro_id = (select id from libro) and not p.descartada
               and i.formato = 'planilla_generica') as planilla,
-          (select count(*)::int from public.asientos a
-            where a.libro_id = (select id from libro) and a.revierte_a is null
+          (select count(*)::int
+            from public.cuentas ca
+            join public.renglones ra on ra.cuenta_id = ca.id
+            join public.asientos a on a.id = ra.asiento_id
+            where ca.libro_id = (select id from libro) and ca.rol = 'caja_admin'
+              and a.libro_id = (select id from libro) and a.revierte_a is null
               and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
               and (select count(*) from public.renglones r where r.asiento_id = a.id) = 2
               and exists (select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id
-                where r.asiento_id = a.id and c.rol = 'caja')
-              and exists (select 1 from public.renglones r join public.cuentas c on c.id = r.cuenta_id
-                where r.asiento_id = a.id and c.rol = 'caja_admin')) as financieros
+                where r.asiento_id = a.id and c.rol = 'caja')) as financieros
       ), tenencias as (
         select coalesce(jsonb_object_agg(t.clave, jsonb_build_object(
           'saldo_centavos', t.saldo::text, 'cantidad_movimientos', t.movimientos)), '{}'::jsonb) as por_item

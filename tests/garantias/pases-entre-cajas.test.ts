@@ -292,7 +292,9 @@ test('criterio 5: solo ver, otro negocio, solo persona, repetición revalidada y
 
   expect((await listarPasesCajaPendientes(actorLector, n.libro)).pendientes).toHaveLength(1);
   await expect(confirmarPaseCaja(actorLector, randomUUID(), datos)).rejects.toMatchObject({ codigo: 'prohibido' });
-  await expect(listarPasesCajaPendientes(actorAjeno, n.libro)).rejects.toMatchObject({ codigo: 'no_encontrado' });
+  await expect(listarPasesCajaPendientes(actorAjeno, n.libro)).rejects.toMatchObject({ codigo: 'no_encontrado', message: 'No se encontró el libro.' });
+  await expect(listarPasesCajaPendientes(app, randomUUID())).rejects.toMatchObject({ codigo: 'no_encontrado', message: 'No se encontró el libro.' });
+  await expect(listarMovimientosFinancierosVarios(actorAjeno, n.libro, MES)).rejects.toMatchObject({ codigo: 'no_encontrado' });
   await expect(confirmarPaseCaja(actorAjeno, randomUUID(), datos)).rejects.toMatchObject({ codigo: 'no_encontrado' });
 
   await conPostgres(async (bd) => {
@@ -329,6 +331,73 @@ test('criterio 5: solo ver, otro negocio, solo persona, repetición revalidada y
   });
   expect(await contarAsientos(n.libro)).toBe(1);
   expect(primero.sentido).toBe('salida');
+});
+
+test('criterio 1: el filtro de terceros compara palabras enteras y no excluye palabras genéricas ni pedazos', async () => {
+  const casos = [
+    { tercero: 'Administración Ejemplo', textos: ['Retiro para administración', 'Cambio que trajo administración'] },
+    { tercero: 'Ana', textos: ['Cambio para mañana', 'Retiro de la semana'] },
+    { tercero: 'Café Inventado', textos: ['Retiro, quedó para la cafetera'] },
+    { tercero: 'Juan Caja', textos: ['Retiro de caja'] },
+    { tercero: 'Comercial del Sur', textos: ['Retiro para local comercial'] },
+    { tercero: 'Paraná Bebidas', textos: ['Retiro para administración'] },
+  ];
+  for (const caso of casos) {
+    const n = await negocio();
+    await op('crear_tercero', { libro_id: n.libro, rol: 'proveedor', nombre: caso.tercero });
+    await importarMovs(n, caso.textos.map((texto, i) =>
+      filaFudo(i + 2, '2026-11-28', texto, 'salida', 1_000_000 + i, texto)));
+    const pases = await listarPasesCajaPendientes(app, n.libro);
+    expect(pases.pendientes.map((p) => p.concepto), caso.tercero).toEqual(caso.textos);
+    expect(pases.hay_de_terceros, caso.tercero).toBe(false);
+  }
+  // El nombre completo del tercero cuenta siempre, aunque esté formado por palabras genéricas.
+  const n = await negocio();
+  await op('crear_tercero', { libro_id: n.libro, rol: 'proveedor', nombre: 'Caja Administración' });
+  await importarMovs(n, [filaFudo(2, '2026-11-28', 'Retiro para caja administración', 'salida', 1_000_000)]);
+  expect(await listarPasesCajaPendientes(app, n.libro)).toMatchObject({ pendientes: [], hay_de_terceros: true });
+});
+
+test('criterio 1: comentario vacío usa el concepto para propina y terceros', async () => {
+  const n = await negocio();
+  await op('crear_tercero', { libro_id: n.libro, rol: 'cliente', nombre: 'Coworking Ejemplo' });
+  await importarMovs(n, [
+    filaFudo(2, '2026-11-28', 'Cobro Coworking Ejemplo', 'entrada', 4_000_000, ''),
+    filaFudo(3, '2026-11-28', 'Propina inventada', 'salida', 500_000, ''),
+  ]);
+  expect(await listarPasesCajaPendientes(app, n.libro)).toMatchObject({ pendientes: [], hay_de_terceros: true });
+});
+
+test('criterio 1: propinas, ventas y salidas a personas no forman pases ni prenden hay_de_terceros', async () => {
+  const n = await negocio();
+  await op('crear_tercero', { libro_id: n.libro, rol: 'cliente', nombre: 'Coworking Ejemplo' });
+  await importarMovs(n, [
+    filaFudo(2, '2026-11-28', 'Propina Coworking Ejemplo', 'salida', 100_000, 'Propina Coworking Ejemplo'),
+    filaFudo(3, '2026-11-28', 'Pago Coworking Ejemplo', 'salida', 200_000, 'Pago Coworking Ejemplo'),
+    filaFudo(4, '2026-11-28', 'Venta Coworking Ejemplo', 'entrada', 300_000, 'Venta Coworking Ejemplo'),
+  ]);
+  const ps = await propuestas(n);
+  const [beneficiario] = await conPostgres((bd) => bd<{ id: string }[]>`
+    insert into public.beneficiarios_retiros (sujeto_id, orden, nombre)
+    values (${n.sujeto}, 1, 'Persona que retira inventada') returning id`);
+  await conPostgres((bd) => bd`update public.propuestas set beneficiario_retiro_id = ${beneficiario.id},
+    clasificacion_retiro = 'retiro' where id = ${ps['Pago Coworking Ejemplo'].id}`);
+  await conPostgres((bd) => bd`update public.propuestas set fudo_tipo = 'venta'
+    where id = ${ps['Venta Coworking Ejemplo'].id}`);
+  expect(await listarPasesCajaPendientes(app, n.libro)).toMatchObject({ pendientes: [], hay_de_terceros: false });
+});
+
+test('criterio 2: una propuesta marcada como compra común se limpia al confirmarla como pase', async () => {
+  const n = await negocio();
+  await importarMovs(n, [filaFudo(2, '2026-11-28', 'Compra común que se pasa', 'salida', 1_000_000)]);
+  const p = (await propuestas(n))['Compra común que se pasa'];
+  await op('corregir_propuesta', {
+    propuesta_id: p.id, contrapartida_id: n.c['5.1.01'], comun_confirmado: true, motivo_comun: 'Compra común inventada',
+  });
+  await confirmarPaseCaja(app, randomUUID(), { libro_id: n.libro, propuesta_id: p.id });
+  const [fila] = await conPostgres((bd) => bd<{ comun_confirmado: boolean; motivo_comun: string | null }[]>`
+    select comun_confirmado, motivo_comun from public.propuestas where id = ${p.id}`);
+  expect(fila).toEqual({ comun_confirmado: false, motivo_comun: null });
 });
 
 test('criterio 5 y G2: mes cerrado y fecha anterior al inicio informan motivo y rechazan con FZ409', async () => {
@@ -387,8 +456,9 @@ describe('controles negativos propios de #516', () => {
       expect(r.pendientes.map((p) => p.id)).toEqual([p3, p4]);
     };
     await conControlNegativo(listar, (tx) => cambiarFuncion(tx, 'finperz_privado.propuestas_pase_caja(uuid)',
-      `      and not finperz_privado.texto_nombra_tercero(p.libro_id,
-        coalesce(p.fudo_detalle->>'comentario', p.concepto, ''))`, '      and true'));
+      `        or finperz_privado.texto_nombra_tercero(p.libro_id,
+          coalesce(nullif(btrim(p.fudo_detalle->>'comentario'), ''), p.concepto, ''))) as es_de_tercero`,
+      '        or false) as es_de_tercero'));
   });
 
   test('2: sin la guarda de solo persona en confirmar_pase_caja, se pone en rojo (G8)', async () => {
@@ -412,7 +482,8 @@ describe('controles negativos propios de #516', () => {
       expect(r).toMatchObject({ code: 'FZ409', constraint_name: 'pase_caja_no_elegible' });
     };
     await conControlNegativo(confirmarGasto, (tx) => cambiarFuncion(tx, 'finperz_privado.confirmar_pase_caja(jsonb)',
-      `  select * into v_elegible from finperz_privado.propuestas_pase_caja(v_libro.id) pp where pp.id = v_propuesta.id;
+      `  select * into v_elegible from finperz_privado.propuestas_pase_caja(v_libro.id) pp
+    where pp.id = v_propuesta.id and not pp.es_de_tercero;
   if not found then
     raise sqlstate 'FZ409' using constraint = 'pase_caja_no_elegible',
       message = 'El movimiento ya no se puede confirmar como pase entre cajas.';
@@ -459,5 +530,21 @@ describe('controles negativos propios de #516', () => {
       '  v_confirmadas := finperz_privado.confirmar_propuestas(v_libro.id, jsonb_build_array(v_propuesta.id));',
       `  update public.propuestas set sentido = case when sentido = 'entrada' then 'salida' else 'entrada' end where id = v_propuesta.id;
   v_confirmadas := finperz_privado.confirmar_propuestas(v_libro.id, jsonb_build_array(v_propuesta.id));`));
+  });
+
+  test('6: al quitar el filtro de libro, una propuesta de otro negocio asociada a la caja de A aparece', async () => {
+    const a = await negocio(); const b = await negocio();
+    await importarMovs(a, [filaFudo(2, '2026-11-28', 'Retiro propio de A', 'salida', 1_000_000)]);
+    await importarMovs(b, [filaFudo(2, '2026-11-28', 'Retiro ajeno de B', 'salida', 1_000_000)]);
+    const pa = (await propuestas(a))['Retiro propio de A'];
+    const pb = (await propuestas(b))['Retiro ajeno de B'];
+    await conPostgres((bd) => bd`update public.propuestas set cuenta_origen_id = ${a.caja} where id = ${pb.id}`);
+    const listar = async (tx: Tx) => {
+      await personaEnTx(tx);
+      const [{ r }] = await tx<{ r: PasesCajaPendientes }[]>`select public.listar_pases_caja_pendientes(${a.libro}::uuid) as r`;
+      expect(r.pendientes.map((p) => p.id)).toEqual([pa.id]);
+    };
+    await conControlNegativo(listar, (tx) => cambiarFuncion(tx, 'finperz_privado.propuestas_pase_caja(uuid)',
+      'from public.propuestas p join libro on libro.id = p.libro_id', 'from public.propuestas p join libro on true'));
   });
 });
