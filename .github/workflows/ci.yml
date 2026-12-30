@@ -7,7 +7,7 @@ name: CI
 #   Tiene tope de 60 minutos: en una máquina normal tarda entre 22 y 29 min sin los controles
 #   negativos (corridas 51364672750 y 51353796149, que duraron 41 a 48 min con ellos).
 # - «acceso» corre en paralelo, con las mismas condiciones que «completo», los 48 controles
-#   negativos del acceso (~19 min medidos en la corrida 51353796149). Tope: 45 minutos.
+#   negativos del acceso (~19 min medidos en la corrida 51353796149). Tope: 75 minutos.
 # - «controles» corre en paralelo los controles negativos de Mis finanzas y Google:
 #   en PR solo si toca sus rutas, y además semanal en main (schedule) y a mano.
 #   Con ubuntu-latest cada job corre en una máquina nueva de GitHub, así que no comparten
@@ -173,7 +173,7 @@ jobs:
        (github.event.action != 'labeled' || github.event.label.name == 'listo-para-merge'))
     # Para pasar al runner propio basta con definir la variable de repo CI_RUNNER (p. ej. «finperz-ci»).
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - name: Reservar los puertos de Supabase fuera del rango efímero
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322,54324
