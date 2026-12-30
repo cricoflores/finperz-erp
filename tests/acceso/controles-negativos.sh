@@ -206,4 +206,8 @@ probar_control terceros-caja-local-deja-cargar '515 · Ficha: caja local y caja 
 probar_control terceros-caja-admin-frena-negativo '515 · Ficha: caja local y caja administración' 'El aviso de caja administración no frena el guardado.'
 probar_control bandeja-filtro-caja-local '515 · Bandeja filtrada a la caja local' 'El filtro de caja local oculta los movimientos de la caja administración.'
 probar_control cierre-caja-admin-sin-control '515 · Cierre con día negativo y nota del saldo inicial' 'El cierre controla la caja administración sin días en negativo.'
+probar_control varios-socio-sin-cuenta-personal '#518 · Estados 8 y 9' 'El titular con «Mis finanzas» no envía sin elegir cuenta personal.'
+probar_control varios-carga-otro-muestra-personal '#518 · Estado 10' 'Cargar por otra persona no muestra datos personales.'
+probar_control varios-desde-cierre-precarga '#518 · Estado 14: desde el cierre' 'El formulario desde el Cierre abre vacío.'
+probar_control varios-pase-frena-negativo '#518 · Estados 11 y 12' 'El aviso de caja administración no frena el pase.'
 comprobar_arbol_limpio

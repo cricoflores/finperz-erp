@@ -1,6 +1,6 @@
 // Fuente única del número visible y del panel «Qué cambió».
 // Lo más nuevo va arriba; lo vigente coincide con la primera versión de docs/versiones.md.
-export const VERSION_ACTUAL = '0.0.43';
+export const VERSION_ACTUAL = '0.0.44';
 
 export type VersionConCambios = {
   version: string;
@@ -11,6 +11,14 @@ export type VersionConCambios = {
 export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
   {
     version: VERSION_ACTUAL,
+    fecha: '30/12/2026',
+    cambios: [
+      'Movimientos financieros varios ya está disponible en el menú: ahí anotás la plata que puso un socio y los pases entre la caja local y la caja administración, y ves cuánto debería haber en Caja administración.',
+      'El Cierre conecta esos dos accesos y abre cada formulario vacío.',
+    ],
+  },
+  {
+    version: '0.0.43',
     fecha: '30/12/2026',
     cambios: [
       'En un negocio con Fudo, «Mis finanzas», «Salida a una persona» y el Libro diario ya no mueven la caja local: para el efectivo fuera de Fudo, usá Caja administración.',
@@ -30,15 +38,6 @@ export const ULTIMAS_VERSIONES: readonly VersionConCambios[] = [
     fecha: '29/12/2026',
     cambios: [
       'Cuando una cuenta empieza a llevar stock, elegís desde qué mes se cuenta, entre los que siguen sin cerrar. Ves cuánto podés pasar de Mercaderías e insumos.',
-    ],
-  },
-  {
-    version: '0.0.40',
-    fecha: '29/12/2026',
-    cambios: [
-      'En Inicio, antes del primer movimiento, ya podés importar desde Fudo o cargar desde una planilla; los pendientes se ven con un círculo en lugar de tilde.',
-      'En la Bandeja, el aviso de pendientes queda al día y las ventas con la propina sin revisar lo dicen en lugar de «Sin cuenta propuesta».',
-      'El mapa y el menú dejan ver las etiquetas en palabras claras.',
     ],
   },
 ];

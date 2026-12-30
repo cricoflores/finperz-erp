@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/financieros-varios/pase/formulario-pase.tsx b/apps/web/app/financieros-varios/pase/formulario-pase.tsx
+--- a/apps/web/app/financieros-varios/pase/formulario-pase.tsx
++++ b/apps/web/app/financieros-varios/pase/formulario-pase.tsx
+@@ -74,7 +74,7 @@
+             {notaTerceros}
+             <div role="status">{aviso && <p className="aviso aviso--alerta">{aviso}</p>}</div>
+             {error && <p className="error" role="alert">{error}</p>}
+-            <div className="acciones"><button type="submit" className="boton boton--tinta" disabled={enviando || bloqueado}>{enviando ? 'Anotando…' : 'Anotar el pase'}</button><Link className="boton boton--secundario" href={volver}>Cancelar</Link></div>
++            <div className="acciones"><button type="submit" className="boton boton--tinta" disabled={enviando || bloqueado || Boolean(aviso)}>{enviando ? 'Anotando…' : 'Anotar el pase'}</button><Link className="boton boton--secundario" href={volver}>Cancelar</Link></div>
+           </form>
+           <aside className="terceros-lado" aria-live="polite">
+             {pase && (

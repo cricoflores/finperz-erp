@@ -111,15 +111,14 @@ function ExplicacionCajaAdmin({ admin, libro, mes, moneda }: {
   const diario = `/movimientos?${new URLSearchParams({
     libro, desde: `${mes}-01`, hasta: ultimoDiaMes(mes), ...(admin.cuenta_id ? { cuenta_id: admin.cuenta_id } : {}),
   })}`;
-  const bandeja = `/bandeja?${new URLSearchParams({ libro, caja: 'local' })}`;
   return (
     <>
       {dia && <p><strong>El {diaMes(dia.fecha)} quedó en {formatearCentavos(dia.saldo_centavos, { moneda })}.</strong> De una caja no puede salir más plata de la que tiene. No se puede cerrar igual explicando un motivo: primero hay que corregir el saldo.</p>}
       <ul className="cl-caminos">
         <li><span>Si falta anotar plata que vino de la caja local:</span>
-          <Link className="boton boton--secundario boton--chico" href={bandeja}>Ir a la Bandeja</Link></li>
+          <Link className="boton boton--secundario boton--chico" href={`/financieros-varios/pase?${new URLSearchParams({ libro })}`}>Pasar plata entre cajas</Link></li>
         <li><span>Si un socio puso plata en esta caja:</span>
-          <span className="ayuda">Se anota en «Movimientos financieros varios», que llega en la próxima ficha.</span></li>
+          <Link className="boton boton--secundario boton--chico" href={`/financieros-varios/socio?${new URLSearchParams({ libro, tipo: 'efectivo' })}`}>Un socio puso efectivo</Link></li>
         <li><span>Si un pago tiene mal la caja, la fecha o el importe, corregilo con una reversa de la misma fecha del pago:</span>
           <Link className="boton boton--secundario boton--chico" href={diario}>Libro diario</Link></li>
       </ul>

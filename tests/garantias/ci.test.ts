@@ -53,13 +53,13 @@ test('las capturas de acceso se guardan en artefactos distintos por job', () => 
   expect(artefactos.every(({ ruta }) => ruta === '.cache/acceso-e2e/**/*.png')).toBe(true);
 });
 
-test('los 103 controles negativos del acceso siguen enteros y cada uno tiene su parche', () => {
+test('los 107 controles negativos del acceso siguen enteros y cada uno tiene su parche', () => {
   const nombres = [...controles.matchAll(/^probar_control (\S+)/gm)].map(([, nombre]) => nombre);
   const parches = readdirSync(new URL('tests/acceso/controles/', raiz))
     .filter((archivo) => archivo.endsWith('.patch'))
     .map((archivo) => archivo.slice(0, -'.patch'.length));
-  expect(nombres).toHaveLength(103);
-  expect(new Set(nombres).size).toBe(103);
+  expect(nombres).toHaveLength(107);
+  expect(new Set(nombres).size).toBe(107);
   expect([...nombres].sort()).toEqual([...parches].sort());
 });
 

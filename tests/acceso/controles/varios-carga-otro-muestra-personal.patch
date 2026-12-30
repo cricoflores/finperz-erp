@@ -1,0 +1,12 @@
+diff --git a/apps/web/app/financieros-varios/socio/formulario-socio.tsx b/apps/web/app/financieros-varios/socio/formulario-socio.tsx
+--- a/apps/web/app/financieros-varios/socio/formulario-socio.tsx
++++ b/apps/web/app/financieros-varios/socio/formulario-socio.tsx
+@@ -24,7 +24,7 @@
+   const cerrojo = useRef(false);
+   const persona = opciones.personas.find((x) => x.id === f.persona);
+   const sociedad = opciones.tipo_sujeto === 'persona_juridica';
+-  const esTitular = Boolean(persona?.es_titular) && !sociedad, conMF = opciones.es_titular_con_mis_finanzas && esTitular;
++  const esTitular = Boolean(persona?.es_titular) && !sociedad, conMF = esTitular;
+   const previa = conMF && Boolean(opciones.fecha_arranque_personal) && /^\d{4}-\d{2}-\d{2}$/.test(f.fecha) && f.fecha < opciones.fecha_arranque_personal!;
+   const pideCuenta = conMF && !previa, sinMF = esDueno && esTitular && !opciones.es_titular_con_mis_finanzas;
+   const pendienteAjeno = !conMF && !sinMF && !sociedad;
