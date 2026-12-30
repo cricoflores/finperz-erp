@@ -1,0 +1,11 @@
+{
+  "name": "next-equivalente-spike",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "next": "16.4.6",
+    "postgres": "4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
