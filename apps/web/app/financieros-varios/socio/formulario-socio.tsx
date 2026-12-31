@@ -3,7 +3,7 @@
 import type { OpcionesPagoSocio, ResumenCajaAdmin } from '@finperz/motor';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { parsearImporteArgentino } from '../../empezar/primer-dia/dinero';
 import { formatearCentavos } from '../../formato-dinero';
 import { registrarPagoSocioAccion, type DatosSocio } from '../acciones';
@@ -16,7 +16,11 @@ export function FormularioSocio({ libro, negocio, esDueno, tipoInicial, hoy, opc
   libro: string; negocio: string; esDueno: boolean; tipoInicial: 'gasto' | 'efectivo'; hoy: string; opciones: OpcionesPagoSocio; cajaAdmin: ResumenCajaAdmin | null;
 }) {
   const router = useRouter();
-  const proveedores = opciones.proveedores.filter((x) => BigInt(x.saldo_centavos) < 0n);
+  const proveedores = [...opciones.proveedores].sort((a, b) => Number(BigInt(a.saldo_centavos) >= 0n) - Number(BigInt(b.saldo_centavos) >= 0n));
+  const etiquetaProveedor = (p: OpcionesPagoSocio['proveedores'][number]) => {
+    const saldo = BigInt(p.saldo_centavos);
+    return saldo < 0n ? `${p.nombre} · le debés ${$(-saldo)}` : saldo === 0n ? `${p.nombre} · al día` : `${p.nombre} · a favor ${$(saldo)}`;
+  };
   const [f, setF] = useState(() => ({ persona: opciones.personas[0]?.id ?? '', tipo: tipoInicial as DatosSocio['destino_tipo'], destino: opciones.cuentas_gasto[0]?.id ?? '', importe: '', fecha: hoy, cuenta: '', detalle: '', sucursal: '', turno: '', acepta: false }));
   const [error, setError] = useState<{ texto: string; campo?: string; exceso?: boolean }>({ texto: '' });
   const [enviando, setEnviando] = useState(false);
@@ -27,32 +31,41 @@ export function FormularioSocio({ libro, negocio, esDueno, tipoInicial, hoy, opc
   const esTitular = Boolean(persona?.es_titular) && !sociedad, conMF = opciones.es_titular_con_mis_finanzas && esTitular;
   const previa = conMF && Boolean(opciones.fecha_arranque_personal) && /^\d{4}-\d{2}-\d{2}$/.test(f.fecha) && f.fecha < opciones.fecha_arranque_personal!;
   const pideCuenta = conMF && !previa, sinMF = esDueno && esTitular && !opciones.es_titular_con_mis_finanzas;
-  const pendienteAjeno = !conMF && !sinMF && !sociedad;
+  const pendienteAjeno = !esDueno && esTitular && !sociedad, soloNegocio = sinMF || (!sociedad && !esTitular);
+  const sinProveedores = f.tipo === 'proveedor' && proveedores.length === 0;
   const nombre = persona?.nombre ?? '', nombreCorto = nombre.split(' ')[0];
   const centavos = parsearImporteArgentino(f.importe), importe = centavos !== null && centavos > 0n ? centavos : 0n;
   const proveedor = f.tipo === 'proveedor' ? proveedores.find((x) => x.id === f.destino) : undefined;
   const deuda = proveedor && BigInt(proveedor.saldo_centavos) < 0n ? -BigInt(proveedor.saldo_centavos) : 0n, quedaProv = deuda - importe;
-  const exceso = f.tipo === 'proveedor' && importe > deuda ? importe - deuda : 0n;
+  const exceso = f.tipo === 'proveedor' && proveedor && importe > deuda ? importe - deuda : 0n;
   const excede = exceso > 0n || Boolean(error.exceso), frenado = excede && !f.acepta;
   const cuenta = opciones.cuentas_personales_ars.find((c) => c.id === f.cuenta), gasto = opciones.cuentas_gasto.find((g) => g.id === f.destino);
   const cajaAhora = cajaAdmin ? BigInt(cajaAdmin.saldo_centavos) : 0n;
 
+  useEffect(() => {
+    if (f.tipo === 'efectivo' || !f.destino) return;
+    const existe = f.tipo === 'proveedor' ? opciones.proveedores.some((p) => p.id === f.destino) : opciones.cuentas_gasto.some((g) => g.id === f.destino);
+    if (!existe) setF((a) => ({ ...a, destino: '', acepta: false }));
+  }, [f.tipo, f.destino, opciones.proveedores, opciones.cuentas_gasto]);
+
   const cambiar = (parcial: Partial<typeof f>) => {
     setF((a) => ({ ...a, ...parcial, ...('importe' in parcial || 'destino' in parcial || 'tipo' in parcial ? { acepta: false } : {}) }));
-    setError({ texto: '' }); setClave(crypto.randomUUID());
+    setError((antes) => ('acepta' in parcial && antes.exceso ? antes : { texto: '' })); setClave(crypto.randomUUID());
   };
   const elegirTipo = (tipo: typeof f.tipo) => cambiar({ tipo, destino: tipo === 'proveedor' ? (proveedores[0]?.id ?? '') : (opciones.cuentas_gasto[0]?.id ?? '') });
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (cerrojo.current || frenado) return;
+    if (cerrojo.current || frenado || sinProveedores) return;
     const cent = parsearImporteArgentino(f.importe);
+    const sinDestino = f.tipo !== 'efectivo' && (!f.destino || (f.tipo === 'proveedor' ? !proveedor : !gasto));
     const falta: [string, string] | null = cent === null || cent <= 0n ? ['Poné un importe mayor que cero.', 'socio-importe']
       : !/^\d{4}-\d{2}-\d{2}$/.test(f.fecha) ? ['Elegí la fecha.', 'socio-fecha']
-        : pideCuenta && !f.cuenta ? ['Elegí de qué cuenta salió la plata.', 'socio-cuenta']
-          : excede && !f.acepta ? ['Marcá la casilla para confirmar el pago igual.', 'socio-acepta'] : null;
+        : sinDestino ? [f.tipo === 'proveedor' ? 'Elegí un proveedor.' : 'Elegí el tipo de gasto.', 'socio-destino']
+          : pideCuenta && !f.cuenta ? ['Elegí de qué cuenta salió la plata.', 'socio-cuenta']
+            : excede && !f.acepta ? ['Marcá la casilla para confirmar el pago igual.', 'socio-acepta'] : null;
     if (falta) { setError({ texto: falta[0], campo: falta[1] }); document.getElementById(falta[1])?.focus(); return; }
-    const datos: DatosSocio = { libro_id: libro, destino_tipo: f.tipo, importe_centavos: cent!.toString(), fecha: f.fecha, nombre, sociedad, ...(f.detalle.trim() ? { motivo: f.detalle.trim() } : {}) };
+    const datos: DatosSocio = { libro_id: libro, destino_tipo: f.tipo, importe_centavos: cent!.toString(), fecha: f.fecha, ...(f.detalle.trim() ? { motivo: f.detalle.trim() } : {}) };
     if (sociedad) datos.socio_id = f.persona; else datos.beneficiario_retiro_id = f.persona;
     if (f.tipo === 'gasto') {
       datos.cuenta_id = f.destino;
@@ -86,9 +99,10 @@ export function FormularioSocio({ libro, negocio, esDueno, tipoInicial, hoy, opc
               {TIPOS.map(([valor, titulo, detalle]) => <label className="opcion" key={valor}><input type="radio" name="socio-tipo" value={valor} checked={f.tipo === valor} onChange={() => elegirTipo(valor)} /><span className="caja"><strong>{titulo}</strong><small>{detalle}</small></span></label>)}
           </div></fieldset>
           {f.tipo !== 'efectivo' && <div className="campo"><label htmlFor="socio-destino">{f.tipo === 'proveedor' ? 'Proveedor' : 'Tipo de gasto'}</label>
-            <select id="socio-destino" value={f.destino} onChange={(e) => cambiar({ destino: e.target.value })}>
-              {f.tipo === 'proveedor' ? proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre} · le debés {$(-BigInt(p.saldo_centavos))}</option>) : opciones.cuentas_gasto.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
-            </select></div>}
+            <select id="socio-destino" value={f.destino} onChange={(e) => cambiar({ destino: e.target.value })} aria-describedby={sinProveedores ? 'socio-sin-proveedores' : undefined}>
+              {f.tipo === 'proveedor' ? <><option value="">Elegí un proveedor</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{etiquetaProveedor(p)}</option>)}</> : opciones.cuentas_gasto.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
+            </select>
+            {sinProveedores && <p className="ayuda" id="socio-sin-proveedores">No hay proveedores activos. Cargá uno desde Proveedores para registrar este pago.</p>}</div>}
           <div className="terceros-par">
             <div className="campo"><label htmlFor="socio-importe">Importe</label><div className="terceros-importe"><span aria-hidden="true">$</span>
               <input id="socio-importe" type="text" inputMode="decimal" autoComplete="off" required value={f.importe} onChange={(e) => cambiar({ importe: e.target.value })} /></div>
@@ -110,18 +124,18 @@ export function FormularioSocio({ libro, negocio, esDueno, tipoInicial, hoy, opc
             {!f.acepta && <p>Marcá la casilla para confirmar el pago igual.</p>}
           </div>}
           {error.texto && !error.exceso && <p className="error" role="alert" tabIndex={-1}>{error.texto}</p>}
-          <div className="acciones"><button type="submit" className="boton boton--tinta" disabled={enviando || frenado}>{enviando ? 'Anotando…' : 'Anotar'}</button><Link className="boton boton--secundario" href={volver}>Cancelar</Link></div>
+          <div className="acciones"><button type="submit" className="boton boton--tinta" disabled={enviando || frenado || sinProveedores}>{enviando ? 'Anotando…' : 'Anotar'}</button><Link className="boton boton--secundario" href={volver}>Cancelar</Link></div>
         </form>
         <aside className="terceros-lado" aria-live="polite">
           <section className="tarjeta terceros-previa">
             <p className="etiqueta">/ Se anota en el negocio :</p><h2>{negocio}</h2>
             <dl className="terceros-queda">
               {f.tipo === 'efectivo' && <><div><dt>Caja administración ahora</dt><dd>{$(cajaAhora)}</dd></div><div><dt>Pone {nombreCorto}</dt><dd>{$(importe, true)}</dd></div><div><dt>Debería quedar</dt><dd>{$(cajaAhora + importe)}</dd></div></>}
-              {f.tipo === 'proveedor' && <><div><dt>Le debés a {proveedor?.nombre}</dt><dd>{$(deuda)}</dd></div><div><dt>Pagó {nombreCorto}</dt><dd>{$(-importe)}</dd></div><div><dt>{quedaProv < 0n ? 'Queda a favor' : 'Queda por pagar'}</dt><dd>{$(quedaProv < 0n ? -quedaProv : quedaProv)}</dd></div></>}
+              {f.tipo === 'proveedor' && proveedor && <><div><dt>Le debés a {proveedor.nombre}</dt><dd>{$(deuda)}</dd></div><div><dt>Pagó {nombreCorto}</dt><dd>{$(-importe)}</dd></div><div><dt>{quedaProv < 0n ? 'Queda a favor' : 'Queda por pagar'}</dt><dd>{$(quedaProv < 0n ? -quedaProv : quedaProv)}</dd></div></>}
               {f.tipo === 'gasto' && <div><dt>{gasto?.nombre}</dt><dd>{$(importe, true)}</dd></div>}
             </dl>
             <p className="ayuda">{frase} {sociedad ? `Queda como plata que la sociedad le debe a ${nombreCorto}: se anota solo en el negocio.` : `Queda como plata que ${nombreCorto} puso en el negocio: el negocio no se la debe.`}</p>
-            {sinMF && <p className="ayuda">Se anota solo en el negocio.</p>}
+            {soloNegocio && <p className="ayuda">Se anota solo en el negocio.</p>}
             {pendienteAjeno && <p className="ayuda">Si {nombreCorto} lleva «Mis finanzas», le queda pendiente elegir de qué cuenta salió.</p>}
             <details><summary>Ver el asiento contable</summary><p className="ayuda"><strong>Debe</strong> {debe} / <strong>Haber</strong> {haber}</p></details>
           </section>

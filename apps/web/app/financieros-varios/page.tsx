@@ -1,4 +1,7 @@
-import { listarMovimientosFinancierosVarios } from '@finperz/motor';
+import {
+  consultarAsiento, consultarMisFinanzas, listarMovimientosFinancierosVarios, listarOpcionesPagoSocio,
+  listarOperacionesVinculadasComerciales, type ActorOperacion, type LibroVisible, type MovimientosFinancierosVarios,
+} from '@finperz/motor';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -11,16 +14,34 @@ import { AvisoVarios, faltaActualizar, puedeConfirmar } from './comun';
 import '../terceros/estilos-terceros.css';
 import './estilos-varios.css';
 
-type Params = { libro?: string; mes?: string; aviso?: string; resultado?: string; destino?: string; nombre?: string; saldo?: string };
+type Params = { libro?: string; mes?: string; registrado?: string };
 const fechaCorta = (fecha: string) => fecha.split('-').reverse().join('/');
 const ultimoDia = (mes: string) => { const [a, m] = mes.split('-').map(Number); return `${mes}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`; };
-function textoAviso(p: Params) {
-  const saldo = p.saldo && /^-?\d+$/.test(p.saldo) ? p.saldo : null;
-  if (p.aviso === 'pase' && saldo) return `Pase anotado. En la caja administración deberían quedar ${formatearCentavos(saldo)}.`;
-  if (p.aviso !== 'socio') return null;
-  if (p.resultado === 'completo') return `Quedó anotado en el negocio y en «Mis finanzas».${p.destino === 'efectivo' && saldo ? ` En la caja administración deberían quedar ${formatearCentavos(saldo)}.` : ''}`;
-  return p.resultado === 'pendiente' || p.resultado === 'otro'
-    ? `Quedó anotado en el negocio. Si ${p.nombre ?? ''} lleva «Mis finanzas», le queda pendiente elegir de qué cuenta salió.` : 'Quedó anotado en el negocio.';
+
+/** El enlace solo dice qué asiento mirar: el aviso se arma después de comprobar que es de esta persona y este libro. */
+async function avisoDeRegistro(
+  persona: ActorOperacion, activo: LibroVisible, datos: MovimientosFinancierosVarios, registrado: string, mes: string,
+): Promise<string | null> {
+  const movimiento = datos.movimientos.find((m) => m.asiento_id === registrado);
+  if (!movimiento) return null;
+  const asiento = await consultarAsiento(persona, registrado).catch(() => null);
+  if (!asiento || asiento.libro_id !== activo.libroId || asiento.registrado_por !== persona.id || asiento.revertido_por) return null;
+  const saldo = formatearCentavos(datos.saldo_caja_admin_fin_mes_centavos, { moneda: datos.moneda });
+  if (movimiento.tipo === 'pase_caja') return `Pase anotado. En la caja administración deberían quedar ${saldo}.`;
+  const enCaja = movimiento.sentido === 'entrada' ? ` En la caja administración deberían quedar ${saldo}.` : '';
+  if (!asiento.renglones.some((r) => r.rol === 'capital')) return `Quedó anotado en el negocio.${enCaja}`;
+  const opciones = await listarOpcionesPagoSocio(persona, activo.libroId).catch(() => null);
+  const nombre = (opciones?.personas.find((p) => p.es_titular)?.nombre ?? '').split(' ')[0];
+  if (!activo.esDueno) return `Quedó anotado en el negocio. Si ${nombre} lleva «Mis finanzas», le queda pendiente elegir de qué cuenta salió.${enCaja}`;
+  if (!opciones?.es_titular_con_mis_finanzas) return `Quedó anotado en el negocio.${enCaja}`;
+  const operacion = (await listarOperacionesVinculadasComerciales(persona, activo.libroId).catch(() => []))
+    .find((o) => o.asiento_negocio_id === movimiento.asiento_id);
+  if (!operacion) return `Quedó anotado en el negocio.${enCaja}`;
+  const estado = await consultarMisFinanzas(persona, mes).catch(() => null);
+  if (estado?.propuestas_pendientes.some((p) => p.operacion_vinculada_id === operacion.id)) {
+    return `Quedó anotado en el negocio. Si ${nombre} lleva «Mis finanzas», le queda pendiente elegir de qué cuenta salió.${enCaja}`;
+  }
+  return `Quedó anotado en el negocio y en «Mis finanzas».${enCaja}`;
 }
 
 export default async function PaginaMovimientosFinancierosVarios({ searchParams }: { searchParams: Promise<Params> }) {
@@ -35,7 +56,7 @@ export default async function PaginaMovimientosFinancierosVarios({ searchParams 
   let vista: ReactNode;
   try {
     const [datos, puede] = await Promise.all([listarMovimientosFinancierosVarios(persona, activo.libroId, mes), puedeConfirmar(persona, activo.sujetoId)]);
-    const aviso = textoAviso(p);
+    const aviso = p.registrado ? await avisoDeRegistro(persona, activo, datos, p.registrado, mes) : null;
     vista = (
       <div className="terceros varios">
         <header>
@@ -44,7 +65,7 @@ export default async function PaginaMovimientosFinancierosVarios({ searchParams 
         </header>
         <form method="get" className="varios-mes">
           <input type="hidden" name="libro" value={activo.libroId} />
-          <div className="campo"><label htmlFor="varios-mes">Mes</label><input id="varios-mes" name="mes" type="month" defaultValue={mes} required /></div>
+          <div className="campo"><label htmlFor="varios-mes">Mes</label><input key={mes} id="varios-mes" name="mes" type="month" defaultValue={mes} required /></div>
           <button className="boton boton--secundario">Ver</button>
         </form>
         {aviso && <p className="aviso" role="status">{aviso}</p>}
@@ -93,5 +114,5 @@ export default async function PaginaMovimientosFinancierosVarios({ searchParams 
     if (!faltaActualizar(error)) throw error;
     vista = <AvisoVarios titulo="Movimientos financieros varios" libro={activo.libroId} texto="Movimientos financieros varios todavía no está habilitado en esta base de pruebas: falta aplicar la actualización de la base de datos." />;
   }
-  return <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}><VistaDeSesion>{vista}</VistaDeSesion></DisposicionLibro>;
+  return <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes} mes={mes}><VistaDeSesion>{vista}</VistaDeSesion></DisposicionLibro>;
 }

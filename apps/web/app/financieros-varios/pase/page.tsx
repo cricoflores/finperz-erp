@@ -27,7 +27,7 @@ export default async function PaginaPase({ searchParams }: { searchParams: Promi
     vista = <AvisoVarios titulo="Pasar plata entre las cajas" libro={activo.libroId} texto="Pasar plata entre las cajas todavía no está habilitado en esta base de pruebas: falta aplicar la actualización de la base de datos." />;
   }
   return (
-    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
       <VistaDeSesion>{vista}</VistaDeSesion>
     </DisposicionLibro>
   );

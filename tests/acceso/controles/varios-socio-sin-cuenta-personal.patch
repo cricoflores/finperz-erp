@@ -1,13 +1,12 @@
 diff --git a/apps/web/app/financieros-varios/socio/formulario-socio.tsx b/apps/web/app/financieros-varios/socio/formulario-socio.tsx
+index 6922ffa..72f8091 100644
 --- a/apps/web/app/financieros-varios/socio/formulario-socio.tsx
 +++ b/apps/web/app/financieros-varios/socio/formulario-socio.tsx
-@@ -49,8 +49,7 @@
-     const cent = parsearImporteArgentino(f.importe);
+@@ -62,7 +62,6 @@ export function FormularioSocio({ libro, negocio, esDueno, tipoInicial, hoy, opc
      const falta: [string, string] | null = cent === null || cent <= 0n ? ['Poné un importe mayor que cero.', 'socio-importe']
        : !/^\d{4}-\d{2}-\d{2}$/.test(f.fecha) ? ['Elegí la fecha.', 'socio-fecha']
--        : pideCuenta && !f.cuenta ? ['Elegí de qué cuenta salió la plata.', 'socio-cuenta']
--          : excede && !f.acepta ? ['Marcá la casilla para confirmar el pago igual.', 'socio-acepta'] : null;
-+        : excede && !f.acepta ? ['Marcá la casilla para confirmar el pago igual.', 'socio-acepta'] : null;
+         : sinDestino ? [f.tipo === 'proveedor' ? 'Elegí un proveedor.' : 'Elegí el tipo de gasto.', 'socio-destino']
+-          : pideCuenta && !f.cuenta ? ['Elegí de qué cuenta salió la plata.', 'socio-cuenta']
+             : excede && !f.acepta ? ['Marcá la casilla para confirmar el pago igual.', 'socio-acepta'] : null;
      if (falta) { setError({ texto: falta[0], campo: falta[1] }); document.getElementById(falta[1])?.focus(); return; }
-     const datos: DatosSocio = { libro_id: libro, destino_tipo: f.tipo, importe_centavos: cent!.toString(), fecha: f.fecha, nombre, sociedad, ...(f.detalle.trim() ? { motivo: f.detalle.trim() } : {}) };
-     if (sociedad) datos.socio_id = f.persona; else datos.beneficiario_retiro_id = f.persona;
+     const datos: DatosSocio = { libro_id: libro, destino_tipo: f.tipo, importe_centavos: cent!.toString(), fecha: f.fecha, ...(f.detalle.trim() ? { motivo: f.detalle.trim() } : {}) };

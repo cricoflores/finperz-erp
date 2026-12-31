@@ -1,10 +1,11 @@
 diff --git a/apps/web/app/financieros-varios/socio/formulario-socio.tsx b/apps/web/app/financieros-varios/socio/formulario-socio.tsx
+index 6922ffa..df3e30a 100644
 --- a/apps/web/app/financieros-varios/socio/formulario-socio.tsx
 +++ b/apps/web/app/financieros-varios/socio/formulario-socio.tsx
-@@ -17,7 +17,7 @@
- }) {
-   const router = useRouter();
-   const proveedores = opciones.proveedores.filter((x) => BigInt(x.saldo_centavos) < 0n);
+@@ -21,7 +21,7 @@ export function FormularioSocio({ libro, negocio, esDueno, tipoInicial, hoy, opc
+     const saldo = BigInt(p.saldo_centavos);
+     return saldo < 0n ? `${p.nombre} · le debés ${$(-saldo)}` : saldo === 0n ? `${p.nombre} · al día` : `${p.nombre} · a favor ${$(saldo)}`;
+   };
 -  const [f, setF] = useState(() => ({ persona: opciones.personas[0]?.id ?? '', tipo: tipoInicial as DatosSocio['destino_tipo'], destino: opciones.cuentas_gasto[0]?.id ?? '', importe: '', fecha: hoy, cuenta: '', detalle: '', sucursal: '', turno: '', acepta: false }));
 +  const [f, setF] = useState(() => ({ persona: opciones.personas[0]?.id ?? '', tipo: tipoInicial as DatosSocio['destino_tipo'], destino: opciones.cuentas_gasto[0]?.id ?? '', importe: tipoInicial === 'efectivo' ? '50.000' : '', fecha: hoy, cuenta: '', detalle: '', sucursal: '', turno: '', acepta: false }));
    const [error, setError] = useState<{ texto: string; campo?: string; exceso?: boolean }>({ texto: '' });

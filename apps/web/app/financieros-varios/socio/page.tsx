@@ -31,7 +31,7 @@ export default async function PaginaSocio({ searchParams }: { searchParams: Prom
     vista = <AvisoVarios titulo="Un socio puso plata" libro={activo.libroId} texto="Un socio puso plata todavía no está habilitado en esta base de pruebas: falta aplicar la actualización de la base de datos." />;
   }
   return (
-    <DisposicionLibro libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
+    <DisposicionLibro persona={persona} libroId={activo.libroId} sujetoId={activo.sujetoId} esDueno={activo.esDueno} pendientes={activo.pendientes}>
       <VistaDeSesion>{vista}</VistaDeSesion>
     </DisposicionLibro>
   );

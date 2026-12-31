@@ -184,7 +184,7 @@ test('#518 · Estados 8 y 9: un socio puso plata con «Mis finanzas»', async ({
   const asientosAntes = (await conPostgres((bd) => bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = ${n.libro_id}`))[0].n;
   const boton = page.getByRole('button', { name: 'Anotar', exact: true });
   await boton.evaluate((b: HTMLButtonElement) => { b.click(); b.click(); });
-  await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
   await expect(page.locator('.varios [role="status"]')).toContainText('Quedó anotado en el negocio y en «Mis finanzas».');
   const asientosDespues = (await conPostgres((bd) => bd<{ n: number }[]>`select count(*)::int as n from public.asientos where libro_id = ${n.libro_id}`))[0].n;
   expect(asientosDespues, 'El doble clic no duplica el asiento del negocio.').toBe(asientosAntes + 1);
@@ -217,7 +217,7 @@ test('#518 · Estados 8 y 9: un socio puso plata con «Mis finanzas»', async ({
   await importe.fill('50.000');
   await page.locator('#socio-acepta').check();
   await anotar.click();
-  await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
   await expect(page.locator('.varios [role="status"]')).toContainText('Quedó anotado en el negocio y en «Mis finanzas».');
   const filaProveedor = page.locator('.tabla-scroll tbody tr').filter({ hasText: 'Distribuidora Sur' });
   await expect(filaProveedor).toContainText('Plata de un socio · No mueve Caja administración');
@@ -238,7 +238,7 @@ test('#518 · Estados 8 y 9: un socio puso plata con «Mis finanzas»', async ({
   await expect(page.getByText('No cuenta como venta.')).toBeVisible();
   await capturar(page, '.varios', 'estado-9-efectivo', info);
   await anotar.click();
-  await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
   await expect(page.locator('.varios [role="status"]')).toContainText('En la caja administración deberían quedar $ 68.200,00.');
   const filaEfectivo = page.locator('.tabla-scroll tbody tr').filter({ hasText: 'puso efectivo en Caja administración' });
   await expect(filaEfectivo).toContainText('Plata de un socio · Sumó a Caja administración');
@@ -260,7 +260,7 @@ test('#518 · Estados 8 y 9: un socio puso plata con «Mis finanzas»', async ({
   await importe.fill('18.000');
   await capturar(page, '.varios', 'estado-8-previa', info);
   await anotar.click();
-  await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
   await expect(page.locator('.varios [role="status"]')).toContainText('Quedó anotado en el negocio y en «Mis finanzas».');
   const [opPrevio] = await conPostgres((bd) => bd<{ estado_espejo: string; asiento_personal_id: string | null }[]>`
     select estado_espejo, asiento_personal_id::text from public.operaciones_vinculadas
@@ -293,7 +293,7 @@ test('#518 · Estado 10: profesional, sin datos personales y queda pendiente', a
     await profe.locator('#socio-fecha').fill('2026-11-19');
     await capturar(profe, '.varios', 'estado-10-profesional', info);
     await profe.getByRole('button', { name: 'Anotar', exact: true }).click();
-    await expect(profe).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
+    await expect(profe).toHaveURL(/\/financieros-varios\?.*registrado=/);
     await expect(profe.locator('.varios [role="status"]')).toContainText('Quedó anotado en el negocio. Si Ana lleva «Mis finanzas», le queda pendiente elegir de qué cuenta salió.');
     const [op] = await conPostgres((bd) => bd<{ id: string; estado_espejo: string; asiento_negocio_id: string; asiento_personal_id: string | null }[]>`
       select id::text, estado_espejo, asiento_negocio_id::text, asiento_personal_id::text from public.operaciones_vinculadas
@@ -335,7 +335,7 @@ test('#518 · Estados 11 y 12: pasar plata entre cajas', async ({ page }, info) 
   await expect(page.locator('.terceros-previa')).toContainText('La caja local ya coincide con Fudo. No es un gasto ni una venta.');
   await capturar(page, '.varios', 'estado-11-pase', info);
   await page.getByRole('button', { name: 'Anotar el pase' }).click();
-  await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=pase/);
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
   await expect(page.locator('.varios [role="status"]')).toContainText('Pase anotado. En la caja administración deberían quedar − $ 15.000,00.');
   await expect(page.locator('.tabla-scroll')).toContainText('De la caja administración a la caja local');
   await expect(page.locator('.tabla-scroll')).toContainText('Vino de Fudo · Cambio que trajo administración');
@@ -345,7 +345,7 @@ test('#518 · Estados 11 y 12: pasar plata entre cajas', async ({ page }, info) 
   await expect(page.locator('.terceros-previa')).toContainText('De la caja local a la caja administración');
   await expect(page.locator('.terceros-previa')).toContainText('$ 45.000,00');
   await page.getByRole('button', { name: 'Anotar el pase' }).click();
-  await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=pase/);
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
   await expect(page.locator('.varios [role="status"]')).toContainText('Pase anotado. En la caja administración deberían quedar $ 45.000,00.');
   await expect(page.locator('.tabla-scroll tbody tr')).toHaveCount(2);
   await expect(page.locator('.varios-caja')).toContainText('$ 45.000,00');
@@ -387,7 +387,7 @@ test('#518 · Estado 14: desde el cierre, formulario vacío y cierre destrabado'
   await page.locator('#socio-fecha').fill('2026-11-27');
   await page.locator('#socio-cuenta').selectOption({ label: 'Banco Sur' });
   await page.getByRole('button', { name: 'Anotar', exact: true }).click();
-  await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
   await expect(page.locator('.varios [role="status"]')).toContainText('Quedó anotado en el negocio y en «Mis finanzas».');
   await page.goto(`/cierre?libro=${n.libro_id}&mes=2026-11`);
   await page.getByRole('button', { name: 'Cerrar noviembre', exact: true }).click();
@@ -418,4 +418,134 @@ test('#518 · Solo lectura: ve lista y saldo, sin botones de alta ni formularios
   } finally {
     await contexto.close();
   }
+});
+
+test('#518 · El aviso de éxito no se falsifica ni se reutiliza en otra sesión', async ({ page }) => {
+  test.setTimeout(240_000);
+  const invitado = await cuentaInventada('Beto Ejemplo');
+  const n = await prepararCafe(page, { conFinanzas: true, profesionales: [{ correo: invitado.email, confirmar: true }] });
+  await page.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
+  await page.getByRole('radio', { name: /^Puso efectivo en la caja administración/ }).check();
+  await page.locator('#socio-importe').fill('50.000');
+  await page.locator('#socio-fecha').fill('2026-11-20');
+  await page.locator('#socio-cuenta').selectOption({ label: 'Banco Sur' });
+  await page.getByRole('button', { name: 'Anotar', exact: true }).click();
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
+  const urlReal = page.url();
+  const asientoId = new URL(urlReal).searchParams.get('registrado');
+  expect(asientoId).toBeTruthy();
+  await expect(page.locator('.varios [role="status"]')).toContainText('En la caja administración deberían quedar $ 50.000,00.');
+
+  // Una URL con parámetros de confirmación inventados no muestra aviso ni datos financieros.
+  await page.goto(`/financieros-varios?libro=${n.libro_id}&mes=2026-11&aviso=socio&resultado=completo&destino=efectivo&nombre=Ana&saldo=999999999`);
+  await expect(page.locator('.varios [role="status"]')).toHaveCount(0);
+  await expect(page.locator('.varios')).not.toContainText('999.999');
+  await expect(page.locator('.varios')).not.toContainText('Quedó anotado');
+  await page.goto(`/financieros-varios?libro=${n.libro_id}&mes=2026-11&registrado=${randomUUID()}`);
+  await expect(page.locator('.varios [role="status"]')).toHaveCount(0);
+
+  // Otra sesión con acceso al mismo libro tampoco puede usurpar la confirmación.
+  const { contexto, pagina: profe } = await altaProfesional(page, invitado, n.sujeto_id);
+  try {
+    await profe.goto(`/financieros-varios?libro=${n.libro_id}&mes=2026-11&registrado=${asientoId}`);
+    await expect(profe.locator('.varios [role="status"]')).toHaveCount(0);
+    await expect(profe.locator('.varios')).not.toContainText('Quedó anotado');
+  } finally {
+    await contexto.close();
+  }
+});
+
+test('#518 · Lector con Caja administración negativa no ve accesos de carga en el Cierre', async ({ page }) => {
+  test.setTimeout(240_000);
+  const lector = await cuentaInventada('Beto Ejemplo');
+  const n = await prepararCafe(page, { profesionales: [{ correo: lector.email, confirmar: false }] });
+  await pagarEfectivo(page, n);
+  await n.asiento('2026-11-27', 'Pago inventado que deja la caja en negativo', n.c['3.1.01'], n.c['1.1.01.07'], '70000,00');
+  const { contexto, pagina } = await altaProfesional(page, lector, n.sujeto_id);
+  try {
+    await pagina.goto(`/cierre?libro=${n.libro_id}&mes=2026-11`);
+    await pagina.getByRole('button', { name: 'Revisar controles', exact: true }).click();
+    const control = pagina.locator('.cierre-controles li').filter({ hasText: 'Caja administración sin días en negativo' });
+    await expect(control).toContainText('Revisar');
+    await expect(control).toContainText('El 27/11 quedó en − $ 10.000,00.');
+    await expect(control.getByRole('link', { name: 'Pasar plata entre cajas' })).toHaveCount(0);
+    await expect(control.getByRole('link', { name: 'Un socio puso efectivo' })).toHaveCount(0);
+    await expect(control.getByRole('link', { name: 'Libro diario' })).toBeVisible();
+  } finally {
+    await contexto.close();
+  }
+});
+
+test('#518 · Unipersonal: una persona no titular no crea espejo ni anuncia pendiente', async ({ page }) => {
+  test.setTimeout(240_000);
+  const profesional = await cuentaInventada('Profe Ejemplo');
+  const n = await prepararCafe(page, { conFinanzas: true, profesionales: [{ correo: profesional.email, confirmar: true }] });
+  await conPostgres((bd) => bd`insert into public.beneficiarios_retiros (sujeto_id, orden, nombre) values (${n.sujeto_id}, 1, 'Beto Ejemplo')`);
+
+  await page.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
+  await page.locator('#socio-persona').selectOption({ label: 'Beto Ejemplo' });
+  await expect(page.locator('.terceros-lado')).toContainText('Se anota solo en el negocio.');
+  await expect(page.locator('.terceros-lado')).not.toContainText('Se anota en «Mis finanzas»');
+  await expect(page.locator('.terceros-lado')).not.toContainText('le queda pendiente');
+  await page.locator('#socio-importe').fill('25.000');
+  await page.locator('#socio-fecha').fill('2026-11-20');
+  await page.getByRole('button', { name: 'Anotar', exact: true }).click();
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
+  await expect(page.locator('.varios [role="status"]')).toHaveText('Quedó anotado en el negocio.');
+
+  // Efectivo de una persona no titular: sin espejo, pero el aviso sí muestra el saldo de Caja administración.
+  await page.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
+  await page.locator('#socio-persona').selectOption({ label: 'Beto Ejemplo' });
+  await page.getByRole('radio', { name: /^Puso efectivo en la caja administración/ }).check();
+  await page.locator('#socio-importe').fill('5.000');
+  await page.locator('#socio-fecha').fill('2026-11-22');
+  await page.getByRole('button', { name: 'Anotar', exact: true }).click();
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
+  await expect(page.locator('.varios [role="status"]')).toHaveText('Quedó anotado en el negocio. En la caja administración deberían quedar $ 5.000,00.');
+
+  const { contexto, pagina: profe } = await altaProfesional(page, profesional, n.sujeto_id);
+  try {
+    await profe.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
+    await profe.locator('#socio-persona').selectOption({ label: 'Beto Ejemplo' });
+    await expect(profe.locator('.terceros-lado')).toContainText('Se anota solo en el negocio.');
+    await expect(profe.locator('.terceros-lado')).not.toContainText('Se anota en «Mis finanzas»');
+    await expect(profe.locator('.terceros-lado')).not.toContainText('le queda pendiente');
+    await profe.locator('#socio-importe').fill('15.000');
+    await profe.locator('#socio-fecha').fill('2026-11-21');
+    await profe.getByRole('button', { name: 'Anotar', exact: true }).click();
+    await expect(profe).toHaveURL(/\/financieros-varios\?.*registrado=/);
+    await expect(profe.locator('.varios [role="status"]')).toHaveText('Quedó anotado en el negocio.');
+    expect(await profe.content()).not.toContain('Banco Sur');
+    const operaciones = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.operaciones_vinculadas where negocio_libro_id = ${n.libro_id}`);
+    expect(operaciones[0].n, 'Un pago de una persona no titular no crea operación vinculada.').toBe(0);
+    const propuestas = await conPostgres((bd) => bd<{ n: number }[]>`
+      select count(*)::int as n from public.propuestas_personales where libro_id = ${n.personalLibro}`);
+    expect(propuestas[0].n, 'Un pago de una persona no titular no crea propuesta personal.').toBe(0);
+  } finally {
+    await contexto.close();
+  }
+});
+
+test('#518 · Proveedores: sin activos no deja anotar y el que está al día se ofrece', async ({ page }) => {
+  test.setTimeout(180_000);
+  const n = await prepararCafe(page);
+  await page.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
+  await page.getByRole('radio', { name: /^Pagó a un proveedor/ }).check();
+  await expect(page.getByText('No hay proveedores activos. Cargá uno desde Proveedores para registrar este pago.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Anotar', exact: true }), 'Sin proveedores activos no se deja anotar.').toBeDisabled();
+
+  await ordenar(page, 'crear_tercero', { libro_id: n.libro_id, rol: 'proveedor', nombre: 'Distribuidora Sur' });
+  await page.reload();
+  await page.getByRole('radio', { name: /^Pagó a un proveedor/ }).check();
+  const destino = page.locator('#socio-destino');
+  await expect(destino.locator('option')).toHaveText(['Elegí un proveedor', 'Distribuidora Sur · al día']);
+  await destino.selectOption({ label: 'Distribuidora Sur · al día' });
+  await page.locator('#socio-importe').fill('10.000');
+  await page.locator('#socio-fecha').fill('2026-11-20');
+  await expect(page.locator('.terceros-exceso')).toContainText('Sobran $ 10.000,00. Quedan a favor en la cuenta de Distribuidora Sur.');
+  await page.locator('#socio-acepta').check();
+  await page.getByRole('button', { name: 'Anotar', exact: true }).click();
+  await expect(page).toHaveURL(/\/financieros-varios\?.*registrado=/);
+  await expect(page.locator('.varios [role="status"]')).toHaveText('Quedó anotado en el negocio.');
 });
