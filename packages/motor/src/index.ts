@@ -3797,7 +3797,8 @@ export async function confirmarPaseCaja(usuario: ActorOperacion, clave: unknown,
 }
 
 export type MovimientoFinancieroVario = {
-  asiento_id: string; numero: number; fecha: string; tipo: 'pase_caja'; sentido: 'entrada' | 'salida';
+  asiento_id: string; numero: number; fecha: string; tipo: 'pase_caja' | 'pago_socio';
+  sentido: 'entrada' | 'salida' | 'sin_caja';
   concepto: string; importe_centavos: string;
 };
 export type MovimientosFinancierosVarios = {
@@ -3805,7 +3806,7 @@ export type MovimientosFinancierosVarios = {
   saldo_caja_admin_fin_mes_centavos: string; tiene_movimientos_mes: boolean;
 };
 
-/** Movimientos del mes de «Movimientos financieros varios»: en esta ficha, los pases activos entre cajas. */
+/** Movimientos del mes de «Movimientos financieros varios»: pases activos entre cajas y pagos de socio. */
 export function listarMovimientosFinancierosVarios(
   usuario: ActorOperacion, libro: string, mes: string,
 ): Promise<MovimientosFinancierosVarios> {
@@ -3824,23 +3825,39 @@ export function listarMovimientosFinancierosVarios(
       ), 0)::text as saldo_fin_mes
     `.execute(tx);
     const { rows: movimientos } = await sql<MovimientoFinancieroVario>`
-      select a.id::text as asiento_id, a.numero, a.fecha::text as fecha, 'pase_caja'::text as tipo,
-        case when max(case when c.rol = 'caja_admin' then r.debe - r.haber end) > 0
-          then 'salida' else 'entrada' end as sentido,
-        a.motivo as concepto,
-        abs(max(case when c.rol = 'caja_admin' then r.debe - r.haber end))::text as importe_centavos
-      from public.asientos a
-      join public.renglones r on r.asiento_id = a.id
-      join public.cuentas c on c.id = r.cuenta_id and c.libro_id = a.libro_id
-      where a.libro_id = ${libroId}::uuid
-        and a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
-        and a.revierte_a is null
-        and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
-        and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2
-        and c.rol in ('caja', 'caja_admin')
-      group by a.id, a.numero, a.fecha, a.motivo
-      having count(*) = 2 and count(distinct c.rol) = 2
-      order by a.fecha desc, a.numero desc
+      select * from (
+        select a.id::text as asiento_id, a.numero, a.fecha::text as fecha, 'pase_caja'::text as tipo,
+          case when max(case when c.rol = 'caja_admin' then r.debe - r.haber end) > 0
+            then 'salida' else 'entrada' end as sentido,
+          a.motivo as concepto,
+          abs(max(case when c.rol = 'caja_admin' then r.debe - r.haber end))::text as importe_centavos
+        from public.asientos a
+        join public.renglones r on r.asiento_id = a.id
+        join public.cuentas c on c.id = r.cuenta_id and c.libro_id = a.libro_id
+        where a.libro_id = ${libroId}::uuid
+          and a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
+          and a.revierte_a is null
+          and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
+          and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2
+          and c.rol in ('caja', 'caja_admin')
+        group by a.id, a.numero, a.fecha, a.motivo
+        having count(*) = 2 and count(distinct c.rol) = 2
+        union all
+        select a.id::text as asiento_id, a.numero, a.fecha::text as fecha, 'pago_socio'::text as tipo,
+          case when bool_or(c.rol = 'caja_admin' and r.debe > 0) then 'entrada' else 'sin_caja' end as sentido,
+          a.motivo as concepto, sum(r.debe)::text as importe_centavos
+        from public.asientos a
+        join public.renglones r on r.asiento_id = a.id
+        join public.cuentas c on c.id = r.cuenta_id and c.libro_id = a.libro_id
+        join public.asientos_pago_socio(${libroId}::uuid) ap on ap = a.id
+        where a.libro_id = ${libroId}::uuid
+          and a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
+          and a.revierte_a is null
+          and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
+          and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2
+        group by a.id, a.numero, a.fecha, a.motivo
+      ) varios
+      order by fecha desc, numero desc
     `.execute(tx);
     return {
       libro_id: libroId, mes: periodo, moneda: registro.moneda_base, movimientos,

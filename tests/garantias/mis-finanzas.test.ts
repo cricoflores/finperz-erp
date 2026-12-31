@@ -1678,10 +1678,11 @@ describe('R1b (#92) · Mis finanzas mínima', () => {
       }),
     ).rejects.toThrow(/no repitas la misma cuenta/i);
 
-    // c2: registrar_operacion_vinculada rechaza una cuenta espejo como cuenta_personal_id.
+    // c2: registrar_operacion_vinculada rechaza una cuenta espejo como cuenta_personal_id
+    // en un tipo que no tiene además la guarda de disponibilidad personal en pesos (#520).
     await expect(
       ejecutarComando(actor, 'registrar_operacion_vinculada', randomUUID(), {
-        tipo: 'aporte',
+        tipo: 'prestamo_a_negocio',
         negocio_libro_id: negLibroId,
         cuenta_negocio_id: ctas.caja_id,
         cuenta_personal_id: ctaEspejoInv.id,

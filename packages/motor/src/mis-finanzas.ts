@@ -1066,6 +1066,17 @@ export function componerPatrimonio(
   };
 }
 
+export type AvisoReversaNegocio = Readonly<{
+  operacion_id: string;
+  negocio_nombre: string;
+  tipo: string;
+  fecha: string;
+  importe_centavos: string;
+  asiento_personal_id: string;
+  asiento_personal_numero: number;
+  revertido_por_otro: boolean;
+}>;
+
 export type EstadoMisFinanzas = Readonly<{
   inicializado: boolean;
   saldos_iniciales_cargados: boolean;
@@ -1081,7 +1092,47 @@ export type EstadoMisFinanzas = Readonly<{
   movimientos: MovimientoPersonalResumen[];
   propuestas_pendientes: PropuestaPersonalResumen[];
   negocios_vinculados: NegocioVinculadoResumen[];
+  avisos_reversa_negocio: AvisoReversaNegocio[];
 }>;
+
+type Transaccion = Parameters<Parameters<typeof comoUsuario>[1]>[0];
+
+/** Avisos del titular: se revirtió en el negocio un movimiento que él ya tenía confirmado en «Mis finanzas». */
+async function avisosReversaDeLibro(tx: Transaccion, libroId: string): Promise<AvisoReversaNegocio[]> {
+  const { rows } = await sql<AvisoReversaNegocio>`
+    select ov.id::text as operacion_id,
+      s.nombre as negocio_nombre,
+      ov.tipo,
+      an.fecha::text as fecha,
+      ov.monto_total_centavos::text as importe_centavos,
+      ap.id::text as asiento_personal_id,
+      ap.numero as asiento_personal_numero,
+      (rev.registrado_por is distinct from ov.persona_usuario_id) as revertido_por_otro
+    from public.operaciones_vinculadas ov
+    join public.sujetos s on s.id = ov.negocio_sujeto_id
+    join public.asientos an on an.id = ov.asiento_negocio_id
+    join public.asientos ap on ap.id = ov.asiento_personal_id
+    join public.asientos rev on rev.revierte_a = ov.asiento_negocio_id
+    where ov.personal_libro_id = ${libroId}::uuid
+      and ov.asiento_personal_id is not null
+      and not exists (select 1 from public.asientos revp where revp.revierte_a = ov.asiento_personal_id)
+    order by an.fecha desc, ap.numero desc
+  `.execute(tx);
+  return rows;
+}
+
+/** Avisos de reversa en el negocio para la persona titular. Bajo RLS: otro usuario nunca ve el libro personal. */
+export async function listarAvisosReversaNegocio(usuario: ActorOperacion): Promise<AvisoReversaNegocio[]> {
+  return comoUsuario(usuario, async (tx) => {
+    const { rows: [libro] } = await sql<{ id: string }>`
+      select l.id from public.libros l
+      join public.sujetos s on s.id = l.sujeto_id
+      where s.clase = 'personal' and l.plan = 'personal' and public.es_dueno(s.id)
+      limit 1
+    `.execute(tx);
+    return libro ? avisosReversaDeLibro(tx, libro.id) : [];
+  });
+}
 
 function grupoDeCuentaPersonal(c: {
   tipo: string;
@@ -1141,6 +1192,7 @@ export async function consultarMisFinanzas(
         movimientos: [],
         propuestas_pendientes: [],
         negocios_vinculados: [],
+        avisos_reversa_negocio: [],
       };
     }
 
@@ -1432,6 +1484,7 @@ export async function consultarMisFinanzas(
       movimientos,
       propuestas_pendientes: propuestasPendientes,
       negocios_vinculados: negociosVinculados,
+      avisos_reversa_negocio: await avisosReversaDeLibro(tx, libro.id),
     };
   });
 }
