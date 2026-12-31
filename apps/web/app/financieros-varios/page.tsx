@@ -72,7 +72,9 @@ export default async function PaginaMovimientosFinancierosVarios({ searchParams 
                   <thead><tr><th scope="col">Fecha</th><th scope="col">Qué pasó</th><th scope="col" className="tabla-num">Importe</th></tr></thead>
                   <tbody>
                     {datos.movimientos.map((m) => {
-                      const [titulo, detalle] = m.tipo === 'pase_caja' ? [m.sentido === 'salida' ? 'De la caja local a la caja administración' : 'De la caja administración a la caja local', `Vino de Fudo · ${m.concepto}`] : [m.concepto, 'Plata de un socio'];
+                      const [titulo, detalle] = m.tipo === 'pase_caja'
+                        ? [m.sentido === 'salida' ? 'De la caja local a la caja administración' : 'De la caja administración a la caja local', `Vino de Fudo · ${m.concepto}`]
+                        : [m.concepto, m.sentido === 'sin_caja' ? 'Plata de un socio · No mueve Caja administración' : 'Plata de un socio · Sumó a Caja administración'];
                       return <tr key={m.asiento_id}><td className="monto">{fechaCorta(m.fecha)}</td><td><strong>{titulo}</strong><span className="ayuda varios-detalle">{detalle}</span></td><td className="tabla-num monto">{formatearCentavos(m.importe_centavos, { moneda: datos.moneda })}</td></tr>;
                     })}
                   </tbody>

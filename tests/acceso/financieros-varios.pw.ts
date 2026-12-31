@@ -193,7 +193,10 @@ test('#518 · Estados 8 y 9: un socio puso plata con «Mis finanzas»', async ({
     where negocio_libro_id = ${n.libro_id} order by creado_en desc limit 1`);
   expect(opGasto).toEqual({ estado_espejo: 'completo', asiento_personal_id: expect.any(String) });
   await expect(page.locator('.tabla-scroll')).toContainText('Reparación de la máquina de café');
-  await expect(page.locator('.tabla-scroll')).toContainText('$ 52.000,00');
+  await expect(page.locator('.tabla-scroll')).toContainText('Plata de un socio · No mueve Caja administración');
+  const filaGasto = page.locator('.tabla-scroll tbody tr').filter({ hasText: 'Reparación de la máquina de café' });
+  await expect(filaGasto.locator('td').nth(2), 'Pagar un gasto no mueve la caja administración ni se muestra como salida.').toHaveText('$ 52.000,00');
+  await expect(page.locator('.varios-caja')).toContainText('$ 18.200,00');
 
   // Pagó a un proveedor: exceso con casilla obligatoria que se desmarca al editar el importe.
   await page.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
@@ -216,7 +219,10 @@ test('#518 · Estados 8 y 9: un socio puso plata con «Mis finanzas»', async ({
   await anotar.click();
   await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
   await expect(page.locator('.varios [role="status"]')).toContainText('Quedó anotado en el negocio y en «Mis finanzas».');
-  await expect(page.locator('.tabla-scroll')).toContainText('$ 50.000,00');
+  const filaProveedor = page.locator('.tabla-scroll tbody tr').filter({ hasText: 'Distribuidora Sur' });
+  await expect(filaProveedor).toContainText('Plata de un socio · No mueve Caja administración');
+  await expect(filaProveedor.locator('td').nth(2), 'Pagar a un proveedor no mueve la caja administración ni se muestra como salida.').toHaveText('$ 50.000,00');
+  await expect(page.locator('.varios-caja')).toContainText('$ 18.200,00');
 
   // Puso efectivo en la caja administración: proyección en vivo y guardado de los dos lados.
   await page.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
@@ -234,6 +240,9 @@ test('#518 · Estados 8 y 9: un socio puso plata con «Mis finanzas»', async ({
   await anotar.click();
   await expect(page).toHaveURL(/\/financieros-varios\?.*aviso=socio/);
   await expect(page.locator('.varios [role="status"]')).toContainText('En la caja administración deberían quedar $ 68.200,00.');
+  const filaEfectivo = page.locator('.tabla-scroll tbody tr').filter({ hasText: 'puso efectivo en Caja administración' });
+  await expect(filaEfectivo).toContainText('Plata de un socio · Sumó a Caja administración');
+  await expect(filaEfectivo.locator('td').nth(2), 'El efectivo del socio suma a la caja administración y se muestra en positivo.').toHaveText('$ 50.000,00');
   await expect(page.locator('.varios-caja')).toContainText('$ 68.200,00');
 
   // Fecha anterior al inicio de Mis finanzas: no pide cuenta y suma a la inversión / Patrimonio inicial.
