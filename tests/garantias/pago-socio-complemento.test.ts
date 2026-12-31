@@ -26,13 +26,14 @@ const GUARDA_REGISTRAR = `    if v_tipo = 'aporte'
     end if;`;
 
 let correo = 0;
-const nuevoActor = async (prefijo: string, membresiaDe?: string, permisos?: string[]) => {
+const nuevoActor = async (prefijo: string, membresiaDe?: string, permisos?: string[], rol = 'profesional') => {
   const sesion = await entrar(`p520-${prefijo}-${correo++}-${randomUUID().slice(0, 6)}@ejemplo.test`, true);
   const actor = await UsuarioAutenticado.desdeToken(sesion.token, 'app');
   if (membresiaDe) {
     await conPostgres((bd) => bd`insert into public.usuarios (id) values (${sesion.id}) on conflict do nothing`);
     await conPostgres((bd) => bd`insert into public.membresias (sujeto_id, usuario_id, rol, permisos, especialidad)
-      values (${membresiaDe}, ${sesion.id}, 'profesional', ${permisos ?? ['ver', 'confirmar_propuestas']}::text[], 'contador')`);
+      values (${membresiaDe}, ${sesion.id}, ${rol}, ${permisos ?? (rol === 'lectura' ? ['ver'] : ['ver', 'confirmar_propuestas'])}::text[],
+        ${rol === 'profesional' ? 'contador' : null})`);
   }
   return { sesion, actor };
 };
@@ -202,6 +203,26 @@ test('criterio 2: reversa en el negocio avisa al titular sin tocar su asiento pe
   expect(await listarAvisosReversaNegocio(actor)).toContainEqual(expect.objectContaining({
     operacion_id: opPrevio.id, tipo: 'aporte', fecha: '2026-10-31', importe_centavos: '3000000', revertido_por_otro: true,
   }));
+
+  // Reversa de la propia titular: el aviso queda con revertido_por_otro = false.
+  const propia = await pagoSocio(cont.actor, {
+    libro_id: n.libro, destino_tipo: 'gasto', cuenta_id: n.c['5.3.04'], beneficiario_retiro_id: n.titular, fecha: '2026-11-16',
+  });
+  const opPropia = await operacionDe(propia.id as string);
+  const propuestaPropia = (await conPostgres((bd) => bd<{ id: string }[]>`
+    select id from public.propuestas_personales where operacion_vinculada_id = ${opPropia.id as string}`))[0];
+  await operar(actor, 'confirmar_propuesta_personal', {
+    libro_id: per.libro, propuesta_id: propuestaPropia.id, cuenta_personal_id: per.banco,
+  });
+  await operar(actor, 'revertir_asiento', {
+    asiento_id: propia.id, fecha: '2026-11-25', motivo: 'Reversa propia inventada #520',
+  });
+  expect(await listarAvisosReversaNegocio(actor)).toContainEqual(expect.objectContaining({
+    operacion_id: opPropia.id, revertido_por_otro: false,
+  }));
+  expect((await consultarMisFinanzas(actor, MES)).avisos_reversa_negocio).toContainEqual(expect.objectContaining({
+    operacion_id: opPropia.id, revertido_por_otro: false,
+  }));
 });
 
 test('criterio 3: historial y menú suman pases y pagos de socio, sin revertidos ni duplicados', async () => {
@@ -272,6 +293,58 @@ test('criterio 3: historial y menú suman pases y pagos de socio, sin revertidos
   });
 });
 
+test('criterio 3 y G5: dueño, contador y lectura ven el mismo historial y contador sin falsos positivos; un ajeno no ve nada', async () => {
+  const { actor } = await nuevoActor('c3v');
+  const n = await nuevoNegocio(actor);
+  const per = await activarMisFinanzas(actor);
+  const cont = await nuevoActor('c3vc', n.sujeto);
+  const lector = await nuevoActor('c3vl', n.sujeto, ['ver'], 'lectura');
+  const ajeno = await nuevoActor('c3va');
+
+  await conPostgres((bd) => bd`update public.libros set fecha_arranque = '2026-11-01'::date where id = ${n.libro}`);
+  // Apertura y asiento manual con las cuentas que la heurística anterior confundía con un pago de socio.
+  await operar(actor, 'registrar_asiento', {
+    libro_id: n.libro, fecha: '2026-11-01', tipo: 'apertura', motivo: 'Apertura inventada #520',
+    renglones: [{ cuenta_id: n.c['1.1.01.07'], debe: '1000000' }, { cuenta_id: n.c['3.1.01'], haber: '1000000' }],
+  });
+  await operar(actor, 'registrar_asiento', {
+    libro_id: n.libro, fecha: '2026-11-05', tipo: 'manual', motivo: 'Asiento manual inventado #520',
+    renglones: [{ cuenta_id: n.c['5.3.04'], debe: '500000' }, { cuenta_id: n.c['3.1.01'], haber: '500000' }],
+  });
+  await expect(operar(actor, 'registrar_operacion_vinculada', {
+    tipo: 'aporte', negocio_libro_id: n.libro, cuenta_negocio_id: n.c['1.1.01.07'],
+    cuenta_personal_id: per.banco, fecha: D, monto_centavos: '100000',
+  })).resolves.toMatchObject({ tipo: 'aporte', estado_espejo: 'completo' });
+
+  const pago = await pagoSocio(cont.actor, {
+    libro_id: n.libro, destino_tipo: 'gasto', cuenta_id: n.c['5.3.04'], beneficiario_retiro_id: n.titular, fecha: D,
+  });
+
+  const historialDueno = await listarMovimientosFinancierosVarios(actor, n.libro, MES);
+  expect(historialDueno.movimientos.map((m) => [m.asiento_id, m.tipo, m.importe_centavos])).toEqual([
+    [pago.id, 'pago_socio', '3000000'],
+  ]);
+  expect(await listarMovimientosFinancierosVarios(cont.actor, n.libro, MES)).toEqual(historialDueno);
+  expect(await listarMovimientosFinancierosVarios(lector.actor, n.libro, MES)).toEqual(historialDueno);
+
+  const usoDueno = (await consultarMenuEmpresa(actor, n.libro)).uso_por_item['financieros-varios'];
+  expect(usoDueno).toEqual({ saldo_centavos: '0', cantidad_movimientos: 1, tiene_datos: true });
+  expect((await consultarMenuEmpresa(cont.actor, n.libro)).uso_por_item['financieros-varios']).toEqual(usoDueno);
+  expect((await consultarMenuEmpresa(lector.actor, n.libro)).uso_por_item['financieros-varios']).toEqual(usoDueno);
+
+  // G5: un ajeno no ve historial, ni menú, ni filas de la función acotada.
+  await expect(listarMovimientosFinancierosVarios(ajeno.actor, n.libro, MES)).rejects.toMatchObject({ codigo: 'no_encontrado' });
+  await expect(consultarMenuEmpresa(ajeno.actor, n.libro)).rejects.toMatchObject({ codigo: 'no_encontrado' });
+  expect(await asientosPagoSocioDe(ajeno.sesion, n.libro)).toEqual([]);
+  expect(await asientosPagoSocioDe(cont.sesion, n.libro)).toEqual([pago.id]);
+
+  const [indice] = await conPostgres((bd) => bd<{ indexdef: string }[]>`
+    select indexdef from pg_indexes
+    where schemaname = 'public' and tablename = 'auditoria' and indexname = 'auditoria_pagos_socio_por_libro'`);
+  expect(indice?.indexdef).toContain("detalle ->> 'libro_id'");
+  expect(indice?.indexdef).toContain('registrar_pago_socio');
+});
+
 async function cambiar(tx: Tx, firma: string, de: string, a: string) {
   const [{ def }] = await tx<{ def: string }[]>`select pg_get_functiondef(${firma}::regprocedure) as def`;
   expect(def.split(de), firma).toHaveLength(2);
@@ -312,6 +385,17 @@ const confirmarSql = (tx: Tx, sesion: Sesion, datos: object) =>
   comandoSql(tx, sesion, 'confirmar_propuesta_personal', datos);
 const registrarSql = (tx: Tx, sesion: Sesion, datos: object) =>
   comandoSql(tx, sesion, 'registrar_operacion_vinculada', datos);
+async function asientosPagoSocioEn(tx: Tx, sesion: Sesion, libro: string) {
+  await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
+  try {
+    const filas = await tx<{ asiento_id: string }[]>`
+      select public.asientos_pago_socio(${libro}::uuid) as asiento_id`;
+    return filas.map((f) => f.asiento_id);
+  } finally { await tx`reset role`; }
+}
+async function asientosPagoSocioDe(sesion: Sesion, libro: string) {
+  return conPostgres((bd) => bd.begin(async (tx) => asientosPagoSocioEn(tx, sesion, libro)));
+}
 
 test('control negativo 1: sin la guarda en confirmar_propuesta_personal, la prueba se pone roja', async () => {
   const { sesion, actor } = await nuevoActor('n1');
@@ -347,20 +431,53 @@ test('control negativo 2: sin la guarda en registrar_operacion_vinculada, la pru
     cambiar(tx, 'finperz_privado.registrar_operacion_vinculada(jsonb,text,text)', GUARDA_REGISTRAR, 'null;'));
 });
 
-test('control negativo 3: si el historial deja afuera los pagos de socio, la prueba se pone roja', async () => {
-  const { actor } = await nuevoActor('n3');
+test('control negativo 3a: sin la guarda de permiso en asientos_pago_socio, un ajeno ve filas y la prueba se pone roja (G5)', async () => {
+  const { actor } = await nuevoActor('n3a');
   const n = await nuevoNegocio(actor);
-  const cont = await nuevoActor('n3c', n.sujeto);
+  const cont = await nuevoActor('n3ac', n.sujeto);
+  const ajeno = await nuevoActor('n3aa');
   const pago = await pagoSocio(cont.actor, {
     libro_id: n.libro, destino_tipo: 'gasto', cuenta_id: n.c['5.3.04'], beneficiario_retiro_id: n.titular, fecha: D,
   });
-  const comprobar = async () => {
-    const historial = await listarMovimientosFinancierosVarios(actor, n.libro, MES);
-    expect(historial.movimientos.map((m) => [m.asiento_id, m.tipo, m.importe_centavos])).toEqual([[pago.id, 'pago_socio', '3000000']]);
-    expect((await consultarMenuEmpresa(actor, n.libro)).uso_por_item['financieros-varios'])
-      .toMatchObject({ cantidad_movimientos: 1, tiene_datos: true });
+  expect(await asientosPagoSocioDe(cont.sesion, n.libro)).toEqual([pago.id]);
+  const comprobar = async (tx: Tx) => {
+    expect(await asientosPagoSocioEn(tx, ajeno.sesion, n.libro), 'un ajeno no ve asientos de pago de socio').toEqual([]);
   };
-  await comprobar();
-  await conPostgres((bd) => bd`delete from public.auditoria where sujeto_id = ${n.sujeto} and accion = 'registrar_pago_socio'`);
-  await expect(comprobar()).rejects.toMatchObject({ name: 'AssertionError' });
+  await sinProteccion(comprobar, (tx) =>
+    cambiar(tx, 'public.asientos_pago_socio(uuid)', "and public.tiene_permiso(l.sujeto_id, 'ver')", ''));
+});
+
+test('control negativo 3b: si asientos_pago_socio no devuelve nada, historial y menú dejan de contar pagos de socio', async () => {
+  const { actor, sesion } = await nuevoActor('n3b');
+  const n = await nuevoNegocio(actor);
+  const cont = await nuevoActor('n3bc', n.sujeto);
+  const pago = await pagoSocio(cont.actor, {
+    libro_id: n.libro, destino_tipo: 'gasto', cuenta_id: n.c['5.3.04'], beneficiario_retiro_id: n.titular, fecha: D,
+  });
+  const comprobar = async (tx: Tx) => {
+    await comoUsuarioSQL(tx, sesion.id, { actor_tipo: 'persona', canal: 'app' });
+    try {
+      const historial = await tx<{ asiento_id: string }[]>`
+        select a.id::text as asiento_id
+        from public.asientos a
+        join public.asientos_pago_socio(${n.libro}::uuid) ap on ap = a.id
+        where a.libro_id = ${n.libro}::uuid
+          and a.fecha >= '2026-11-01'::date and a.fecha < '2026-12-01'::date
+          and a.revierte_a is null
+          and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
+          and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2`;
+      expect(historial.map((f) => f.asiento_id)).toEqual([pago.id]);
+      const [{ cantidad }] = await tx<{ cantidad: number }[]>`
+        select count(*)::int as cantidad
+        from public.asientos a
+        join public.asientos_pago_socio(${n.libro}::uuid) ap on ap = a.id
+        where a.libro_id = ${n.libro}::uuid
+          and a.revierte_a is null
+          and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
+          and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2`;
+      expect(cantidad, 'contador del menú').toBe(1);
+    } finally { await tx`reset role`; }
+  };
+  await sinProteccion(comprobar, (tx) =>
+    cambiar(tx, 'public.asientos_pago_socio(uuid)', 'where l.id = p_libro', 'where l.id = p_libro and false'));
 });

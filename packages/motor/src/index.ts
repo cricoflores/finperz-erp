@@ -3833,7 +3833,6 @@ export function listarMovimientosFinancierosVarios(
         from public.asientos a
         join public.renglones r on r.asiento_id = a.id
         join public.cuentas c on c.id = r.cuenta_id and c.libro_id = a.libro_id
-        join public.libros l on l.id = a.libro_id
         where a.libro_id = ${libroId}::uuid
           and a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
           and a.revierte_a is null
@@ -3847,25 +3846,12 @@ export function listarMovimientosFinancierosVarios(
           'entrada'::text as sentido, a.motivo as concepto, sum(r.debe)::text as importe_centavos
         from public.asientos a
         join public.renglones r on r.asiento_id = a.id
-        join public.libros l on l.id = a.libro_id
+        join public.asientos_pago_socio(${libroId}::uuid) ap on ap = a.id
         where a.libro_id = ${libroId}::uuid
           and a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
           and a.revierte_a is null
           and not exists (select 1 from public.asientos rv where rv.revierte_a = a.id)
           and (select count(*) from public.renglones rr where rr.asiento_id = a.id) = 2
-          and (
-            exists (select 1 from public.auditoria au
-              where au.sujeto_id = l.sujeto_id and au.accion = 'registrar_pago_socio'
-                and au.detalle->>'libro_id' = a.libro_id::text and au.detalle->>'asiento_id' = a.id::text)
-            or (not public.es_dueno(l.sujeto_id)
-              and exists (select 1 from public.renglones rh join public.cuentas ch on ch.id = rh.cuenta_id
-                left join public.cuentas ph on ph.id = ch.padre_id
-                where rh.asiento_id = a.id and rh.haber > 0
-                  and (ch.rol = 'capital' or ph.rol in ('socios', 'cuentas_particulares')))
-              and exists (select 1 from public.renglones rd join public.cuentas cd on cd.id = rd.cuenta_id
-                where rd.asiento_id = a.id and rd.debe > 0
-                  and (cd.tipo in ('egreso', 'pasivo') or cd.rol = 'caja_admin')))
-          )
         group by a.id, a.numero, a.fecha, a.motivo
       ) varios
       order by fecha desc, numero desc
