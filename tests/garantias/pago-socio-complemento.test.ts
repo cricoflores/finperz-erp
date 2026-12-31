@@ -255,6 +255,7 @@ test('criterio 3: historial y menú suman pases y pagos de socio, sin revertidos
     [pase.id, '2026-11-28', 'pase_caja', '6000000'],
     [pago.id, '2026-11-14', 'pago_socio', '3000000'],
   ]);
+  expect(historial.movimientos.find((m) => m.asiento_id === pago.id)?.sentido).toBe('sin_caja');
   expect(new Set(historial.movimientos.map((m) => m.asiento_id)).size).toBe(historial.movimientos.length);
   expect((await consultarMenuEmpresa(actor, n.libro)).uso_por_item['financieros-varios']).toEqual({
     saldo_centavos: '0', cantidad_movimientos: 2, tiene_datos: true,
@@ -278,19 +279,72 @@ test('criterio 3: historial y menú suman pases y pagos de socio, sin revertidos
   const [{ socioId }] = await conPostgres((bd) => bd<{ socioId: string }[]>`
     select x.id as "socioId" from public.socios x join public.sujetos su using (contribuyente_id)
     where su.id = ${s.sujeto_id} and x.nombre = 'Beto Ejemplo'`);
-  const filasS = await conPostgres((bd) => bd<{ id: string; codigo: string }[]>`select id, codigo from public.cuentas where libro_id = ${s.libro_id}`);
-  const cS = Object.fromEntries(filasS.map((f) => [f.codigo, f.id]));
   const pagoS = await operar(socio.actor, 'registrar_pago_socio', {
-    libro_id: s.libro_id, destino_tipo: 'gasto', cuenta_id: cS['5.3.04'], socio_id: socioId,
+    libro_id: s.libro_id, destino_tipo: 'efectivo', socio_id: socioId,
     importe_centavos: '4500000', fecha: '2026-11-18',
   });
-  expect(await listarMovimientosFinancierosVarios(socio.actor, s.libro_id, MES)).toMatchObject({
-    movimientos: [{ asiento_id: pagoS.id, fecha: '2026-11-18', tipo: 'pago_socio', importe_centavos: '4500000' }],
-    saldo_caja_admin_fin_mes_centavos: '0', tiene_movimientos_mes: true,
+  const historialS = await listarMovimientosFinancierosVarios(socio.actor, s.libro_id, MES);
+  expect(historialS.movimientos).toHaveLength(1);
+  expect(historialS.movimientos[0]).toMatchObject({
+    asiento_id: pagoS.id, fecha: '2026-11-18', tipo: 'pago_socio', sentido: 'entrada', importe_centavos: '4500000',
   });
+  expect(historialS.saldo_caja_admin_fin_mes_centavos).toBe('4500000');
+  const renglonesS = await conPostgres((bd) => bd<{ codigo: string; debe: string; haber: string; socio_id: string | null }[]>`
+    select c.codigo, r.debe::text as debe, r.haber::text as haber, c.socio_id
+    from public.renglones r join public.cuentas c on c.id = r.cuenta_id
+    where r.asiento_id = ${pagoS.id} order by r.orden`);
+  expect(renglonesS).toHaveLength(2);
+  expect(renglonesS[0]).toMatchObject({ codigo: '1.1.01.07', debe: '4500000', haber: '0' });
+  expect(renglonesS[1]).toMatchObject({ debe: '0', haber: '4500000', socio_id: socioId });
+  expect(renglonesS[1].codigo).toMatch(/^1\.1\.04\./);
   expect((await consultarMenuEmpresa(socio.actor, s.libro_id)).uso_por_item['financieros-varios']).toEqual({
     saldo_centavos: '0', cantidad_movimientos: 1, tiene_datos: true,
   });
+});
+
+test('criterio 3 y ejemplo contable: efectivo entra a Caja administración; gasto y proveedor no mueven la caja y quedan sin_caja', async () => {
+  const { actor } = await nuevoActor('e3');
+  const n = await nuevoNegocio(actor);
+  const proveedor = await operar<{ id: string }>(actor, 'crear_tercero', {
+    libro_id: n.libro, rol: 'proveedor', nombre: 'Lácteos Inventados',
+  });
+
+  const inicial = await listarMovimientosFinancierosVarios(actor, n.libro, MES);
+  expect(inicial.movimientos).toEqual([]);
+  expect(inicial.saldo_caja_admin_fin_mes_centavos).toBe('0');
+
+  const gasto = await pagoSocio(actor, {
+    libro_id: n.libro, destino_tipo: 'gasto', cuenta_id: n.c['5.3.04'],
+    beneficiario_retiro_id: n.titular, importe_centavos: '3000000', fecha: '2026-11-10',
+  });
+  const trasGasto = await listarMovimientosFinancierosVarios(actor, n.libro, MES);
+  expect(trasGasto.saldo_caja_admin_fin_mes_centavos).toBe('0');
+  expect(trasGasto.movimientos.map((m) => [m.asiento_id, m.sentido, m.importe_centavos])).toEqual([
+    [gasto.id, 'sin_caja', '3000000'],
+  ]);
+
+  const efectivo = await pagoSocio(actor, {
+    libro_id: n.libro, destino_tipo: 'efectivo', beneficiario_retiro_id: n.titular,
+    importe_centavos: '5000000', fecha: '2026-11-12',
+  });
+  const trasEfectivo = await listarMovimientosFinancierosVarios(actor, n.libro, MES);
+  expect(trasEfectivo.saldo_caja_admin_fin_mes_centavos).toBe('5000000');
+  expect(trasEfectivo.movimientos.map((m) => [m.asiento_id, m.sentido, m.importe_centavos])).toEqual([
+    [efectivo.id, 'entrada', '5000000'],
+    [gasto.id, 'sin_caja', '3000000'],
+  ]);
+
+  const proveedorPago = await pagoSocio(actor, {
+    libro_id: n.libro, destino_tipo: 'proveedor', tercero_id: proveedor.id,
+    beneficiario_retiro_id: n.titular, importe_centavos: '4500000', fecha: '2026-11-14', confirmar_exceso: true,
+  });
+  const final = await listarMovimientosFinancierosVarios(actor, n.libro, MES);
+  expect(final.saldo_caja_admin_fin_mes_centavos).toBe('5000000');
+  expect(final.movimientos.map((m) => [m.asiento_id, m.sentido, m.importe_centavos])).toEqual([
+    [proveedorPago.id, 'sin_caja', '4500000'],
+    [efectivo.id, 'entrada', '5000000'],
+    [gasto.id, 'sin_caja', '3000000'],
+  ]);
 });
 
 test('criterio 3 y G5: dueño, contador y lectura ven el mismo historial y contador sin falsos positivos; un ajeno no ve nada', async () => {

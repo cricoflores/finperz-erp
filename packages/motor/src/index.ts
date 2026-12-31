@@ -3797,7 +3797,8 @@ export async function confirmarPaseCaja(usuario: ActorOperacion, clave: unknown,
 }
 
 export type MovimientoFinancieroVario = {
-  asiento_id: string; numero: number; fecha: string; tipo: 'pase_caja' | 'pago_socio'; sentido: 'entrada' | 'salida';
+  asiento_id: string; numero: number; fecha: string; tipo: 'pase_caja' | 'pago_socio';
+  sentido: 'entrada' | 'salida' | 'sin_caja';
   concepto: string; importe_centavos: string;
 };
 export type MovimientosFinancierosVarios = {
@@ -3843,9 +3844,11 @@ export function listarMovimientosFinancierosVarios(
         having count(*) = 2 and count(distinct c.rol) = 2
         union all
         select a.id::text as asiento_id, a.numero, a.fecha::text as fecha, 'pago_socio'::text as tipo,
-          'entrada'::text as sentido, a.motivo as concepto, sum(r.debe)::text as importe_centavos
+          case when bool_or(c.rol = 'caja_admin' and r.debe > 0) then 'entrada' else 'sin_caja' end as sentido,
+          a.motivo as concepto, sum(r.debe)::text as importe_centavos
         from public.asientos a
         join public.renglones r on r.asiento_id = a.id
+        join public.cuentas c on c.id = r.cuenta_id and c.libro_id = a.libro_id
         join public.asientos_pago_socio(${libroId}::uuid) ap on ap = a.id
         where a.libro_id = ${libroId}::uuid
           and a.fecha >= ${inicioMes}::date and a.fecha < (${inicioMes}::date + interval '1 month')::date
