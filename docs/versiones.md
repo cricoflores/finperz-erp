@@ -4,6 +4,16 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.44 — 30/12/2026
+
+Movimientos financieros varios y accesos desde el Cierre.
+
+### Movimientos financieros varios
+- «Movimientos financieros varios» ya está disponible en el menú: muestra lo anotado en el mes y lo que debería haber en Caja administración al terminar el mes.
+- Desde ahí se carga la plata que puso un socio (pagó un gasto, pagó a un proveedor o puso efectivo en Caja administración) y se pasan movimientos de Fudo entre la caja local y la caja administración.
+- Si el pago lo carga otra persona, no se muestra nada de «Mis finanzas»; si lo carga el titular con «Mis finanzas», se piden sus cuentas en pesos o se imputa a la inversión cuando la fecha es anterior al inicio.
+- En el Cierre, los botones para pasar plata entre cajas y para cargar efectivo de un socio llevan a esas pantallas, con el formulario vacío.
+
 ## 0.0.43 — 30/12/2026
 
 La caja local solo se mueve desde Fudo en los negocios con Fudo (ficha #519).

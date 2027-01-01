@@ -317,10 +317,10 @@ test('515 · Cierre con día negativo y nota del saldo inicial', async ({ page }
   await expect(saldos).toContainText('Caja administración al 30/11');
   await expect(saldos).toContainText('$ 33.200,00');
   await expect(control).toContainText('El 27/11 quedó en − $ 11.800,00. De una caja no puede salir más plata de la que tiene. No se puede cerrar igual explicando un motivo: primero hay que corregir el saldo.');
-  await expect(control.getByRole('link', { name: 'Ir a la Bandeja' })).toHaveAttribute('href', `/bandeja?libro=${libro}&caja=local`);
+  await expect(control.getByRole('link', { name: 'Pasar plata entre cajas' })).toHaveAttribute('href', `/financieros-varios/pase?libro=${libro}`);
+  await expect(control.getByRole('link', { name: 'Un socio puso efectivo' })).toHaveAttribute('href', `/financieros-varios/socio?libro=${libro}&tipo=efectivo`);
   await expect(control).toContainText('Si falta anotar plata que vino de la caja local:');
   await expect(control).toContainText('Si un socio puso plata en esta caja:');
-  await expect(control).toContainText('Se anota en «Movimientos financieros varios», que llega en la próxima ficha.');
   await expect(control).toContainText('Si un pago tiene mal la caja, la fecha o el importe, corregilo con una reversa de la misma fecha del pago:');
   const diario = control.getByRole('link', { name: 'Libro diario' });
   await expect(diario).toHaveAttribute('href', `/movimientos?libro=${libro}&desde=2026-11-01&hasta=2026-11-30&cuenta_id=${c['1.1.01.07']}`);

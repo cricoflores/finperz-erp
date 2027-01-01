@@ -92,8 +92,8 @@ function MovimientosCajaAdmin({ admin, moneda }: { admin: ControlesCierreFudo['c
   );
 }
 
-function ExplicacionCajaAdmin({ admin, libro, mes, moneda }: {
-  admin: ControlesCierreFudo['caja_admin']; libro: string; mes: string; moneda: string;
+function ExplicacionCajaAdmin({ admin, libro, mes, moneda, puedeCargar }: {
+  admin: ControlesCierreFudo['caja_admin']; libro: string; mes: string; moneda: string; puedeCargar: boolean;
 }) {
   if (admin.estado === 'ok') {
     const bajo = admin.dia_mas_bajo;
@@ -111,15 +111,16 @@ function ExplicacionCajaAdmin({ admin, libro, mes, moneda }: {
   const diario = `/movimientos?${new URLSearchParams({
     libro, desde: `${mes}-01`, hasta: ultimoDiaMes(mes), ...(admin.cuenta_id ? { cuenta_id: admin.cuenta_id } : {}),
   })}`;
-  const bandeja = `/bandeja?${new URLSearchParams({ libro, caja: 'local' })}`;
   return (
     <>
       {dia && <p><strong>El {diaMes(dia.fecha)} quedó en {formatearCentavos(dia.saldo_centavos, { moneda })}.</strong> De una caja no puede salir más plata de la que tiene. No se puede cerrar igual explicando un motivo: primero hay que corregir el saldo.</p>}
       <ul className="cl-caminos">
-        <li><span>Si falta anotar plata que vino de la caja local:</span>
-          <Link className="boton boton--secundario boton--chico" href={bandeja}>Ir a la Bandeja</Link></li>
-        <li><span>Si un socio puso plata en esta caja:</span>
-          <span className="ayuda">Se anota en «Movimientos financieros varios», que llega en la próxima ficha.</span></li>
+        {puedeCargar && <>
+          <li><span>Si falta anotar plata que vino de la caja local:</span>
+            <Link className="boton boton--secundario boton--chico" href={`/financieros-varios/pase?${new URLSearchParams({ libro })}`}>Pasar plata entre cajas</Link></li>
+          <li><span>Si un socio puso plata en esta caja:</span>
+            <Link className="boton boton--secundario boton--chico" href={`/financieros-varios/socio?${new URLSearchParams({ libro, tipo: 'efectivo' })}`}>Un socio puso efectivo</Link></li>
+        </>}
         <li><span>Si un pago tiene mal la caja, la fecha o el importe, corregilo con una reversa de la misma fecha del pago:</span>
           <Link className="boton boton--secundario boton--chico" href={diario}>Libro diario</Link></li>
       </ul>
@@ -144,9 +145,9 @@ const horaArgentina = new Intl.DateTimeFormat('es-AR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires',
 });
 
-export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, pedidoInicial, esDueno, puedePreparar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
+export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, pedidoInicial, esDueno, puedePreparar, puedeCargar, puedeAprobar, factor, mesAnteriorPendiente, faltaStock }: {
   libro: string; mes: string; moneda: string; cerrado: CierreBloqueado | null; stockInicial: ControlesCierreFudo['stock'] | 'fallo' | null;
-  pedidoInicial?: string; esDueno: boolean; puedePreparar: boolean; puedeAprobar: boolean; factor?: string;
+  pedidoInicial?: string; esDueno: boolean; puedePreparar: boolean; puedeCargar: boolean; puedeAprobar: boolean; factor?: string;
   mesAnteriorPendiente: string | null; faltaStock?: string;
 }) {
   const [resultados, setResultados] = useState<Partial<ControlesCierreFudo>>({});
@@ -370,7 +371,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
             <strong>{titulo}</strong>
             <span role="status">{corriendo === control ? 'En curso' : resultados[control] ? estadoControl[resultados[control].estado] : 'Por correr'}</span>
             {control === 'caja' && caja && <ExplicacionCaja caja={caja} libro={libro} mes={mes} moneda={moneda} />}
-            {control === 'caja_admin' && cajaAdmin && <ExplicacionCajaAdmin admin={cajaAdmin} libro={libro} mes={mes} moneda={moneda} />}
+            {control === 'caja_admin' && cajaAdmin && <ExplicacionCajaAdmin admin={cajaAdmin} libro={libro} mes={mes} moneda={moneda} puedeCargar={puedeCargar} />}
             {control === 'ventas' && ventas && (
               <>
                 <p>Libro: {dinero(ventas.libro_centavos)} · Fudo: {dinero(ventas.fudo_centavos)}</p>

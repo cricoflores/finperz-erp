@@ -1,5 +1,5 @@
 diff --git a/apps/web/app/cierre/controles.tsx b/apps/web/app/cierre/controles.tsx
-index 29955979..623cac5a 100644
+index 941db44..8504e34 100644
 --- a/apps/web/app/cierre/controles.tsx
 +++ b/apps/web/app/cierre/controles.tsx
 @@ -12,7 +12,6 @@ import { claveDeDescarte, type IntentoDescarte } from './descarte';
@@ -10,12 +10,12 @@ index 29955979..623cac5a 100644
    ['ventas', 'Ventas del libro contra Fudo, sin propinas'],
    ['bandeja', 'Bandeja de revisión vacía'],
    ['arqueos', 'Arqueos con motivo'],
-@@ -368,7 +367,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
+@@ -371,7 +370,7 @@ export function ControlesDelMes({ libro, mes, moneda, cerrado, stockInicial, ped
              <strong>{titulo}</strong>
              <span role="status">{corriendo === control ? 'En curso' : resultados[control] ? estadoControl[resultados[control].estado] : 'Por correr'}</span>
              {control === 'caja' && caja && <ExplicacionCaja caja={caja} libro={libro} mes={mes} moneda={moneda} />}
--            {control === 'caja_admin' && cajaAdmin && <ExplicacionCajaAdmin admin={cajaAdmin} libro={libro} mes={mes} moneda={moneda} />}
-+            {String(control) === 'caja_admin' && cajaAdmin && <ExplicacionCajaAdmin admin={cajaAdmin} libro={libro} mes={mes} moneda={moneda} />}
+-            {control === 'caja_admin' && cajaAdmin && <ExplicacionCajaAdmin admin={cajaAdmin} libro={libro} mes={mes} moneda={moneda} puedeCargar={puedeCargar} />}
++            {String(control) === 'caja_admin' && cajaAdmin && <ExplicacionCajaAdmin admin={cajaAdmin} libro={libro} mes={mes} moneda={moneda} puedeCargar={puedeCargar} />}
              {control === 'ventas' && ventas && (
                <>
                  <p>Libro: {dinero(ventas.libro_centavos)} · Fudo: {dinero(ventas.fudo_centavos)}</p>

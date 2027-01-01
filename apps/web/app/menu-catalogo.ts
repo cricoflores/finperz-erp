@@ -101,7 +101,7 @@ export const SECCIONES_MENU: readonly DefinicionSeccionMenu[] = [
       it('proveedores', 'Proveedores', { ruta: '/proveedores', params: 'libro', icono: 'proveedores' }),
       it('compras', 'Compras', { icono: 'compras', proximo: true }),
       it('arqueo', 'Arqueos de caja', { ruta: '/arqueo', params: 'mes', icono: 'arqueo' }),
-      it('financieros-varios', 'Movimientos financieros varios', { icono: 'varios', proximo: true }),
+      it('financieros-varios', 'Movimientos financieros varios', { ruta: '/financieros-varios', params: 'libro', icono: 'varios' }),
     ],
   },
   {

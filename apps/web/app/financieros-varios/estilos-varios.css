@@ -1,0 +1,36 @@
+/* Movimientos financieros varios (#518): acciones, lista, resumen y formularios. */
+.varios { display: grid; gap: var(--space-4); }
+.varios > * { min-inline-size: 0; }
+.varios h2 { margin: 0; font-size: 1.25rem; font-weight: 500; }
+.varios .bajada { margin: 0; }
+.varios-volver { justify-self: start; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.varios-mes { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+.varios-mes .campo { min-inline-size: min(100%, 13rem); }
+.varios-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.varios-accion { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra-raised); color: var(--ink); text-decoration: none; }
+.varios-accion:hover, .varios-accion:focus-visible { border-color: var(--ink); }
+.varios-accion strong { display: block; font-size: .9375rem; font-weight: 500; }
+.varios-accion small { display: block; margin-top: var(--space-1); color: var(--ink-muted); font-size: .8125rem; line-height: 1.4; }
+.varios-detalle, .varios-vacia h2, .varios-pase strong, .varios-pase small { display: block; }
+.varios-vacia { gap: var(--space-2); justify-items: start; }
+.varios-caja { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.varios-saldo { margin: 0; font: 300 1.5rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.varios-lista { margin: 0; padding-inline-start: 1.25rem; }
+.varios .opciones { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.varios .opcion { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--piedra); color: var(--ink); cursor: pointer; }
+.varios .opcion:hover { border-color: var(--ink-muted); }
+.varios .opcion:has(input:checked) { border-color: var(--ink); background: var(--piedra-raised); }
+.varios .opcion:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.varios .opcion input { position: static; inset: auto; flex: none; inline-size: 17px; block-size: 17px; margin: 2px 0 0; opacity: 1; accent-color: var(--ink); cursor: pointer; }
+.varios .opcion input:disabled { cursor: not-allowed; } .varios .opcion strong { font-size: .875rem; line-height: 1.35; font-weight: 500; }
+.varios .opcion .caja { display: grid; gap: 1px; flex: 1; min-inline-size: 0; min-block-size: 0; block-size: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.varios .opcion input:checked + .caja { box-shadow: none; } .varios .opcion input:checked + .caja strong::before { content: none; } .varios .opcion small { margin: 0; font-size: .75rem; line-height: 1.4; }
+.varios-pases { grid-template-columns: minmax(0, 1fr); }
+.varios .opcion .varios-pase { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.varios .opcion .varios-pase > span:first-child { flex: 1; min-inline-size: 0; }
+.varios .monto { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; } .varios .opcion .varios-pase .monto { flex: none; text-align: right; }
+.varios .terceros-alta .terceros-lado { order: 0; }
+.varios .terceros-queda > div { flex-wrap: nowrap; align-items: baseline; gap: 12px; }
+.varios .terceros-queda dt { min-inline-size: 0; } .varios .terceros-queda dd { flex: none; text-align: right; white-space: nowrap; } .varios .varios-queda-previa > div { flex-wrap: wrap; } .varios .varios-queda-previa dd { flex: 1 1 100%; text-align: left; white-space: normal; }
+@media (max-width: 740px) { .varios-acciones { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .varios .opcion .varios-pase { flex-wrap: wrap; } .varios .opcion .varios-pase > span:first-child { flex-basis: calc(100% - 40px); } .varios .opcion .varios-pase .monto { margin-inline-start: 27px; } }
