@@ -20,14 +20,20 @@ export async function proxy(pedido: NextRequest) {
     await auth.getSession();
   }
   const cabeceras = new Headers(pedido.headers);
+  // Nunca se acepta la cabecera interna desde el cliente.
+  cabeceras.delete(CABECERA_REGISTRO_VARIOS);
   let consumirRegistro = false;
-  if (pedido.nextUrl.pathname === RUTA_COOKIE_REGISTRO_VARIOS) {
+  const esPrefetch = ['rsc', 'next-router-prefetch', 'next-router-state-tree'].some((nombre) => pedido.headers.has(nombre))
+    || `${pedido.headers.get('purpose') ?? ''} ${pedido.headers.get('sec-purpose') ?? ''}`.toLowerCase().includes('prefetch');
+  const esNavegacionDeDocumento = pedido.method === 'GET'
+    && pedido.nextUrl.pathname === RUTA_COOKIE_REGISTRO_VARIOS
+    && Boolean(pedido.nextUrl.searchParams.get('registrado'))
+    && !esPrefetch;
+  if (esNavegacionDeDocumento) {
     const confirmacion = pedido.cookies.get(COOKIE_REGISTRO_VARIOS)?.value;
     if (confirmacion) {
       cabeceras.set(CABECERA_REGISTRO_VARIOS, confirmacion);
       consumirRegistro = true;
-    } else {
-      cabeceras.delete(CABECERA_REGISTRO_VARIOS);
     }
   }
   const respuesta = NextResponse.next({ request: { headers: cabeceras } });
