@@ -76,6 +76,7 @@ export function FormularioSocio({ libro, negocio, esDueno, tipoInicial, hoy, opc
     if (pideCuenta) datos.cuenta_personal_id = f.cuenta;
     cerrojo.current = true; setEnviando(true); setError({ texto: '' });
     const r = await registrarPagoSocioAccion(clave, datos).catch(() => ({ error: 'No pudimos anotar la plata del socio. Probá de nuevo.', exceso: false }));
+    if (r && 'redirigir' in r && r.redirigir) { window.location.assign(r.redirigir); return; }
     if (!r?.error) return;
     setError({ texto: r.error, exceso: r.exceso });
     if (r.exceso) { setF((a) => ({ ...a, acepta: false })); router.refresh(); }

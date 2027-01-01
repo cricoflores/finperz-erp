@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { fudoMovimientosCajaEjemplo } from '../../fixtures/fudo-ejemplo';
 import { conPostgres } from '../../packages/db/test/postgres';
-import { completarIngreso, cuentaInventada, entrarConUsuario, tokenDePrueba } from './ayudas';
+import { cuentaInventada, entrarConUsuario, ingresar, tokenDePrueba } from './ayudas';
 import { aceptarInvitacion, ordenar, revisarPantalla } from './terceros-ayudas';
 
 test.use({ locale: 'es-AR', viewport: { width: 1280, height: 900 }, actionTimeout: 15_000 });
@@ -27,7 +27,7 @@ async function operarEn(page: Page, operacion: string, datos: object) {
 type Profesional = { correo: string; confirmar: boolean };
 
 async function prepararCafe(page: Page, opciones: { conFinanzas?: boolean; profesionales?: Profesional[] } = {}) {
-  await completarIngreso(page, 'Ana Ejemplo');
+  const ana = await entrarConUsuario(page, await cuentaInventada('Ana Ejemplo'));
   await operarEn(page, 'responder_vos', {
     nombre: 'Ana Ejemplo',
     profesionales: (opciones.profesionales ?? []).map((p) => ({ correo: p.correo, especialidad: 'contador', confirmar_propuestas: p.confirmar, aprobar_cierre: false })),
@@ -56,15 +56,24 @@ async function prepararCafe(page: Page, opciones: { conFinanzas?: boolean; profe
   const c = Object.fromEntries((await cuentas.json() as { id: string; codigo: string }[]).map((x) => [x.codigo, x.id]));
   const asiento = (fecha: string, motivo: string, debe: string, haber: string, importe: string) =>
     operarEn(page, 'registrar_asiento', { libro_id: negocio.libro_id, fecha, tipo: 'manual', motivo, renglones: [{ cuenta_id: debe, debe: importe }, { cuenta_id: haber, haber: importe }] });
-  return { ...negocio, negocio: 'Café Ejemplo', token, c, personalLibro, operar: (op: string, datos: object) => operarEn(page, op, datos), asiento };
+  return { ...negocio, negocio: 'Café Ejemplo', token, c, personalLibro, ana, operar: (op: string, datos: object) => operarEn(page, op, datos), asiento };
 }
 
 async function altaProfesional(page: Page, invitado: { email: string; contrasena: string }, sujeto: string) {
   const contexto = await page.context().browser()!.newContext({ baseURL: BASE, locale: 'es-AR', viewport: { width: 1280, height: 900 } });
   const pagina = await contexto.newPage();
-  await entrarConUsuario(pagina, invitado);
+  const { generador } = await entrarConUsuario(pagina, invitado);
   await aceptarInvitacion(pagina, sujeto);
-  return { contexto, pagina };
+  return { contexto, pagina, generador };
+}
+
+async function entrarDeNuevo(page: Page, usuario: Awaited<ReturnType<typeof entrarConUsuario>>) {
+  await page.goto('/entrar');
+  await ingresar(page, usuario.email, usuario.contrasena);
+  await expect(page.getByRole('heading', { name: 'Verificá el acceso.' })).toBeVisible();
+  await page.getByLabel('Código del autenticador').fill(usuario.generador.generate());
+  await page.getByRole('button', { name: 'Verificar código' }).click();
+  await expect(page).not.toHaveURL(/\/(entrar|segundo-factor)/);
 }
 
 async function titularId(sujeto: string) {
@@ -436,6 +445,11 @@ test('#518 · El aviso de éxito no se falsifica ni se reutiliza en otra sesión
   expect(asientoId).toBeTruthy();
   await expect(page.locator('.varios [role="status"]')).toContainText('En la caja administración deberían quedar $ 50.000,00.');
 
+  // La confirmación es de un solo uso: recargar la misma dirección ya no muestra el aviso.
+  await page.reload();
+  await expect(page.locator('.varios [role="status"]')).toHaveCount(0);
+  await expect(page.locator('.varios')).not.toContainText('Quedó anotado');
+
   // Una URL con parámetros de confirmación inventados no muestra aviso ni datos financieros.
   await page.goto(`/financieros-varios?libro=${n.libro_id}&mes=2026-11&aviso=socio&resultado=completo&destino=efectivo&nombre=Ana&saldo=999999999`);
   await expect(page.locator('.varios [role="status"]')).toHaveCount(0);
@@ -450,6 +464,50 @@ test('#518 · El aviso de éxito no se falsifica ni se reutiliza en otra sesión
     await profe.goto(`/financieros-varios?libro=${n.libro_id}&mes=2026-11&registrado=${asientoId}`);
     await expect(profe.locator('.varios [role="status"]')).toHaveCount(0);
     await expect(profe.locator('.varios')).not.toContainText('Quedó anotado');
+  } finally {
+    await contexto.close();
+  }
+
+  // Otra sesión de la misma autora abriendo el enlace tampoco ve el aviso.
+  const contextoAutora = await page.context().browser()!.newContext({ baseURL: BASE, locale: 'es-AR', viewport: { width: 1280, height: 900 } });
+  try {
+    const paginaAutora = await contextoAutora.newPage();
+    await entrarDeNuevo(paginaAutora, n.ana);
+    await paginaAutora.goto(`/financieros-varios?libro=${n.libro_id}&mes=2026-11&registrado=${asientoId}`);
+    await expect(paginaAutora.getByRole('heading', { name: 'Lo anotado en noviembre' })).toBeVisible();
+    await expect(paginaAutora.locator('.varios [role="status"]')).toHaveCount(0);
+    await expect(paginaAutora.locator('.varios')).not.toContainText('Quedó anotado');
+  } finally {
+    await contextoAutora.close();
+  }
+});
+
+test('#518 · El aviso no se muestra si el autor pierde confirmar_propuestas', async ({ page }) => {
+  test.setTimeout(240_000);
+  const autor = await cuentaInventada('Profe Ejemplo');
+  const n = await prepararCafe(page, { conFinanzas: true, profesionales: [{ correo: autor.email, confirmar: true }] });
+  const { contexto, pagina: profe } = await altaProfesional(page, autor, n.sujeto_id);
+  try {
+    const { sub: autorId } = JSON.parse(Buffer.from((await tokenDePrueba(profe)).split('.')[1], 'base64url').toString('utf8')) as { sub: string };
+    let revocado = false;
+    await profe.route(/\/financieros-varios\?.*registrado=/, async (ruta) => {
+      if (!revocado) {
+        revocado = true;
+        await conPostgres((bd) => bd`update public.membresias set permisos = array['ver'] where sujeto_id = ${n.sujeto_id} and usuario_id = ${autorId}`);
+      }
+      await ruta.continue();
+    });
+    await profe.goto(`/financieros-varios/socio?libro=${n.libro_id}`);
+    await profe.getByRole('radio', { name: /^Puso efectivo en la caja administración/ }).check();
+    await profe.locator('#socio-importe').fill('50.000');
+    await profe.locator('#socio-fecha').fill('2026-11-20');
+    await profe.getByRole('button', { name: 'Anotar', exact: true }).click();
+    await expect(profe).toHaveURL(/\/financieros-varios\?.*registrado=/);
+    expect(revocado, 'El permiso se retiró antes de renderizar el aviso.').toBe(true);
+    await expect(profe.getByRole('heading', { name: 'Lo anotado en noviembre' })).toBeVisible();
+    await expect(profe.locator('.varios [role="status"]')).toHaveCount(0);
+    await expect(profe.locator('.varios')).not.toContainText('Quedó anotado');
+    await expect(profe.getByRole('link', { name: /Un socio puso plata/ })).toHaveCount(0);
   } finally {
     await contexto.close();
   }

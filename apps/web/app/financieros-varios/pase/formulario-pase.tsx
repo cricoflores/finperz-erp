@@ -32,6 +32,7 @@ export function FormularioPase({ libro, negocio, esDueno, datos }: { libro: stri
     if (cerrojo.current || bloqueado) return;
     cerrojo.current = true; setEnviando(true); setError('');
     const r = await confirmarPaseCajaAccion(clave, { libro_id: libro, propuesta_id: pase!.id }).catch(() => ({ error: 'No pudimos anotar el pase. Probá de nuevo.' }));
+    if (r && 'redirigir' in r && r.redirigir) { window.location.assign(r.redirigir); return; }
     if (!r?.error) return;
     setError(r.error); setEnviando(false); cerrojo.current = false;
   }

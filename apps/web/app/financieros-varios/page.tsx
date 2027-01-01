@@ -3,6 +3,7 @@ import {
   listarOperacionesVinculadasComerciales, type ActorOperacion, type LibroVisible, type MovimientosFinancierosVarios,
 } from '@finperz/motor';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { leerPersona } from '../../auth/sesion';
@@ -11,6 +12,7 @@ import { esMesValido, formatearCentavos, mesArgentinoActual, nombreMes } from '.
 import { VistaDeSesion } from '../historial';
 import { resolverLibroActivo } from '../libro-actual';
 import { AvisoVarios, faltaActualizar, puedeConfirmar } from './comun';
+import { CABECERA_REGISTRO_VARIOS, leerRegistroVarios } from './registro-cookie';
 import '../terceros/estilos-terceros.css';
 import './estilos-varios.css';
 
@@ -56,7 +58,11 @@ export default async function PaginaMovimientosFinancierosVarios({ searchParams 
   let vista: ReactNode;
   try {
     const [datos, puede] = await Promise.all([listarMovimientosFinancierosVarios(persona, activo.libroId, mes), puedeConfirmar(persona, activo.sujetoId)]);
-    const aviso = p.registrado ? await avisoDeRegistro(persona, activo, datos, p.registrado, mes) : null;
+    const confirmacion = leerRegistroVarios((await headers()).get(CABECERA_REGISTRO_VARIOS));
+    const aviso = puede && p.registrado && confirmacion
+      && confirmacion.libroId === activo.libroId && confirmacion.asientoId === p.registrado && confirmacion.personaId === persona.id
+      ? await avisoDeRegistro(persona, activo, datos, p.registrado, mes)
+      : null;
     vista = (
       <div className="terceros varios">
         <header>
