@@ -179,7 +179,7 @@ test('criterio 2: reversa en el negocio avisa al titular sin tocar su asiento pe
   const avisoEsperado = {
     operacion_id: op.id as string, negocio_nombre: 'Café Ejemplo', tipo: 'aporte', fecha: D2,
     importe_centavos: '3000000', asiento_personal_id: personalId, asiento_personal_numero: Number(personalAntes[0].numero),
-    revertido_por_otro: true,
+    asiento_personal_fecha: String(personalAntes[0].fecha), revertido_por_otro: true,
   };
   const avisos = await listarAvisosReversaNegocio(actor);
   expect(avisos).toContainEqual(avisoEsperado satisfies AvisoReversaNegocio);

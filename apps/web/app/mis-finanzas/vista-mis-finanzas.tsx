@@ -6,6 +6,7 @@ import type { DescalceEspejo, EstadoMisFinanzas, PropuestaPersonalResumen } from
 import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, hoyArgentino, nombreMes } from '../formato-dinero';
 import { DescalcesInversion } from './panel-descalce';
+import { PanelAvisosReversa } from './panel-avisos-reversa';
 import {
   confirmarPropuestaPersonalAccion,
   crearCategoriaGastoAccion,
@@ -211,6 +212,8 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
           </button>
         )}
       </div>
+
+      <PanelAvisosReversa avisos={estado.avisos_reversa_negocio} />
 
       <DescalcesInversion iniciales={descalces} estado={estado} />
 

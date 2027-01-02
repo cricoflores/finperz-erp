@@ -4,6 +4,14 @@
 - **Cuándo se anota:** cada versión lleva número, fecha y qué cambió en palabras simples, con su ficha o PR; se anota en el mismo PR que actualiza `docs/estado.md` (ver `docs/metodo.md`). Los cambios solo de documentación o pruebas no suman versión.
 - **Cuándo se pasa a 0.1.0:** cuando el sistema empiece a usarse con datos reales; lo decide Cristian.
 
+## 0.0.45 — 02/01/2027
+
+Aviso y reversa personal cuando el negocio revierte un movimiento (ficha #518).
+
+### Mis finanzas
+- Si el negocio revierte un movimiento que ya tenías confirmado en «Mis finanzas», ves un aviso con el negocio, la fecha y el importe; tu lado personal no se cambia solo.
+- El aviso permite revertir tu lado personal con confirmación en el mismo lugar y elegir la fecha de la reversa.
+
 ## 0.0.44 — 30/12/2026
 
 Movimientos financieros varios y accesos desde el Cierre.

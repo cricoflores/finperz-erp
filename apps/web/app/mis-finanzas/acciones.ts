@@ -237,6 +237,27 @@ export async function fijarPresupuestoPersonalAccion(
   }
 }
 
+export async function revertirAsientoPersonalAccion(
+  _: EstadoAccionMisFinanzas,
+  campos: FormData,
+): Promise<EstadoAccionMisFinanzas> {
+  const persona = await exigirPersona();
+  try {
+    await ejecutarComando(persona, 'revertir_asiento', claveDe(campos), {
+      asiento_id: textoDe(campos, 'asiento_id'),
+      fecha: textoDe(campos, 'fecha') || undefined,
+      motivo: textoDe(campos, 'motivo') || undefined,
+    });
+    revalidatePath('/mis-finanzas');
+    return { ok: 'Reversa registrada en Mis finanzas.' };
+  } catch (error) {
+    const resultado = traducir(error);
+    return resultado.error
+      ? { error: resultado.error.replace(/\basiento\b/gi, 'movimiento') }
+      : resultado;
+  }
+}
+
 export type EstadoCorreccionDescalce = { ok?: true; respuesta?: RespuestaCorregirDescalce; vista?: Awaited<ReturnType<typeof consultarDescalceEspejo>>; error?: string };
 
 export async function corregirDescalceEspejoAccion(

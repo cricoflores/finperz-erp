@@ -147,6 +147,8 @@ probar_control cuit-suprimir-guion 'R0-133 · Campo CUIT' 'Suprimir frente a un 
 probar_control cuit-negocio-precarga 'R0-133 · Campo CUIT' 'En Tu negocio, la empresa adicional muestra su CUIT guardado con guiones.'
 probar_control mis-finanzas-codigo-visible 'R1b · Mis finanzas:' 'Ningún código de cuenta debe aparecer visible en Mis finanzas.'
 probar_control mis-finanzas-vocabulario-debe 'R1b · Mis finanzas:' 'No debe aparecer vocabulario contable en Mis finanzas.'
+probar_control mis-finanzas-sin-aviso-reversa-otro '#518 · Reversa en Mis finanzas' 'El titular ve el aviso de reversa en Mis finanzas.'
+probar_control mis-finanzas-reversa-sin-confirmacion '#518 · Reversa en Mis finanzas' 'Confirmar la reversa revierte el movimiento personal y quita el aviso.'
 probar_control socios-pregunta-oculta '133 · cada forma pregunta por socios' 'La pregunta de socios aparece también a nombre propio.'
 probar_control resumen-cuit-sin-guiones '149-1 · Punta a punta' 'En el resumen el CUIT se muestra formateado con guiones.'
 probar_control primer-dia-sin-resultados-anteriores '149-2 · Apertura descuadrada' 'Con resultados anteriores descuadrados, el motor rechaza la apertura.'
