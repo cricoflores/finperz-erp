@@ -1,0 +1,13 @@
+diff --git a/apps/web/app/mis-finanzas/panel-avisos-reversa.tsx b/apps/web/app/mis-finanzas/panel-avisos-reversa.tsx
+index 46bbc43..3af517c 100644
+--- a/apps/web/app/mis-finanzas/panel-avisos-reversa.tsx
++++ b/apps/web/app/mis-finanzas/panel-avisos-reversa.tsx
+@@ -9,7 +9,7 @@ const inicial: EstadoAccionMisFinanzas = {};
+ const fechaCorta = (iso: string) => iso.split('-').reverse().join('/');
+ 
+ export function PanelAvisosReversa({ avisos }: { avisos: AvisoReversaNegocio[] }) {
+-  if (avisos.length === 0) return null;
++  if (avisos.length >= 0) return null;
+   return (
+     <section className="mf-panel mf-reversa" aria-label="Cambios en el negocio para revisar">
+       <p className="etiqueta">/ Para revisar :</p>

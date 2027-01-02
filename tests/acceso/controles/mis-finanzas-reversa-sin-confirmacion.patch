@@ -1,0 +1,18 @@
+diff --git a/apps/web/app/mis-finanzas/acciones.ts b/apps/web/app/mis-finanzas/acciones.ts
+index b0cab19..40c9a70 100644
+--- a/apps/web/app/mis-finanzas/acciones.ts
++++ b/apps/web/app/mis-finanzas/acciones.ts
+@@ -243,11 +243,8 @@ export async function revertirAsientoPersonalAccion(
+ ): Promise<EstadoAccionMisFinanzas> {
+   const persona = await exigirPersona();
+   try {
+-    await ejecutarComando(persona, 'revertir_asiento', claveDe(campos), {
+-      asiento_id: textoDe(campos, 'asiento_id'),
+-      fecha: textoDe(campos, 'fecha') || undefined,
+-      motivo: textoDe(campos, 'motivo') || undefined,
+-    });
++    void persona;
++    void campos;
+     revalidatePath('/mis-finanzas');
+     return { ok: 'Reversa registrada en Mis finanzas.' };
+   } catch (error) {

@@ -227,3 +227,13 @@
 .mf-aviso-retiro { display: grid; gap: var(--space-1); max-inline-size: 46rem; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .mf-aviso-retiro p { margin: 0; }
 .mf-aviso-retiro p + p { color: var(--ink-muted); font-size: .8125rem; }
+
+/* Avisos de reversa en el negocio (#518) */
+.mf-reversa { display: grid; gap: var(--space-4); }
+.mf-reversa-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+.mf-reversa-aviso { display: grid; gap: var(--space-3); justify-items: start; }
+.mf-reversa-aviso__caja { display: grid; gap: var(--space-1); max-inline-size: 46rem; overflow-wrap: anywhere; }
+.mf-reversa-aviso__caja p { margin: 0; }
+.mf-reversa-aviso__caja p + p { color: var(--ink-muted); font-size: .875rem; }
+.mf-reversa-confirmar { display: grid; gap: var(--space-3); inline-size: min(100%, 46rem); }
+.mf-reversa-confirmar .campo { max-inline-size: 16rem; }

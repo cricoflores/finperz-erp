@@ -1069,11 +1069,13 @@ export function componerPatrimonio(
 export type AvisoReversaNegocio = Readonly<{
   operacion_id: string;
   negocio_nombre: string;
+  negocio_libro_id: string;
   tipo: string;
   fecha: string;
   importe_centavos: string;
   asiento_personal_id: string;
   asiento_personal_numero: number;
+  asiento_personal_fecha: string;
   revertido_por_otro: boolean;
 }>;
 
@@ -1102,11 +1104,13 @@ async function avisosReversaDeLibro(tx: Transaccion, libroId: string): Promise<A
   const { rows } = await sql<AvisoReversaNegocio>`
     select ov.id::text as operacion_id,
       s.nombre as negocio_nombre,
+      ov.negocio_libro_id::text as negocio_libro_id,
       ov.tipo,
       an.fecha::text as fecha,
       ov.monto_total_centavos::text as importe_centavos,
       ap.id::text as asiento_personal_id,
       ap.numero as asiento_personal_numero,
+      ap.fecha::text as asiento_personal_fecha,
       (rev.registrado_por is distinct from ov.persona_usuario_id) as revertido_por_otro
     from public.operaciones_vinculadas ov
     join public.sujetos s on s.id = ov.negocio_sujeto_id

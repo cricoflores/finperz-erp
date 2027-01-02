@@ -1,6 +1,6 @@
 'use client';
 
-import type { DescalceEspejo, EstadoMisFinanzas, RespuestaCorregirDescalce } from '@finperz/motor';
+import type { AvisoReversaNegocio, DescalceEspejo, EstadoMisFinanzas, RespuestaCorregirDescalce } from '@finperz/motor';
 import { notaDescalce, verificarDetalleDescalce } from '@finperz/motor/detalle-descalce';
 import { useActionState, useEffect, useState } from 'react';
 import { formatearCentavos as formatearBase } from '../formato-dinero';
@@ -48,20 +48,28 @@ function ComposicionPatrimonio({ composicion }: { composicion: EstadoMisFinanzas
   );
 }
 
-export function DescalcesInversion({ iniciales, estado }: { iniciales: DescalceEspejo[]; estado: EstadoMisFinanzas }) {
-  const [paneles] = useState(() => iniciales.filter((d) => d.cuentas.length > 0));
-  if (paneles.length === 0) return null;
-  return <>{paneles.map((descalce) => <PanelDescalce key={descalce.libro_id} inicial={descalce} estado={estado} />)}</>;
+export function DescalcesInversion({ iniciales, estado, avisos }: { iniciales: DescalceEspejo[]; estado: EstadoMisFinanzas; avisos: AvisoReversaNegocio[] }) {
+  const [vistos, setVistos] = useState(() => iniciales.map((d) => d.libro_id));
+  const actuales = iniciales.filter((d) => d.cuentas.length > 0);
+  const ids = [...new Set([...vistos, ...actuales.map((d) => d.libro_id)])];
+  useEffect(() => { setVistos((p) => { const faltan = iniciales.map((d) => d.libro_id).filter((id) => !p.includes(id)); return faltan.length ? [...p, ...faltan] : p; }); }, [iniciales]);
+  if (ids.length === 0) return null;
+  return <>{ids.map((id) => <PanelDescalce key={id} inicial={actuales.find((d) => d.libro_id === id)} estado={estado} avisos={avisos} />)}</>;
 }
 
-function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspejo; estado: EstadoMisFinanzas }) {
-  const [vista, setVista] = useState<DescalceEspejo>(inicial);
+function PanelDescalce({ inicial, estado: estadoLibro, avisos }: { inicial?: DescalceEspejo; estado: EstadoMisFinanzas; avisos: AvisoReversaNegocio[] }) {
+  const [vista, setVista] = useState<DescalceEspejo | null>(() => inicial ?? null);
   const [resultado, setResultado] = useState<ResultadoCorregido | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [confirmado, setConfirmado] = useState(false);
   const [oculto, setOculto] = useState(false);
   const [clave, setClave] = useState(() => crypto.randomUUID());
   const [estado, enviar, pendiente] = useActionState(corregirDescalceEspejoAccion, inicialEstado);
+
+  useEffect(() => {
+    if (!inicial || resultado || vista?.huella === inicial.huella) return;
+    setVista(inicial); setConfirmado(false);
+  }, [inicial, resultado, vista]);
 
   useEffect(() => {
     if (!estado || estado === inicialEstado) return;
@@ -110,6 +118,7 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
       </>
     );
   }
+  if ((!inicial && !aviso) || !vista) return null;
   if (vista.cuentas.length === 0) {
     return aviso ? (
       <section className="mf-panel mf-descalce" aria-label="Ajuste de inversión">
@@ -129,7 +138,9 @@ function PanelDescalce({ inicial, estado: estadoLibro }: { inicial: DescalceEspe
       ? 'Hay una diferencia en tu inversión'
       : vista.cuentas.length > 1 ? 'Hay diferencias entre el negocio y Mis finanzas' : 'Hay una diferencia entre el negocio y Mis finanzas';
     const detalles = vista.cuentas.map((cuenta) => verificarDetalleDescalce(cuenta));
-    const nota = notaDescalce(vista.cuentas, vista.mensaje);
+    const nota = avisos.some((a) => a.negocio_libro_id === vista.libro_id)
+      ? 'La diferencia puede venir de un movimiento que el negocio revirtió. Miralo en el aviso de arriba: si lo revertís acá, se vuelve a calcular.'
+      : notaDescalce(vista.cuentas, vista.mensaje);
     return (
       <section className="mf-panel mf-descalce" aria-label={soloInversion ? 'Diferencia en la inversión' : 'Diferencias entre el negocio y Mis finanzas'}>
         <p className="etiqueta">/ {soloInversion ? 'Inversión' : 'Cuentas entre el negocio y Mis finanzas'} :</p>

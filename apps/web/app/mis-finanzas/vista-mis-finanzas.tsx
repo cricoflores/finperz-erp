@@ -6,6 +6,7 @@ import type { DescalceEspejo, EstadoMisFinanzas, PropuestaPersonalResumen } from
 import { CamposActivos } from '../campos-activos';
 import { formatearCentavos, hoyArgentino, nombreMes } from '../formato-dinero';
 import { DescalcesInversion } from './panel-descalce';
+import { PanelAvisosReversa } from './panel-avisos-reversa';
 import {
   confirmarPropuestaPersonalAccion,
   crearCategoriaGastoAccion,
@@ -212,7 +213,9 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
         )}
       </div>
 
-      <DescalcesInversion iniciales={descalces} estado={estado} />
+      <PanelAvisosReversa avisos={estado.avisos_reversa_negocio} />
+
+      <DescalcesInversion iniciales={descalces} estado={estado} avisos={estado.avisos_reversa_negocio} />
 
       {panel === 'saldos' && !estado.saldos_iniciales_cargados && (
         <section className="mf-panel" aria-label="Cargar saldos iniciales">
