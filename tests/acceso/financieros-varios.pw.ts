@@ -623,8 +623,8 @@ test('#518 · Reversa en Mis finanzas: aviso, confirmación, doble clic y mes ce
     order by c.nombre`);
   const reversasPersonales = async () => (await conPostgres((bd) => bd<{ n: number }[]>`
     select count(*)::int as n from public.asientos where libro_id = ${n.personalLibro} and tipo = 'reversa'`))[0].n;
-  const ultimaOperacion = async () => (await conPostgres((bd) => bd<{ asiento_negocio_id: string }[]>`
-    select asiento_negocio_id::text from public.operaciones_vinculadas
+  const ultimaOperacion = async () => (await conPostgres((bd) => bd<{ asiento_negocio_id: string; asiento_personal_id: string | null }[]>`
+    select asiento_negocio_id::text, asiento_personal_id::text from public.operaciones_vinculadas
     where negocio_libro_id = ${n.libro_id} order by creado_en desc limit 1`))[0];
 
   try {
@@ -651,6 +651,23 @@ test('#518 · Reversa en Mis finanzas: aviso, confirmación, doble clic y mes ce
     const saldosConAporte = await saldosPersonales();
     expect(saldosConAporte, 'Confirmar el pago cambia los saldos personales.').not.toEqual(saldosIniciales);
 
+    // Seguridad: la profesional no puede revertir el asiento personal de Ana; recibe el mismo rechazo que con un ID inexistente.
+    const op1Confirmada = await ultimaOperacion();
+    expect(op1Confirmada.asiento_personal_id, 'Ana ya tiene su asiento personal confirmado.').not.toBeNull();
+    const intentoAjeno = async (asiento_id: string) => {
+      const respuesta = await profe.request.post('/app/operaciones/revertir_asiento', {
+        headers: { Authorization: 'Bearer ' + await tokenDePrueba(profe), 'Idempotency-Key': randomUUID() },
+        data: { asiento_id, fecha: '2026-11-22', motivo: 'Intento inventado de reversa' },
+      });
+      return { status: respuesta.status(), cuerpo: await respuesta.text() };
+    };
+    const rechazoInexistente = await intentoAjeno(randomUUID());
+    const rechazoPersonal = await intentoAjeno(op1Confirmada.asiento_personal_id!);
+    expect(rechazoPersonal, 'La profesional recibe el mismo rechazo que con un ID inexistente.').toEqual(rechazoInexistente);
+    expect(rechazoPersonal.status, 'El intento de la profesional se rechaza.').toBeGreaterThanOrEqual(400);
+    expect(await saldosPersonales(), 'El intento de la profesional no toca los saldos personales.').toEqual(saldosConAporte);
+    expect(await reversasPersonales(), 'El intento de la profesional no revierte el lado personal.').toBe(0);
+
     // Lucía revierte el pago en el negocio: el lado personal sigue intacto y Lucía no ve nada personal.
     await ordenar(profe, 'revertir_asiento', { asiento_id: op1.asiento_negocio_id, fecha: '2026-11-22', motivo: 'Reversa inventada en Café Ejemplo' });
     expect(await saldosPersonales(), 'G1: la reversa del negocio no toca los saldos personales.').toEqual(saldosConAporte);
@@ -668,6 +685,11 @@ test('#518 · Reversa en Mis finanzas: aviso, confirmación, doble clic y mes ce
     await expect(aviso).toContainText('$ 30.000,00');
     await expect(aviso.getByRole('button', { name: 'Revertir en Mis finanzas', exact: true })).toBeVisible();
     await expect(aviso).toContainText('no se cambió solo');
+    const descalce = page.locator('.mf-descalce');
+    await expect(descalce, 'Con un aviso pendiente, la diferencia aparece con el texto que lo relaciona.').toContainText('Hay una diferencia en tu inversión');
+    await expect(descalce).toContainText('La diferencia puede venir de un movimiento que el negocio revirtió. Miralo en el aviso de arriba: si lo revertís acá, se vuelve a calcular.');
+    await expect(descalce).not.toContainText('no tiene una explicación conocida');
+    await revisarPantalla(page, '.mf-descalce', 'reversa-descalce', info);
     expect(await aviso.innerText(), 'Criterio 5: sin vocabulario contable ni códigos.').not.toMatch(/\b(debe|haber|asiento|rengl[oó]n|imputable|deudora|acreedora|naturaleza)\b|\b\d+\.\d+\.\d+/i);
     await revisarPantalla(page, '.mf-reversa', 'reversa-aviso', info);
 
@@ -685,6 +707,7 @@ test('#518 · Reversa en Mis finanzas: aviso, confirmación, doble clic y mes ce
     const confirmar = aviso.getByRole('button', { name: 'Confirmar reversa', exact: true });
     await confirmar.evaluate((boton: HTMLButtonElement) => { boton.click(); boton.click(); });
     await expect(page.locator('.mf-reversa'), 'Confirmar la reversa revierte el movimiento personal y quita el aviso.').toHaveCount(0);
+    await expect(page.locator('.mf-descalce'), 'Al confirmar la reversa, el bloque de diferencia desaparece sin recargar.').toHaveCount(0);
     expect(await reversasPersonales(), 'G4: el doble clic registra una sola reversa.').toBe(1);
     expect(await saldosPersonales(), 'Confirmar la reversa restaura los saldos personales.').toEqual(saldosIniciales);
 
@@ -721,6 +744,20 @@ test('#518 · Reversa en Mis finanzas: aviso, confirmación, doble clic y mes ce
     await aviso2.getByRole('button', { name: 'Confirmar reversa', exact: true }).click();
     await expect(page.locator('.mf-reversa')).toHaveCount(0);
     expect(await reversasPersonales(), 'Con un mes abierto la reversa se registra.').toBe(2);
+
+    // Sin aviso pendiente de ese negocio, la diferencia vuelve a mostrar el texto actual.
+    const inversion = (await conPostgres((bd) => bd<{ id: string; patrimonio: string }[]>`
+      select c.id, (select id from public.cuentas where libro_id = ${n.personalLibro} and rol = 'patrimonio_inicial') as patrimonio
+      from public.cuentas c join public.cuentas p on p.id = c.padre_id
+      where c.libro_id = ${n.personalLibro} and c.negocio_id = ${n.sujeto_id} and p.rol = 'inversion_negocios' limit 1`))[0];
+    await operarEn(page, 'registrar_asiento', {
+      libro_id: n.personalLibro, fecha: '2026-11-25', tipo: 'manual', motivo: 'Movimiento inventado en Mis finanzas',
+      renglones: [{ cuenta_id: inversion.id, debe: '1000,00' }, { cuenta_id: inversion.patrimonio, haber: '1000,00' }],
+    });
+    await page.goto('/mis-finanzas');
+    const descalceSinAviso = page.locator('.mf-descalce');
+    await expect(descalceSinAviso, 'Sin aviso pendiente, la diferencia muestra el texto actual.').toContainText('No se corrige sola porque hay $ 1.000,00 cargados a mano en «Mis finanzas». Revisá esos movimientos.');
+    await expect(descalceSinAviso).not.toContainText('La diferencia puede venir de un movimiento que el negocio revirtió');
   } finally {
     await contextoProfesional.close();
   }

@@ -1069,6 +1069,7 @@ export function componerPatrimonio(
 export type AvisoReversaNegocio = Readonly<{
   operacion_id: string;
   negocio_nombre: string;
+  negocio_libro_id: string;
   tipo: string;
   fecha: string;
   importe_centavos: string;
@@ -1103,6 +1104,7 @@ async function avisosReversaDeLibro(tx: Transaccion, libroId: string): Promise<A
   const { rows } = await sql<AvisoReversaNegocio>`
     select ov.id::text as operacion_id,
       s.nombre as negocio_nombre,
+      ov.negocio_libro_id::text as negocio_libro_id,
       ov.tipo,
       an.fecha::text as fecha,
       ov.monto_total_centavos::text as importe_centavos,

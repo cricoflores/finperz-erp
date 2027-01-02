@@ -207,6 +207,7 @@ test('374 · Diferencia que no se corrige sola: muestra el detalle sin botón y 
   await expect(panel.locator('dt', { hasText: /^Detalle$/ })).toBeVisible();
   await expect(panel).toContainText('apertura $ 414.000,00 + aportes $ 0,00 − devoluciones $ 0,00 + cargado a mano en Capital $ 5.000,00 = $ 419.000,00');
   await expect(panel).toContainText('No se corrige sola porque hay $ 5.000,00 cargados a mano en Capital. Revisá esos movimientos.');
+  await expect(panel).not.toContainText('La diferencia puede venir de un movimiento que el negocio revirtió');
   await expect(panel.getByRole('button', { name: 'Registrar inversión' })).toHaveCount(0);
   await expect(panel.locator('input[type="checkbox"]')).toHaveCount(0);
   await capturarEstado(page, info, '4-diferencia', '400B');

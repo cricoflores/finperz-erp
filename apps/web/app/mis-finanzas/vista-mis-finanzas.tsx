@@ -215,7 +215,7 @@ export function VistaMisFinanzas({ estado, descalces = [] }: { estado: EstadoMis
 
       <PanelAvisosReversa avisos={estado.avisos_reversa_negocio} />
 
-      <DescalcesInversion iniciales={descalces} estado={estado} />
+      <DescalcesInversion iniciales={descalces} estado={estado} avisos={estado.avisos_reversa_negocio} />
 
       {panel === 'saldos' && !estado.saldos_iniciales_cargados && (
         <section className="mf-panel" aria-label="Cargar saldos iniciales">
